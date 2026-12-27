@@ -47,8 +47,10 @@ def recents(excluded):
     assert intents and bool(int(re.search(r'flg=(0x[0-9a-f]+)',intents[0]).group(1),16) & 0x800000) == excluded
 
 def swipe_live(name, x, y, end_y):
-    with subprocess.Popen(['adb','shell','input','swipe',str(x),str(y),str(x),str(end_y),'1250']) as drag:
-        capture(name+'-during',.52)
+    with subprocess.Popen(['adb','shell','input','swipe',str(x),str(y),str(x),str(end_y),'1650']) as drag:
+        # Sample beyond the first Android scroll notification, still well before finger-up.
+        capture(name+'-during',.91)
+        assert drag.poll() is None, 'Screen capture missed the active drag'
         assert drag.wait(timeout=5) == 0
     capture(name+'-end',.78)
 
@@ -94,13 +96,13 @@ try:
     capture('reader-high',1.15)
     sh('input','tap',250,1620)
     capture('reader-low',1.65)
-    sh('input','swipe',265,577,265,577,710)
+    sh('input','swipe',265,559,265,559,760)
     capture('reader-selection',.43)
     # Android hides selection handles until the floating toolbar finishes entering.
     time.sleep(1)
-    sh('input','swipe',414,637,843,633,760)
-    capture('reader-range',.25)
-    capture('reader-release',1.9)
+    sh('input','swipe',414,620,843,615,725)
+    capture('reader-range',.58)
+    capture('reader-release',2.25)
     sh('input','keyevent','BACK')
     time.sleep(.65)
     sh('input','tap',250,1620)
@@ -125,7 +127,7 @@ try:
     # Record the real signed overlay after the timed checks so video encoding cannot affect them.
     if 'full' in __import__('sys').argv:
         with subprocess.Popen(['adb','shell','screenrecord','--size','720x1440','--bit-rate','3500000',
-                               '--time-limit','14','/sdcard/follow.mp4']) as video:
+                               '--time-limit','17','/sdcard/follow.mp4']) as video:
             time.sleep(1)
             sh('input','tap',820,250)
             time.sleep(1.45)
@@ -169,6 +171,9 @@ try:
     tap('Follow mode')
     tap('Full screen')
     capture('08-room')
+    # Start indexing the sample while we exercise the play controls.
+    adb('push',out/'08-room.png','/sdcard/Download/Playroom.png')
+    sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/Playroom.png')
     tap('Yarn ball')
     swipe_live('09-yarn',710,1510,650)
     tap('Start automatic play')
@@ -178,10 +183,6 @@ try:
     tap('Exit')
     tap('Follow mode')
     tap('Live wallpaper')
-    # Give the system file picker a single known image, without changing the device wallpaper.
-    adb('push',out/'08-room.png','/sdcard/Download/Playroom.png')
-    sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/Playroom.png')
-    time.sleep(2)
     tap('Choose image or video')
     try:
         tap('Playroom.png')
