@@ -120,14 +120,31 @@ class TouchCatTest {
             scenario.recreate()
             waitFor("recreated settings") { device.hasObject(coat) }
             assertEquals(1, app.settings.value?.coat)
-            device.swipe(device.displayWidth / 2, device.displayHeight * 9 / 10,
-                device.displayWidth / 2, device.displayHeight / 5, 40)
-            // A tap during a fling stops the list instead of opening the row.
-            device.waitForIdle(1800)
             val about = By.text(context.getString(R.string.about_title))
-            requireNotNull(device.wait(Until.findObject(about), 5000)).click()
+            val bottom = device.displayHeight - (56 * context.resources.displayMetrics.density).toInt()
+            // LazyColumn may expose the last row while it is still moving or
+            // clipped by the navigation bar. Check its actual screen bounds.
+            for (step in 1..3) {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
+                    device.displayWidth / 2, device.displayHeight / 3, 45)
+                device.waitForIdle(1800)
+                val box = device.findObject(about)?.visibleBounds ?: continue
+                if (!box.isEmpty && box.bottom < bottom) break
+            }
+            capture("about-entry")
+            var prior = Rect()
+            waitFor("About row visible and stationary") {
+                val box = device.findObject(about)?.visibleBounds ?: return@waitFor false
+                val ready = !box.isEmpty && box.bottom < bottom && box == prior
+                prior = box
+                ready
+            }
+            assertTrue(device.click(prior.centerX(), prior.centerY()))
             val licenses = By.text(context.getString(R.string.settings_licenses))
-            requireNotNull(device.wait(Until.findObject(licenses), 5000)).click()
+            val opened = device.wait(Until.hasObject(licenses), 6000)
+            capture("about")
+            assertTrue("No licenses row after tapping About at $prior", opened)
+            requireNotNull(device.findObject(licenses)).click()
             assertTrue(device.wait(Until.hasObject(By.textContains("MIT License")), 6000))
             capture("license")
             device.pressBack()
