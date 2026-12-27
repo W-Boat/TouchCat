@@ -181,6 +181,9 @@ public:
             nA_ = ClipId::Idle; WA_ = 0;
         }
         wakeUp(true);
+        // A tap is brief. Start from the rising half of the wake animation so the
+        // cat can launch before the next tap, even if it was sleeping.
+        if (pA_.name == ClipId::Wake) pA_.t = std::max(pA_.t, riseAt_ * 0.55);
         pounceArmedUntil_ = -1e9;
         startleT_ = headAimHold_ = 0;
         Z_.active = false;
@@ -1640,7 +1643,10 @@ private:
         } else if (m > oA_) {
             double x = m - oA_, gA;
             if (w_.active) {
-                w_.max = std::min(2600.0, std::max(w_.max, x / 0.35));
+                // A portrait screen is much longer in the projected depth axis. Keep
+                // discrete taps responsive without accelerating normal pointer play.
+                const double cap = hasQueuedDashPress_ ? 4800.0 : 2600.0;
+                w_.max = std::min(cap, std::max(w_.max, x / 0.35));
                 w_.v = std::min({w_.v + std::max(w_.max / 0.09, 3600.0) * dt, w_.max, x / 0.065 + 60.0});
                 gA = std::max(0.0, x - w_.v * dt);
                 if (gA < 5.0) w_.active = false;

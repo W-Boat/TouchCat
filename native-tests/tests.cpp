@@ -52,6 +52,13 @@ void checkClips() {
     bool meow = false;
     for (int j = 0; j < 40; ++j) meow |= c.update(0.016, 1216 + j * 16).pose.fx.meow > 0.1;
     check(meow, "No MEOW after triple tap");
+    cat::CatController sleepy(350, 720, 0.8);
+    sleepy.trigger(cat::ClipId::Sleep);
+    sleepy.update(0.016, 1000);
+    sleepy.approach(50, 100, 1010);
+    sleepy.press(cat::PawSide::Right, 50, 100, 1010);
+    for (int j = 0; j < 44; ++j) sleepy.update(0.016, 1026 + j * 16);
+    check(sleepy.update(0.016, 1730).y < 170, "Sleeping cat missed distant portrait tap");
     for (int direction : {1, -1}) {
         cat::CatController scroller(80, 90);
         scroller.press(cat::PawSide::Left, 80, 90, 1000);
@@ -128,6 +135,9 @@ void checkEngine() {
     engine.input(Action::BeginYarn, 100, 100, now);
     engine.input(Action::Cancel, 0, 0, now);
     check(tick()[4] == 0, "Cancel must not throw yarn");
+    engine.input(Action::BeginYarn, 100, 100, now);
+    engine.input(Action::Release, 0, 0, now);
+    check(tick(160)[2] > 100 - 120 + 10, "Stationary yarn must roll away from the paws");
 
     cat::YarnBall ball;
     ball.beginAt(340, 250, 400, 600, 1);

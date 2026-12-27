@@ -76,6 +76,12 @@ void Engine::input(Action action, double x, double y, double timeMs) {
             mode_ = Mode::Rolling;
             releasedMs_ = timeMs;
             yarn_.releaseVelocity();
+            // A stationary selection has no flick velocity. Let the cat nudge the
+            // ball towards open space instead of fading it under the paws.
+            if (yarn_.vx == 0 && yarn_.vz == 0) {
+                yarn_.vx = yarn_.x < width_ * .5 ? 145.0 : -145.0;
+                yarn_.vz = 70.0;
+            }
         } else if (mode_ == Mode::Chasing) {
             hideToy();
         }

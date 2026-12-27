@@ -137,7 +137,9 @@ class ScrollFollowService : AccessibilityService() {
             }
             TYPE_VIEW_SCROLLED -> {
                 // Tab taps often animate an entire pager. Keep the tapped tab as the target.
-                if (now - lastAction < 480 && event.className?.contains("ViewPager") == true) return
+                if (selection == null && now - lastAction < 480 &&
+                    (event.className?.contains("ViewPager") == true ||
+                        (event.maxScrollX > 0 && event.maxScrollY <= 0 && now - lastAction < 240))) return
                 hint?.cancel()
                 if (selection == null && now - lastAction > 180) lookup?.cancel()
                 anchors = null
@@ -223,15 +225,22 @@ class ScrollFollowService : AccessibilityService() {
             if (index != null) {
                 val box = characterBox(node, index)
                 if (box != null && box.intersect(RectF(b))) {
-                    return@query CatSignal.Point(box.centerX(), box.centerY(), true)
+                    return@query selectionPoint(box.centerX(), box.top, box.bottom)
                 }
                 if (count > index && !large(b)) {
                     val fraction = ((index + .5f) / count).coerceIn(.06f, .94f)
-                    return@query CatSignal.Point(b.left + fraction * b.width(), b.exactCenterY(), true)
+                    return@query selectionPoint(b.left + fraction * b.width(), b.top.toFloat(), b.bottom.toFloat())
                 }
             }
             if (large(b)) fallback else CatSignal.Point(b.exactCenterX(), b.exactCenterY(), hold)
         }
+    }
+
+    // Follow the moving endpoint, leaving the word, handles and floating toolbar readable.
+    private fun selectionPoint(x: Float, top: Float, bottom: Float): CatSignal.Point {
+        val gap = 92f * metrics.density
+        val y = if (bottom + gap < metrics.heightPixels - 42f * metrics.density) bottom + gap else top - gap
+        return CatSignal.Point(x, y.coerceIn(0f, metrics.heightPixels.toFloat()), true)
     }
 
     private fun bounds(node: AccessibilityNodeInfo): Rect? {
