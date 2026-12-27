@@ -20,13 +20,18 @@ def find(label, scroll=False):
         time.sleep(.7)
         sh('uiautomator', 'dump', '/sdcard/ui.xml')
         tree = ET.fromstring(sh('cat', '/sdcard/ui.xml'))
+        if any(n.get('text') == 'Viewing full screen' for n in tree.iter('node')):
+            got = next(n for n in tree.iter('node') if n.get('text') == 'Got it')
+            x,y,r,b = map(int, re.findall(r'\d+',got.get('bounds')))
+            sh('input','tap',(x+r)//2,(y+b)//2)
+            continue
         for node in tree.iter('node'):
             if label in (node.get('text'), node.get('content-desc')):
                 x,y,r,b = map(int, re.findall(r'\d+',node.get('bounds')))
                 if b-y > 18 and b < 2110:
                     return (x+r)//2, (y+b)//2
         if scroll and attempt: sh('input','swipe',800,1670,800,820,350)
-    print([n.get('text') for n in tree.iter('node') if n.get('text')])
+    print([n.get('text') or n.get('content-desc') for n in tree.iter('node') if n.get('text') or n.get('content-desc')])
     raise AssertionError(label)
 
 def tap(label, scroll=False):
@@ -80,12 +85,18 @@ try:
     capture('03-scroll')
     sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
     capture('reader-initial',1)
+    print('Reader resumed', [line.strip() for line in sh('dumpsys','activity','activities').splitlines()
+                              if 'mResumedActivity' in line or 'state=' in line and 'STOPPED' in line][:5], flush=True)
+    print('Reader services', [line.strip()[:650] for line in sh('dumpsys','accessibility').splitlines()
+                               if 'Bound services' in line or 'followfixture' in line][:5], flush=True)
     sh('input','tap',820,250)
     capture('reader-high',1.35)
     sh('input','tap',250,1620)
     capture('reader-low',1.45)
     sh('input','swipe',265,577,265,577,710)
     capture('reader-selection',.43)
+    sh('input','swipe',429,648,842,719,640)
+    capture('reader-range',.25)
     capture('reader-release',1.9)
     sh('input','keyevent','BACK')
     time.sleep(.65)
@@ -103,6 +114,10 @@ try:
     capture('07-scroll')
     sh('input','tap',535,1830)
     capture('07-action')
+    sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
+    time.sleep(1)
+    sh('input','tap',250,1620)
+    capture('reader-return',1.5)
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
     if 'live' in __import__('sys').argv: raise SystemExit(0)
     sh('settings','put','secure','enabled_accessibility_services','null')
