@@ -4,7 +4,7 @@
 
 **0.4.0 的实现范围**　[跟随方式](../README.md#跟随方式)中，全屏逗猫使用应用自己的触摸坐标。桌面动态壁纸使用[桌面转发的触摸或翻页偏移](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine)。跨应用模式默认根据[控件边界](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#getBoundsInScreen(android.graphics.Rect))追向控件中心，使用 [TYPE_VIEW_SCROLLED](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent#TYPE_VIEW_SCROLLED) 的增量和列表索引跟随滚动。手指抬起后的惯性滚动也可能让猫继续跑。应用需要主动上报进度条事件才能触发对应动画。
 
-Android 13 及以上可单独为选中的应用启用[触摸探索控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)。收到首次按下后立即请求 `requestDelegating()`，同一手势的后续轨迹由系统处理。此模式可能影响其他手势，不应在使用读屏服务、输入密码或支付时开启。检测到输入法窗口和读屏冲突时暂停，只在悬浮会话中启用。兼容性仍待真机验证。
+**0.4.1 更新**　因首次落点不可靠且可能影响原应用操作，已移除[触摸探索控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)及相应能力声明。外部应用按所选包名接收无障碍事件，后台查询控件边界。TouchCat 内可在本页直接坐标和无障碍事件测试间切换。测试打开时，空白处点击不能作为有效控件事件。
 
 下文讨论的是其他应用继续正常操作时，猫能否精确追踪指尖。[Android 对 onMotionEvent 的说明](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))指出，服务订阅的输入来源会停止向系统其余部分传递。因此本版未订阅触屏原始事件。更完整的同步跟手仍需要受系统支持的输入接口。
 
