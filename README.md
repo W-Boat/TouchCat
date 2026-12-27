@@ -4,7 +4,7 @@
 
 ## 试用
 
-**[下载 0.2.0 调试版](https://github.com/W-Boat/TouchCat/actions/runs/52130313251/artifacts/17983349630)** · [构建和测试结果](https://github.com/W-Boat/TouchCat/actions/runs/52130313251) · [校验值与真机待测项](docs/validation.md)
+**[下载 0.3.0 调试版](https://github.com/W-Boat/TouchCat/actions/runs/52134322920/artifacts/17985796806)** · [仅构建 APK，未运行测试](https://github.com/W-Boat/TouchCat/actions/runs/52134322920) · [旧版验证记录](docs/validation.md)
 
 支持 Android 8.0 及以上的 64 位 ARM 手机和 x86_64 模拟器。登录 GitHub，打开 [Android 构建记录](https://github.com/W-Boat/TouchCat/actions/workflows/android.yml)，选择通过的运行，从 Artifacts 下载名称以 `TouchCat-` 开头的压缩包。解压后安装其中的调试版 APK。不同运行的调试签名可能不同，遇到签名冲突需先卸载旧测试版，卸载会清空设置。
 

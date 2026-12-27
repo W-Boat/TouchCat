@@ -2,7 +2,9 @@
 
 2026 年 12 月 27 日核对 Android 公开文档、AOSP 14 至 17 的首个发布标签和 Shizuku 官方资料。以下判断来自文档与源码，尚未在真机验证。后文的性能、退出时限和测试次数均为建议验收标准。
 
-**发布建议**　普通版保留应用内预览和从猫身上开始的悬浮互动。若目标是滑动桌面时猫也追过来，可单独评估动态壁纸。若必须在其他应用滑动时同步跟手，优先寻求系统或 ROM 维护者合作。现有证据不足以把 Shizuku 或 Root 列为通用解决方案。
+**0.3.0 的实现范围**　[跟随方式](../README.md#跟随方式)中，全屏逗猫使用应用自己的触摸坐标。桌面动态壁纸使用[桌面转发的触摸或翻页偏移](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine)。跨应用滚动跟随使用 [TYPE_VIEW_SCROLLED](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent#TYPE_VIEW_SCROLLED) 的增量和点击事件。增量能反映内容移动方向，无法定位手指。例如，手指抬起后的惯性滚动也可能让猫继续跑，按住不滚动时没有跟随信号。
+
+下文讨论的是其他应用继续正常操作时，猫能否精确追踪指尖。[Android 对 onMotionEvent 的说明](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))指出，服务订阅的输入来源会停止向系统其余部分传递。因此本版未订阅触屏原始事件。更完整的同步跟手仍需要受系统支持的输入接口。
 
 0.2.0 已接入可选的 [Root 与 Shizuku 权限管理](../README.md#权限管理)。它们能验证执行身份并为 TouchCat 单独申请悬浮窗和通知。应用只在用户选中操作后调用，未接入跨应用输入读取。下文比较的是被动跟手能力。
 
