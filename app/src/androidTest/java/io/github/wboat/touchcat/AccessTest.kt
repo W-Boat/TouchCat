@@ -1,6 +1,7 @@
 package io.github.wboat.touchcat
 
 import android.app.NotificationManager
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.test.core.app.ActivityScenario
@@ -26,6 +27,11 @@ class AccessTest {
     private val device = UiDevice.getInstance(inst)
     private val output = File(context.getExternalFilesDir(null), "test-output").apply { mkdirs() }
 
+    private fun requireTestDevice() {
+        check(InstrumentationRegistry.getArguments().getString("touchcatTestAvd") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+    }
+
     private fun click(id: Int) {
         val text = context.getString(id)
         requireNotNull(device.wait(Until.findObject(By.text(text)), 10_000)) { "Missing control $text" }.click()
@@ -37,10 +43,13 @@ class AccessTest {
     }
 
     private fun capture(name: String) {
+        device.waitForIdle(1200)
+        SystemClock.sleep(350)
         assertTrue(device.takeScreenshot(File(output, "$name.png")))
     }
 
     @Test fun optionalAccessOnStockDevice() {
+        requireTestDevice()
         assertFalse(Settings.canDrawOverlays(context))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             click(R.string.access_title)
@@ -69,7 +78,7 @@ class AccessTest {
 
     /** The CI script installs the official manager on a disposable Android 15 AVD. */
     @Test fun shizukuGrantsOnlyTheChosenPermission() {
-        check(InstrumentationRegistry.getArguments().getString("touchcatTestAvd") == "true")
+        requireTestDevice()
         val notificationManager = requireNotNull(context.getSystemService(NotificationManager::class.java))
         assertFalse(notificationManager.areNotificationsEnabled())
         assertFalse(Settings.canDrawOverlays(context))

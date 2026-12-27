@@ -97,6 +97,5 @@ internal class AccessModel(private val app: Application) : AndroidViewModel(app)
     override fun onCleared() {
         Shizuku.removeBinderReceivedListener(connected)
         Shizuku.removeBinderDeadListener(lost)
-        super.onCleared()
     }
 }

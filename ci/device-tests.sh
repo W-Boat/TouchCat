@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 package=io.github.wboat.touchcat
+# Never automate permission dialogs or change adbd on a connected personal device.
+test "${GITHUB_ACTIONS:-}" = true
+adb shell getprop ro.hardware | grep -Eq '^(ranchu|goldfish)'
 mkdir -p reports
 collect() {
-    adb exec-out screencap -p > reports/last-screen.png || true
-    adb logcat -d -t 1200 > reports/logcat.txt || true
-    adb pull "/sdcard/Android/data/$package/files/test-output/." reports/ || true
+    timeout 12 adb exec-out screencap -p > reports/last-screen.png || true
+    timeout 12 adb logcat -d -t 1200 > reports/logcat.txt || true
+    timeout 30 adb pull "/sdcard/Android/data/$package/files/test-output/." reports/ || true
 }
 trap collect EXIT
 # Use the AVD's native resolution. Resizing during boot can restart the launcher.
@@ -27,17 +30,24 @@ if [ "$api" = 35 ]; then
 fi
 adb logcat -c
 run_tests() {
-    local name=$1
+    local name=$1 limit=100
     shift
-    adb shell am instrument -w -r "$@" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "reports/$name.txt"
-    grep -Eq 'OK \([1-9][0-9]* tests?\)' "reports/$name.txt"
+    if [ "$name" = interactive ]; then limit=540; fi
+    echo "Running device test $name"
+    if ! timeout "$limit" adb shell am instrument -w -r "$@" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "reports/$name.txt" ||
+        ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "reports/$name.txt"; then
+        timeout 10 adb exec-out screencap -p > "reports/$name-failed.png" || true
+        timeout 10 adb logcat -d -t 1600 > "reports/$name-logcat.txt" || true
+        timeout 10 adb shell am force-stop "$package" || true
+        return 1
+    fi
 }
 status=0
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW ignore
 run_tests preview -e class "$package.PreviewOnlyTest" || status=1
 adb shell am force-stop "$package"
 run_tests restart -e class "$package.ColdStartTest" || status=1
-run_tests permissions -e class "$package.AccessTest#optionalAccessOnStockDevice" || status=1
+run_tests permissions -e touchcatTestAvd true -e class "$package.AccessTest#optionalAccessOnStockDevice" || status=1
 if [ "$api" = 35 ]; then
     # Use a clean, disposable AVD. Pin the official manager by release and digest.
     manager=moe.shizuku.privileged.api
@@ -47,14 +57,36 @@ if [ "$api" = 35 ]; then
     adb install artifacts/shizuku.apk
     apk=$(adb shell pm path "$manager" | tr -d '\r' | sed -n 's/^package://p')
     test -n "$apk"
-    adb shell "${apk%/*}/lib/x86_64/libshizuku.so"
+    timeout 20 adb shell "${apk%/*}/lib/x86_64/libshizuku.so"
     adb shell pm revoke "$package" android.permission.POST_NOTIFICATIONS
     run_tests shizuku -e touchcatTestAvd true -e class "$package.AccessTest#shizukuGrantsOnlyTheChosenPermission" || status=1
     adb logcat -d -t 1600 > reports/shizuku-logcat.txt
 fi
-adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
-if [ "$api" -ge 33 ]; then
-    adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+if [ "$api" = 37 ]; then
+    # Only a disposable AOSP userdebug emulator provides this test identity. Verify the
+    # payload both before and after changing UID. The app still runs as a regular app.
+    (
+        test "$(adb shell getprop ro.build.type | tr -d '\r')" = userdebug
+        main_apk=$(adb shell pm path "$package" | tr -d '\r' | sed -n 's/^package://p')
+        test_apk=$(adb shell pm path "$package.test" | tr -d '\r' | sed -n 's/^package://p')
+        probe() {
+            test "$(adb shell id -u | tr -d '\r')" = "$1"
+            adb shell "CLASSPATH='$main_apk:$test_apk' /system/bin/app_process /system/bin $package.RootCommandProbe" | tee "reports/root-$1.txt"
+            grep -F "uid=$1 operation=NOTIFICATIONS exit=$2" "reports/root-$1.txt"
+        }
+        probe 2000 77
+        trap 'adb unroot && adb wait-for-device' EXIT
+        adb root
+        adb wait-for-device
+        probe 0 0
+    )
+    adb shell appops get "$package" SYSTEM_ALERT_WINDOW | grep -i allow
+    adb shell dumpsys package "$package" | grep -F 'android.permission.POST_NOTIFICATIONS: granted=true'
+else
+    adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
+    if [ "$api" -ge 33 ]; then
+        adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+    fi
 fi
 run_tests interactive -e class "$package.TouchCatTest" || status=1
 exit "$status"
