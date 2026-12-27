@@ -99,7 +99,10 @@ class ScrollFollowService : AccessibilityService() {
             }
             TYPE_VIEW_CLICKED, TYPE_VIEW_LONG_CLICKED -> {
                 val hold = event.eventType == TYPE_VIEW_LONG_CLICKED
-                if (!hold && now - lastDirect in 0L..650L) return
+                if (now - lastDirect in 0L..(if (hold) 1500L else 650L)) {
+                    if (hold) dispatch(CatSignal.Hold)
+                    return
+                }
                 val point = clickCenter(event, hold)
                 if (point != null) dispatch(point) else dispatch(CatSignal.Swat)
             }
