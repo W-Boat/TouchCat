@@ -17,9 +17,14 @@ trap collect EXIT
 } | tee reports/device.txt
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
+adb shell input keyevent KEYCODE_HOME
 adb install -t artifacts/TouchCat-debug.apk
 adb install -t artifacts/device-tests.apk
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$api" = 35 ]; then
+    adb shell cmd locale set-app-locales "$package" --locales zh-CN
+    adb shell cmd locale get-app-locales "$package" | tee -a reports/device.txt
+fi
 adb logcat -c
 run_tests() {
     local name=$1
@@ -31,8 +36,9 @@ status=0
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW ignore
 run_tests preview -e class "$package.PreviewOnlyTest" || status=1
 adb shell am force-stop "$package"
+run_tests restart -e class "$package.ColdStartTest" || status=1
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
+if [ "$api" -ge 33 ]; then
     adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 fi
 run_tests interactive -e class "$package.TouchCatTest" || status=1

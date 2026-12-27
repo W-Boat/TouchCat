@@ -103,11 +103,15 @@ jobs:
       matrix:
         include:
           - api: '28'
-            profile: pixel_2
+            profile: pixel_4
+            image: google_apis
           - api: '35'
             profile: pixel_4
+            image: default
           - api: '37.0'
             profile: pixel_6
+            image: default
+            graphics: -feature GLDirectMem
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,13 +129,23 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Older avdmanager versions misread a dotted platform as API 0, breaking GPU readback.
+      # https://github.com/ReactiveCircus/android-emulator-runner/issues/482
+      - name: Update AVD tools for Android 17
+        if: matrix.api == '37.0'
+        run: |
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$manager" --install 'cmdline-tools;latest'
+          "$manager" --version
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          target: default
+          target: ${{ matrix.image }}
           profile: ${{ matrix.profile }}
+          emulator-boot-timeout: 360
           ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none ${{ matrix.graphics }}
           disable-animations: true
           script: bash ci/device-tests.sh
       - if: always()

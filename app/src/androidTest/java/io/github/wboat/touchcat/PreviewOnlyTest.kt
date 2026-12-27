@@ -11,6 +11,11 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +35,7 @@ class PreviewOnlyTest {
             val label = By.text(context.getString(R.string.settings_overlay))
             assertTrue(device.wait(Until.hasObject(label), 10000))
             assertFalse(app.serviceActive.value)
+            scenario.onActivity { app.change(savedSettings) }
             try {
                 device.setOrientationLeft()
                 assertTrue(device.wait(Until.hasObject(label), 8000))
@@ -51,6 +57,22 @@ class PreviewOnlyTest {
                 device.unfreezeRotation()
             }
             assertFalse(app.serviceActive.value)
+        }
+    }
+}
+
+private val savedSettings = CatSettings(coat = 1, size = 2, toy = 2, yarn = false, funEnabled = false, powerSaving = true)
+
+/** CI force-stops the process between PreviewOnlyTest and this check. */
+@RunWith(AndroidJUnit4::class)
+class ColdStartTest {
+    @Test fun preferencesSurviveButServiceStaysOff() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as TouchCatApp
+        val restored = runBlocking { withTimeout(8000) { app.settings.filterNotNull().first() } }
+        assertEquals(savedSettings, restored)
+        assertFalse(app.serviceActive.value)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { app.change(CatSettings()) }
         }
     }
 }
