@@ -5,6 +5,9 @@ on:
       run:
         description: Signed Android run ID
         required: true
+      scope:
+        type: choice
+        options: [full, live]
 permissions:
   actions: read
   contents: read
@@ -33,7 +36,7 @@ jobs:
           arch: x86_64
           profile: pixel_4
           disable-animations: true
-          script: python3 ci/follow.py
+          script: python3 ci/follow.py ${{ inputs.scope == 'live' && 'live' || 'full' }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
