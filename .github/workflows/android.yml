@@ -111,7 +111,6 @@ jobs:
           - api: '37.0'
             profile: pixel_6
             image: default
-            graphics: -feature GLDirectMem
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -134,9 +133,15 @@ jobs:
       - name: Update AVD tools for Android 17
         if: matrix.api == '37.0'
         run: |
-          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$manager" --install 'cmdline-tools;latest'
-          "$manager" --version
+          tools="$ANDROID_HOME/cmdline-tools"
+          "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;24.0'
+          # The runner prepends latest/bin. Create this AVD with the pinned binary instead.
+          "$tools/24.0/bin/sdkmanager" --version
+          "$tools/24.0/bin/sdkmanager" --install 'system-images;android-37.0;default;x86_64'
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/24.0/bin/avdmanager" create avd -n test --device pixel_6 --package 'system-images;android-37.0;default;x86_64'
+          grep -E '^target=android-37(\.0)?$' "$ANDROID_AVD_HOME/test.ini"
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
@@ -145,7 +150,7 @@ jobs:
           profile: ${{ matrix.profile }}
           emulator-boot-timeout: 360
           ram-size: 3072M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none ${{ matrix.graphics }}
+          force-avd-creation: false
           disable-animations: true
           script: bash ci/device-tests.sh
       - if: always()
