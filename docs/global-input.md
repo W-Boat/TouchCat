@@ -2,7 +2,9 @@
 
 2026 年 12 月 27 日核对 Android 公开文档、AOSP 14 至 17 的首个发布标签和 Shizuku 官方资料。以下判断来自文档与源码，尚未在真机验证。后文的性能、退出时限和测试次数均为建议验收标准。
 
-**0.3.0 的实现范围**　[跟随方式](../README.md#跟随方式)中，全屏逗猫使用应用自己的触摸坐标。桌面动态壁纸使用[桌面转发的触摸或翻页偏移](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine)。跨应用滚动跟随使用 [TYPE_VIEW_SCROLLED](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent#TYPE_VIEW_SCROLLED) 的增量和点击事件。增量能反映内容移动方向，无法定位手指。例如，手指抬起后的惯性滚动也可能让猫继续跑，按住不滚动时没有跟随信号。
+**0.4.0 的实现范围**　[跟随方式](../README.md#跟随方式)中，全屏逗猫使用应用自己的触摸坐标。桌面动态壁纸使用[桌面转发的触摸或翻页偏移](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine)。跨应用模式默认根据[控件边界](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#getBoundsInScreen(android.graphics.Rect))追向控件中心，使用 [TYPE_VIEW_SCROLLED](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent#TYPE_VIEW_SCROLLED) 的增量和列表索引跟随滚动。手指抬起后的惯性滚动也可能让猫继续跑。应用需要主动上报进度条事件才能触发对应动画。
+
+Android 13 及以上可单独为选中的应用启用[触摸探索控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)。收到首次按下后立即请求 `requestDelegating()`，同一手势的后续轨迹由系统处理。此模式可能影响其他手势，不应在使用读屏服务、输入密码或支付时开启。检测到输入法窗口和读屏冲突时暂停，只在悬浮会话中启用。兼容性仍待真机验证。
 
 下文讨论的是其他应用继续正常操作时，猫能否精确追踪指尖。[Android 对 onMotionEvent 的说明](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))指出，服务订阅的输入来源会停止向系统其余部分传递。因此本版未订阅触屏原始事件。更完整的同步跟手仍需要受系统支持的输入接口。
 
