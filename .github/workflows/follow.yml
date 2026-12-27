@@ -30,6 +30,13 @@ jobs:
           cd artifacts && sha256sum -c TouchCat.apk.sha256
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs TouchCat.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa'
           sudo chmod 666 /dev/kvm
+      - name: Build isolated reader fixture and check native gestures
+        run: |
+          bash ci/follow-fixture/build.sh
+          pkg-config --exists libpng || sudo apt-get install -y libpng-dev
+          cmake -S native-tests -B build/native -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native --parallel
+          ctest --test-dir build/native --output-on-failure --no-tests=error
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35

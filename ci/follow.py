@@ -1,5 +1,5 @@
 """Run only on the disposable API 35 CI emulator. Exercise the signed package, with no test hooks."""
-import pathlib, re, subprocess, time, xml.etree.ElementTree as ET
+import os, pathlib, re, subprocess, time, xml.etree.ElementTree as ET
 
 out = pathlib.Path('reports')
 out.mkdir(exist_ok=True)
@@ -34,6 +34,20 @@ def tap(label, scroll=False):
     print(label,xy,flush=True)
     sh('input','tap',*xy)
 
+def recents(excluded):
+    time.sleep(.8)
+    intents = [line for line in sh('dumpsys','activity','recents').splitlines()
+               if 'flg=' in line and 'cmp=' + pkg + '/' in line]
+    print('Recents intent', intents[:1], flush=True)
+    assert intents and bool(int(re.search(r'flg=(0x[0-9a-f]+)',intents[0]).group(1),16) & 0x800000) == excluded
+
+def swipe_live(name, x, y, end_y):
+    with subprocess.Popen(['adb','shell','input','swipe',str(x),str(y),str(x),str(end_y),'1250']) as drag:
+        capture(name+'-during',.52)
+        assert drag.wait(timeout=5) == 0
+    capture(name+'-end',.78)
+
+adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
 adb('install','-r','-g','artifacts/TouchCat.apk')
 sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
 sh('wm','size','1080x2160')
@@ -60,10 +74,25 @@ try:
     capture('01-switch',.7)
     sh('input','tap',955,1932)
     capture('02-event')
+    sh('input','tap',955,1932)
+    capture('02-restored',.8)
     sh('input','swipe',760,1740,760,480,400)
     capture('03-scroll')
-    sh('input','tap',945,1740)
-    capture('03-click')
+    sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
+    capture('reader-initial',1)
+    sh('input','tap',820,250)
+    capture('reader-high',1.35)
+    sh('input','tap',250,1620)
+    capture('reader-low',1.45)
+    sh('input','swipe',265,577,265,577,710)
+    capture('reader-selection',.43)
+    capture('reader-release',1.9)
+    sh('input','keyevent','BACK')
+    time.sleep(.65)
+    sh('input','tap',250,1620)
+    time.sleep(.85)
+    swipe_live('reader-up',765,1700,480)
+    swipe_live('reader-down',765,470,1770)
     print([line[:450] for line in sh('dumpsys','accessibility').splitlines() if 'Bound services' in line])
     sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
     capture('07-system')
@@ -80,6 +109,13 @@ try:
     sh('am','force-stop',pkg)
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     time.sleep(2)
+    tap('Hide TouchCat from Recents',True)
+    recents(True)
+    sh('input','keyevent','HOME')
+    time.sleep(.8)
+    sh('am','start','-W','-n',pkg+'/.MainActivity')
+    tap('Hide TouchCat from Recents',True)
+    recents(False)
     tap('About TouchCat',True)
     find('Project home')
     capture('04-about')
@@ -96,6 +132,14 @@ try:
     tap('Follow mode')
     tap('Full screen')
     capture('08-room')
+    tap('Yarn ball')
+    swipe_live('09-yarn',710,1510,650)
+    tap('Start automatic play')
+    capture('10-auto',.9)
+    sh('input','tap',350,1450)
+    find('Start automatic play')
+    tap('Exit')
+    find('Follow mode')
 finally:
     capture('last',.2)
     print(sh('logcat','-d','-s','AndroidRuntime:E','ActivityManager:E')[-2500:])
