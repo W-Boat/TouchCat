@@ -1,6 +1,6 @@
 # TouchCat · Android 移植方案
 
-目标仓库为 [W-Boat/TouchCat](https://github.com/W-Boat/TouchCat)。本次调研以 [CatCursor-Native 的 faf46fd](https://github.com/Nemo-TuTu/CatCursor-Native/tree/faf46fd4c7b3c43f50aeacb0a844e5ffaa9a92af) 为基线。以下为开发建议，尚未进行 Android 编译或真机测试。
+目标仓库为 [W-Boat/TouchCat](https://github.com/W-Boat/TouchCat)。本次调研以 [CatCursor-Native 的 faf46fd](https://github.com/Nemo-TuTu/CatCursor-Native/tree/faf46fd4c7b3c43f50aeacb0a844e5ffaa9a92af) 为基线。本文保留移植前的方案和验收标准。当前实现见[使用说明](../README.md)，自动化结果和实机验证范围见[验证记录](validation.md)，增强方案见[跨应用跟手评估](global-input.md)。
 
 ## 先验证小猫怎么追手指
 
