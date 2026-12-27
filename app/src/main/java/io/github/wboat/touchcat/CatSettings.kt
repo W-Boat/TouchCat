@@ -3,13 +3,17 @@ package io.github.wboat.touchcat
 import android.app.Application
 import android.content.Context
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
+import io.github.wboat.touchcat.overlay.CatSignal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +33,18 @@ internal data class CatSettings(
     val funEnabled: Boolean = true,
     val powerSaving: Boolean = false,
     val follow: FollowMode = FollowMode.WINDOW,
-)
+    val windowOpacity: Int = 100,
+    val scrollOpacity: Int = 100,
+    val wallpaperUri: String = "",
+    val wallpaperVideo: Boolean = false,
+    val touchApps: Set<String> = emptySet(),
+) {
+    val opacity get() = when (follow) {
+        FollowMode.WINDOW -> windowOpacity
+        FollowMode.SCROLL -> scrollOpacity
+        else -> 100
+    }
+}
 
 private val Context.store by preferencesDataStore(
     name = "touchcat",
@@ -44,6 +59,11 @@ class TouchCatApp : Application() {
     private val funEnabled = booleanPreferencesKey("fun")
     private val powerSaving = booleanPreferencesKey("power_saving")
     private val follow = intPreferencesKey("follow_mode")
+    private val windowOpacity = intPreferencesKey("window_opacity")
+    private val scrollOpacity = intPreferencesKey("scroll_opacity")
+    private val wallpaperUri = stringPreferencesKey("wallpaper_uri")
+    private val wallpaperVideo = booleanPreferencesKey("wallpaper_video")
+    private val touchApps = stringSetPreferencesKey("touch_apps")
     private val liveSettings = MutableStateFlow<CatSettings?>(null)
     private val pending = Channel<CatSettings>(Channel.CONFLATED)
     internal val settings = liveSettings.asStateFlow()
@@ -52,7 +72,7 @@ class TouchCatApp : Application() {
     internal val serviceActive = MutableStateFlow(false)
     internal val settingsVisible = MutableStateFlow(false)
     internal val scrollConnected = MutableStateFlow(false)
-    internal val scrollTarget = MutableStateFlow<((Int, Int) -> Unit)?>(null)
+    internal val scrollTarget = MutableStateFlow<((CatSignal) -> Unit)?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -70,9 +90,15 @@ class TouchCatApp : Application() {
                 toy = p[toy]?.takeIf { it in 0..2 } ?: defaults.toy,
                 yarn = p[yarn] ?: defaults.yarn,
                 funEnabled = p[funEnabled] ?: defaults.funEnabled,
-                    powerSaving = p[powerSaving] ?: defaults.powerSaving,
-                    follow = FollowMode.entries.getOrNull(p[follow] ?: 0) ?: FollowMode.WINDOW,
+                powerSaving = p[powerSaving] ?: defaults.powerSaving,
+                follow = FollowMode.entries.getOrNull(p[follow] ?: 0) ?: FollowMode.WINDOW,
+                windowOpacity = (p[windowOpacity] ?: 100).coerceIn(10, 100),
+                scrollOpacity = (p[scrollOpacity] ?: 100).coerceIn(10, 100),
+                wallpaperUri = p[wallpaperUri].orEmpty(),
+                wallpaperVideo = p[wallpaperVideo] ?: false,
+                touchApps = p[touchApps].orEmpty(),
             )
+            var retained = p[wallpaperUri].orEmpty()
             for (value in pending) {
                 try {
                     store.edit {
@@ -83,6 +109,17 @@ class TouchCatApp : Application() {
                         it[funEnabled] = value.funEnabled
                         it[powerSaving] = value.powerSaving
                         it[follow] = value.follow.ordinal
+                        it[windowOpacity] = value.windowOpacity
+                        it[scrollOpacity] = value.scrollOpacity
+                        it[wallpaperUri] = value.wallpaperUri
+                        it[wallpaperVideo] = value.wallpaperVideo
+                        it[touchApps] = value.touchApps
+                    }
+                    val old = retained
+                    retained = value.wallpaperUri
+                    if (old.isNotEmpty() && old != retained && old != liveSettings.value?.wallpaperUri) {
+                        runCatching { contentResolver.releasePersistableUriPermission(old.toUri(),
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     }
                 } catch (_: IOException) {
                     storageError()

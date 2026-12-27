@@ -9,6 +9,9 @@
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.dpapi
 local.properties
 /AGENTS.md
 /.dsh/

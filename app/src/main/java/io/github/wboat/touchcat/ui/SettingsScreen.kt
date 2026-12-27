@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,6 +50,7 @@ import io.github.wboat.touchcat.access.Grant
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
@@ -64,8 +63,9 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
+import kotlin.math.roundToInt
 
-private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY }
+private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, TARGETS }
 
 @Composable
 internal fun SettingsScreen(
@@ -78,6 +78,7 @@ internal fun SettingsScreen(
     scrollConnected: Boolean,
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
+    selectMedia: () -> Unit,
     preview: @Composable (Modifier) -> Unit,
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
@@ -106,17 +107,13 @@ internal fun SettingsScreen(
                 Page.LICENSES -> LicenseReader { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
-                    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background).safeDrawingPadding()) {
-                        preview(Modifier.fillMaxSize())
-                        TextButton(
-                            text = stringResource(R.string.exit_play),
-                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                            onClick = { page = Page.HOME },
-                        )
-                    }
+                    PlayScene(settings, onSettingsChange, { page = Page.HOME }, preview)
+                }
+                Page.TARGETS -> {
+                    TouchTargets(settings.touchApps, { onSettingsChange(settings.copy(touchApps = it)) }) { page = Page.HOME }
                 }
                 Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
-                    scrollConnected, openAccessibility, applyWallpaper, listState, { next ->
+                    scrollConnected, openAccessibility, applyWallpaper, selectMedia, listState, { next ->
                         if (next == Page.PERMISSIONS) access.refresh()
                         page = next
                     }, preview)
@@ -134,6 +131,7 @@ private fun SettingsHome(
     scrollConnected: Boolean,
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
+    selectMedia: () -> Unit,
     listState: LazyListState,
     navigate: (Page) -> Unit,
     preview: @Composable (Modifier) -> Unit,
@@ -225,6 +223,12 @@ private fun SettingsHome(
                                             enabled = scrollSupported,
                                             onClick = if (scrollConnected) openAccessibility else askScroll,
                                         )
+                                        if (scroll && Build.VERSION.SDK_INT >= 33) ArrowPreference(
+                                            title = stringResource(R.string.target_apps),
+                                            summary = if (settings.touchApps.isEmpty()) stringResource(R.string.target_off)
+                                                else stringResource(R.string.target_count, settings.touchApps.size),
+                                            onClick = { navigate(Page.TARGETS) },
+                                        )
                                         SwitchPreference(
                                             title = stringResource(R.string.settings_overlay),
                                             checked = overlayEnabled,
@@ -235,6 +239,19 @@ private fun SettingsHome(
                                             enabled = !scroll || scrollSupported,
                                         )
                                     } else if (settings.follow == FollowMode.WALLPAPER) {
+                                        ArrowPreference(
+                                            title = stringResource(R.string.wallpaper_media),
+                                            summary = stringResource(when {
+                                                settings.wallpaperUri.isEmpty() -> R.string.wallpaper_default
+                                                settings.wallpaperVideo -> R.string.wallpaper_video
+                                                else -> R.string.wallpaper_image
+                                            }),
+                                            onClick = selectMedia,
+                                        )
+                                        if (settings.wallpaperUri.isNotEmpty()) ArrowPreference(
+                                            title = stringResource(R.string.wallpaper_reset),
+                                            onClick = { onSettingsChange(settings.copy(wallpaperUri = "", wallpaperVideo = false)) },
+                                        )
                                         ArrowPreference(
                                             title = stringResource(R.string.desktop_open),
                                             summary = stringResource(R.string.desktop_description),
@@ -253,6 +270,20 @@ private fun SettingsHome(
                             item(key = "appearance") {
                                 SectionTitle(stringResource(R.string.settings_appearance))
                                 Card {
+                                    if (showWindow) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                        Text(stringResource(R.string.pet_opacity, settings.opacity),
+                                            style = MiuixTheme.textStyles.body1)
+                                        Slider(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                            value = settings.opacity.toFloat(),
+                                            valueRange = 10f..100f,
+                                            onValueChange = { value ->
+                                                val opacity = value.roundToInt()
+                                                onSettingsChange(if (scroll) settings.copy(scrollOpacity = opacity)
+                                                    else settings.copy(windowOpacity = opacity))
+                                            },
+                                        )
+                                    }
                                     OverlayDropdownPreference(
                                         title = stringResource(R.string.settings_coat),
                                         items = stringArrayResource(R.array.settings_coats).asList(),

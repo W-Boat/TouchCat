@@ -29,7 +29,7 @@ class GestureTest {
         input.move(80f, 50f, 40)
         input.hold(510)
         assertEquals(80f, lastX, 0f)
-        assertEquals(18f, lastY, 0f)
+        assertEquals(50f, lastY, 0f)
         assertFalse(input.up(80f, 50f, 550))
         assertEquals(listOf(Gesture.MOVE, Gesture.RELEASE), actions)
     }

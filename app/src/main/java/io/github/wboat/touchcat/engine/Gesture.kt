@@ -70,6 +70,9 @@ internal class Gesture(
         const val RELEASE = 3
         const val CANCEL = 4
         const val TRACK = 5
-        const val OFFSET = 32f
+        const val CHASE_TAP = 6
+        const val LOADING = 7
+        const val LOADED = 8
+        const val OFFSET = 0f
     }
 }

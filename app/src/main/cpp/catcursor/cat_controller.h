@@ -171,6 +171,29 @@ public:
         }
     }
 
+    // Touch targets are discrete. Wake promptly and let the existing dash queue deliver
+    // the paw at its destination, even for taps shorter than the desktop jump threshold.
+    void approach(double x, double y, double nowMs) {
+        const double gap = std::hypot(wq(x) - t_.x, Bq(y) - t_.z) - oA_;
+        if (gap < 12.0) return;
+        if (pA_.name == ClipId::SpinFall || pA_.name == ClipId::Purr360) {
+            switchState(ClipId::Idle, 0.1);
+            nA_ = ClipId::Idle; WA_ = 0;
+        }
+        wakeUp(true);
+        pounceArmedUntil_ = -1e9;
+        startleT_ = headAimHold_ = 0;
+        Z_.active = false;
+        zA_.reset();
+        pendingTrick_.reset();
+        RA_.hist.clear();
+        shake_.reset();
+        shakeRes_ = {};
+        eV_ = 0;
+        pointerMove(x, y, nowMs);
+        startDash();
+    }
+
     void scroll(double dx, double dy, double nowMs) {
         double S = (std::fabs(dy) >= std::fabs(dx)) ? dy : dx;
         if (S == 0.0 || !std::isfinite(S)) return;
@@ -752,7 +775,7 @@ public:
         if (hasQueuedDashPress_) {
             double CA = std::hypot(N - t_.x, O - t_.z) - oA_;
             double sq = w_.active ? (CA / std::max(w_.v, 1.0)) : 0.0;
-            if (!w_.active || sq < 0.07) {
+            if (!w_.active || (sq < 0.05 && CA < 18.0)) {
                 auto queued = std::move(eA_);
                 eA_.clear();
                 hasQueuedDashPress_ = false;

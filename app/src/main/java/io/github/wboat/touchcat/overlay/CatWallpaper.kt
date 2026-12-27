@@ -1,6 +1,5 @@
 package io.github.wboat.touchcat.overlay
 
-import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -8,13 +7,13 @@ import android.service.wallpaper.WallpaperService
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
-import androidx.core.graphics.withTranslation
+import android.widget.Toast
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.FollowMode
+import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.TouchCatApp
-import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.Gesture
-import io.github.wboat.touchcat.engine.Sprites
+import io.github.wboat.touchcat.overlay.background.WallpaperRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,14 +23,18 @@ import kotlinx.coroutines.launch
 class CatWallpaper : WallpaperService() {
     override fun onCreateEngine(): Engine = DesktopEngine()
 
+    // Previews and the installed wallpaper can coexist. Avoid repeating a warning on every unlock.
+    private var failedMedia: String? = null
+
     private inner class DesktopEngine : Engine() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private val density = resources.displayMetrics.density
+        private var density = resources.displayMetrics.density
         private val handler = Handler(Looper.getMainLooper())
         private var settings: CatSettings? = null
-        private var animation: Animation? = null
-        private var last: Sprites? = null
-        private var surfaceReady = false
+        private var renderer: WallpaperRenderer? = null
+        private var running = false
+        private var surfaceWidth = 0
+        private var surfaceHeight = 0
         private var width = 0
         private var height = 0
         private var left = 0
@@ -39,7 +42,7 @@ class CatWallpaper : WallpaperService() {
         private var page = Float.NaN
         private val holdMs = ViewConfiguration.getLongPressTimeout().toLong()
         private val input = Gesture(3f, holdMs) { action, x, y, time ->
-            animation?.input(action, x, y, time)
+            renderer?.input(if (action == Gesture.TAP) Gesture.CHASE_TAP else action, x, y, time)
         }
         private val hold = Runnable { input.hold(SystemClock.uptimeMillis()) }
 
@@ -49,6 +52,8 @@ class CatWallpaper : WallpaperService() {
             setOffsetNotificationsEnabled(true)
             scope.launch {
                 (application as TouchCatApp).settings.collect { next ->
+                    if (next?.wallpaperUri != failedMedia) failedMedia = null
+                    if (next?.size != settings?.size || next?.yarn != settings?.yarn) cancelInput()
                     settings = next
                     input.allowYarn = next?.yarn == true
                     refresh()
@@ -61,34 +66,49 @@ class CatWallpaper : WallpaperService() {
             val metrics = resources.displayMetrics
             val visibleWidth = minOf(w, metrics.widthPixels)
             val visibleHeight = minOf(h, metrics.heightPixels)
-            if (width != visibleWidth || height != visibleHeight) stop()
+            if (width != visibleWidth || height != visibleHeight || density != metrics.density) cancelInput()
+            density = metrics.density
             width = visibleWidth
             height = visibleHeight
-            surfaceReady = true
-            refresh()
+            surfaceWidth = w
+            surfaceHeight = h
+            left = left.coerceIn(0, w - width)
+            top = top.coerceIn(0, h - height)
+            if (renderer == null) {
+                renderer = WallpaperRenderer(applicationContext, holder) { uri ->
+                    handler.post {
+                        if (running && uri == settings?.wallpaperUri && failedMedia != uri) {
+                            failedMedia = uri
+                            Toast.makeText(applicationContext, R.string.wallpaper_media_error, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            refresh(surfaceChanged = true)
         }
 
         override fun onOffsetsChanged(xOffset: Float, yOffset: Float, xOffsetStep: Float,
             yOffsetStep: Float, xPixelOffset: Int, yPixelOffset: Int) {
-            left = (-xPixelOffset).coerceAtLeast(0)
-            top = (-yPixelOffset).coerceAtLeast(0)
+            left = (-xPixelOffset).coerceIn(0, surfaceWidth - width)
+            top = (-yPixelOffset).coerceIn(0, surfaceHeight - height)
+            renderer?.offset(left, top)
             // Some launchers provide only page offsets. Follow a page turn even there.
-            if (page.isFinite() && page != xOffset && input.pointer < 0) {
+            if (running && page.isFinite() && page != xOffset && input.pointer < 0) {
                 val x = if (xOffset > page) 0.18f else 0.82f
-                animation?.input(Gesture.TRACK, x * width / density, .64f * height / density,
+                renderer?.input(Gesture.TRACK, x * width / density, .64f * height / density,
                     SystemClock.uptimeMillis())
             }
             page = xOffset
         }
 
         override fun onTouchEvent(event: MotionEvent) {
-            if (animation == null) return
+            if (!running) return
             val action = event.actionMasked
             if (action == MotionEvent.ACTION_DOWN) {
                 val x = (event.x - left) / density
                 val y = (event.y - top) / density
                 input.down(event.getPointerId(0), x, y, event.eventTime)
-                animation?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
+                renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
                 handler.removeCallbacks(hold)
                 if (input.allowYarn) handler.postAtTime(hold, event.eventTime + holdMs)
                 return
@@ -110,59 +130,45 @@ class CatWallpaper : WallpaperService() {
             }
         }
 
-        private fun refresh() {
+        private fun refresh(visible: Boolean = isVisible, surfaceChanged: Boolean = false) {
             val value = settings
-            if (!surfaceReady || !isVisible || width <= 0 || height <= 0 || value == null ||
-                (!isPreview && value.follow != FollowMode.WALLPAPER)) {
-                stop()
-                if (surfaceReady && isVisible) paint(null)
-                return
-            }
-            val current = animation
-            if (current == null) {
-                animation = Animation(width, height, density, value) { frame ->
-                    last = frame
-                    paint(frame)
-                }
-            } else current.settings = value
+            running = renderer != null && visible && width > 0 && height > 0 && value != null &&
+                (isPreview || value.follow == FollowMode.WALLPAPER)
+            if (!running) cancelInput()
+            renderer?.configure(surfaceWidth, surfaceHeight, width, height, density, left, top,
+                if (running) value else null, visible, surfaceChanged)
         }
 
-        private fun paint(frame: Sprites?) {
-            if (!surfaceReady || !surfaceHolder.surface.isValid) return
-            val canvas = try { surfaceHolder.lockHardwareCanvas() } catch (_: IllegalStateException) { return }
-                ?: return
-            try {
-                canvas.drawColor(Color.rgb(213, 228, 218))
-                if (frame != null) canvas.withTranslation(left.toFloat(), top.toFloat()) { frame.draw(this) }
-            } finally {
-                surfaceHolder.unlockCanvasAndPost(canvas)
-            }
-        }
-
-        private fun stop() {
+        private fun cancelInput() {
             handler.removeCallbacks(hold)
             input.cancel(SystemClock.uptimeMillis())
-            animation?.close()
-            animation = null
-            last = null
         }
 
-        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) = paint(last)
+        private fun releaseSurface() {
+            running = false
+            cancelInput()
+            renderer?.close()
+            renderer = null
+            page = Float.NaN
+        }
+
+        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
+            renderer?.redraw()
+        }
 
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
-            if (visible) refresh() else stop()
+            refresh(visible)
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
-            surfaceReady = false
-            stop()
+            releaseSurface()
             super.onSurfaceDestroyed(holder)
         }
 
         override fun onDestroy() {
             scope.cancel()
-            stop()
+            releaseSurface()
             super.onDestroy()
         }
     }

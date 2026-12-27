@@ -2,13 +2,25 @@
     <string name="follow_mode">跟随方式</string>
     <string-array name="follow_modes">
         <item>拖动悬浮猫</item>
-        <item>跨应用滚动跟随</item>
+        <item>跨应用跟随</item>
         <item>桌面动态壁纸</item>
         <item>全屏逗猫</item>
     </string-array>
-    <string name="scroll_service">TouchCat 滚动联动</string>
-    <string name="scroll_disclosure">在此模式下开启悬浮猫后，TouchCat 会接收其他应用的无障碍滚动和点击事件。猫随滚动方向移动，点击时拍爪，不拦截触摸。此模式无法获取精确指尖位置。仅在本机使用滚动增量和点击信号，不读取屏幕文字，不保存或上传事件。可随时在系统无障碍设置中关闭。</string>
-    <string name="scroll_hint">随应用上报的滚动移动，点击时拍爪，触摸可穿过猫窗</string>
+    <string name="scroll_service">TouchCat 跨应用跟随</string>
+    <string name="scroll_disclosure">开启跨应用悬浮猫后，无障碍服务会访问窗口和控件信息，用点击位置、长按、滚动及进度事件驱动猫咪。默认追向控件中心。仅在你另选的应用中，可启用触摸探索来获取首次按下的位置。不会读取文本、模拟点击、保存或上传事件。可在系统无障碍设置中关闭。</string>
+    <string name="scroll_hint">点击追向目标，长按玩球，滚动时跟随</string>
+    <string name="target_apps">按下落点跟随</string>
+    <string name="target_off">默认追向控件中心，可单独选择应用</string>
+    <string name="target_count">已选择 %1$d 个应用</string>
+    <string name="target_clear">全部关闭</string>
+    <string name="target_explain">仅为信任的应用开启。猫会追向首次按下的位置，后续滑动跟随滚动事件。系统触摸探索可能改变手势或增加延迟。请避开支付、密码和其他敏感应用。检测到读屏冲突或键盘时暂停落点跟随。</string>
+    <string name="pet_opacity">猫咪不透明度　%1$d%%</string>
+    <string name="wallpaper_media">选择图片或视频</string>
+    <string name="wallpaper_default">当前使用默认背景</string>
+    <string name="wallpaper_video">视频背景 · 静音循环</string>
+    <string name="wallpaper_image">图片背景 · 居中裁剪</string>
+    <string name="wallpaper_reset">恢复默认背景</string>
+    <string name="wallpaper_media_error">无法读取壁纸，请重新选择本地图片或视频</string>
     <string name="scroll_open">前往无障碍设置</string>
     <string name="scroll_disabled">允许服务后，返回开启悬浮猫</string>
     <string name="scroll_version">需要 Android 9 或更高版本</string>

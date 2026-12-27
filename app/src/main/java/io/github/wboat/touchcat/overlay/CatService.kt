@@ -113,7 +113,7 @@ class CatService : Service() {
             } else displayContext
             val surface = OverlayWindows(context, settings, ::fail)
             windows = surface
-            if (scroll) app.scrollTarget.value = surface::followScroll
+            if (scroll) app.scrollTarget.value = surface::follow
         } else windows?.update(settings)
     }
 

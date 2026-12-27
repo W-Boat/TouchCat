@@ -5,7 +5,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.SystemClock
+import android.os.Process
 import android.view.Choreographer
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
@@ -13,8 +13,9 @@ import kotlin.math.roundToInt
 
 /** Local sprites. The transparent area between the toy and the cat is never rasterized. */
 internal class Sprites(private val size: Int, density: Float) {
+    val renderDensity = density
     private val sideDp = intArrayOf(200, 240, 300)[size]
-    private val sidePx = (sideDp * density.coerceAtMost(1.6f)).roundToInt().coerceAtLeast(1)
+    private val sidePx = (sideDp * density.coerceAtMost(1.4f)).roundToInt().coerceAtLeast(1)
     val cat = createBitmap(sidePx, sidePx)
     val toy = createBitmap(sidePx, sidePx)
     val info = FloatArray(12)
@@ -37,9 +38,11 @@ internal class Sprites(private val size: Int, density: Float) {
             x + info[9] * density, y + info[10] * density)
     }
 
-    fun draw(canvas: Canvas) {
+    fun draw(canvas: Canvas, opacity: Int = 100) {
         if (info[6] == 0f) drawToy(canvas)
+        paint.alpha = (opacity * 255 + 50) / 100
         canvas.drawBitmap(cat, null, catBounds, paint)
+        paint.alpha = 255
         if (info[6] != 0f) drawToy(canvas)
     }
 
@@ -60,7 +63,7 @@ internal class Animation(
     private val present: (Sprites) -> Unit,
 ) : Choreographer.FrameCallback, AutoCloseable {
     private val choreographer = Choreographer.getInstance()
-    private val worker = HandlerThread("TouchCat rendering").apply { start() }
+    private val worker = HandlerThread("TouchCat rendering", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val queue = Handler(worker.looper)
     private val width = widthPx / density
     private val height = heightPx / density
@@ -72,15 +75,23 @@ internal class Animation(
     private var closed = false
     private var lastFrame = 0L
     private var nextSlowFrame = 0L
-    private var activeUntil = 0L
+    private var pendingMove = -1
+    private var moveX = 0f
+    private var moveY = 0f
+    private var moveTime = 0L
+    private var lastTick = 0L
+    private var budget = 16_666_667L
+    private var rasterDensity = density.coerceAtMost(1.4f)
+    private var overruns = 0
     private var busy = false
     var settings = initial
         set(value) {
             if (value == field || closed) return
+            val prior = field
             field = value
-            queue.post { configure(value) }
-            activeUntil = SystemClock.uptimeMillis() + 300L
-            nextSlowFrame = 0L
+            if (prior.coat != value.coat || prior.size != value.size || prior.toy != value.toy ||
+                prior.funEnabled != value.funEnabled) queue.post { configure(value) }
+            if (prior.powerSaving != value.powerSaving) nextSlowFrame = 0L
         }
 
     init {
@@ -97,8 +108,26 @@ internal class Animation(
 
     fun input(action: Int, x: Float, y: Float, time: Long) {
         if (closed) return
-        activeUntil = time + 1100L
-        if (!settings.powerSaving) nextSlowFrame = 0L
+        // Keep the newest location when input is faster than presentation. Drain it
+        // before ordered actions so a quick flick cannot arrive after its release.
+        if (action == Gesture.MOVE || action == Gesture.TRACK) {
+            pendingMove = action
+            moveX = x
+            moveY = y
+            moveTime = time
+            return
+        }
+        drainMove()
+        send(action, x, y, time)
+    }
+
+    private fun drainMove() {
+        if (pendingMove < 0) return
+        send(pendingMove, moveX, moveY, moveTime)
+        pendingMove = -1
+    }
+
+    private fun send(action: Int, x: Float, y: Float, time: Long) {
         queue.post {
             NativeCat.input(handle, action, x.coerceIn(0f, width), y.coerceIn(0f, height), time)
         }
@@ -107,6 +136,9 @@ internal class Animation(
     override fun doFrame(frameTimeNanos: Long) {
         if (closed) return
         choreographer.postFrameCallback(this)
+        val tick = frameTimeNanos - lastTick
+        if (tick in 4_000_000L..24_000_000L) budget = (budget * 7 + tick) / 8
+        lastTick = frameTimeNanos
         // Publish before this vsync's traversal. Leave one full display interval between
         // retiring a bitmap and handing it back to the rasterizer.
         ready?.let { frame ->
@@ -122,8 +154,7 @@ internal class Animation(
         if (closed) return
         if (busy) return
         val now = frameTimeNanos / 1_000_000L
-        val resting = now >= activeUntil && front?.info?.get(5) == 2f
-        if (resting || settings.powerSaving) {
+        if (settings.powerSaving) {
             if (frameTimeNanos + 500_000L < nextSlowFrame) return
             val interval = 1_000_000_000L / 30
             nextSlowFrame = if (nextSlowFrame == 0L || frameTimeNanos - nextSlowFrame >= interval)
@@ -136,9 +167,20 @@ internal class Animation(
         val size = settings.size
         val spare = back
         back = null
+        val frameBudget = if (settings.powerSaving) 33_333_333L else budget
+        drainMove()
         queue.post {
-            val frame = spare?.takeIf { it.forSize(size) } ?: Sprites(size, density)
+            val frame = spare?.takeIf { it.forSize(size) && it.renderDensity == rasterDensity }
+                ?: Sprites(size, rasterDensity)
+            val start = System.nanoTime()
             NativeCat.frame(handle, now, dt, frame.cat, frame.toy, frame.info)
+            val elapsed = System.nanoTime() - start
+            // Adapt the sprite texture to sustained load, never the geometry or physical timestep.
+            overruns = if (elapsed > frameBudget * 4 / 5) overruns + 1 else (overruns - 1).coerceAtLeast(0)
+            if (overruns >= 6 && rasterDensity > 1f) {
+                rasterDensity = (rasterDensity - 0.2f).coerceAtLeast(1f)
+                overruns = 0
+            }
             frame.place(density)
             ready = frame
         }

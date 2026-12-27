@@ -4,10 +4,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Region
 import android.hardware.input.InputManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.Display
+import android.hardware.display.DisplayManager
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -24,7 +29,14 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Drag mode keeps a small hit window. Scroll mode only draws, never takes input. */
+internal sealed interface CatSignal {
+    data class Scroll(val dx: Int, val dy: Int) : CatSignal
+    data class Point(val x: Float, val y: Float, val hold: Boolean = false) : CatSignal
+    data object Swat : CatSignal
+    data class Progress(val active: Boolean) : CatSignal
+}
+
+/** Android 13+ can move a hit region without repositioning a window or splitting sprites. */
 internal class OverlayWindows(
     context: Context,
     settings: CatSettings,
@@ -53,8 +65,14 @@ internal class OverlayWindows(
         requireNotNull(context.getSystemService(InputManager::class.java))
             .maximumObscuringOpacityForTouch.coerceIn(0f, 0.8f)
     } else 1f
-    private val catParams = parameters("TouchCat", scrollMode)
+    private val fixedSurface = scrollMode || Build.VERSION.SDK_INT >= 33
+    private val catParams = parameters("TouchCat", fixedSurface)
     private val toyParams = parameters("TouchCat toy", true)
+    private val hitBounds = Rect()
+    private val hitRegion = Region()
+    private val origin = IntArray(2)
+    private val handler = Handler(Looper.getMainLooper())
+    private val release = Runnable { cat.renderer?.input(Gesture.RELEASE, 0f, 0f, SystemClock.uptimeMillis()) }
     private val unit = (12 * density).roundToInt().coerceAtLeast(1)
     private var lastScroll = 0L
     private var aimX = screen.width() * 0.5f
@@ -74,6 +92,13 @@ internal class OverlayWindows(
 
     init {
         cat.settings = settings
+        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        if (!settings.powerSaving && display != null) {
+            val mode = display.mode
+            catParams.preferredRefreshRate = display.supportedModes.filter {
+                it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
+            }.maxOfOrNull { it.refreshRate } ?: 0f
+        }
         if (scrollMode) {
             cat.isClickable = false
             cat.isFocusable = false
@@ -87,13 +112,32 @@ internal class OverlayWindows(
         cat.settings = settings
     }
 
-    fun followScroll(dx: Int, dy: Int) {
+    fun follow(signal: CatSignal) {
         if (closed || !scrollMode) return
         val now = SystemClock.uptimeMillis()
-        if (dx == 0 && dy == 0) {
-            cat.renderer?.input(Gesture.TAP, aimX / density, aimY / density, now)
+        val renderer = cat.renderer ?: return
+        if (signal is CatSignal.Progress) {
+            renderer.input(if (signal.active) Gesture.LOADING else Gesture.LOADED, 0f, 0f, now)
             return
         }
+        handler.removeCallbacks(release)
+        when (signal) {
+            is CatSignal.Point -> {
+                if (cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
+                aimX = (signal.x - origin[0]).coerceIn(0f, screen.width().toFloat())
+                aimY = (signal.y - origin[1]).coerceIn(0f, screen.height().toFloat())
+                lastScroll = now
+                val yarn = signal.hold && cat.settings.yarn
+                renderer.input(if (yarn) Gesture.YARN else Gesture.CHASE_TAP, aimX / density, aimY / density, now)
+                if (yarn) handler.postDelayed(release, 800)
+            }
+            is CatSignal.Scroll -> followScroll(signal.dx, signal.dy, now)
+            CatSignal.Swat -> renderer.input(Gesture.CHASE_TAP, aimX / density, aimY / density, now)
+            else -> Unit
+        }
+    }
+
+    private fun followScroll(dx: Int, dy: Int, now: Long) {
         val width = screen.width().toFloat()
         val height = screen.height().toFloat()
         // Scroll deltas describe the viewport, so content moves in the opposite direction.
@@ -106,6 +150,26 @@ internal class OverlayWindows(
         aimX = (aimX - dx.toFloat().coerceIn(-width * .32f, width * .32f)).coerceIn(width * .09f, width * .91f)
         aimY = (aimY - dy.toFloat().coerceIn(-height * .32f, height * .32f)).coerceIn(height * .12f, height * .94f)
         cat.renderer?.input(Gesture.TRACK, aimX / density, aimY / density, now)
+    }
+
+    private fun updateHitArea(frame: Sprites) {
+        if (Build.VERSION.SDK_INT < 33 || scrollMode || !cat.isAttachedToWindow) return
+        val root = cat.rootSurfaceControl ?: return
+        val b = frame.touchBounds
+        val pad = 5 * density
+        if (!hitBounds.isEmpty && hitBounds.contains(b.left.toInt(), b.top.toInt(),
+                ceil(b.right).toInt(), ceil(b.bottom).toInt()) &&
+            hitBounds.width() < b.width() + pad * 4 && hitBounds.height() < b.height() + pad * 4) return
+        hitBounds.set((b.left - pad).toInt(), (b.top - pad).toInt(),
+            ceil(b.right + pad).toInt(), ceil(b.bottom + pad).toInt())
+        if (!hitBounds.intersect(screen)) { hitBounds.setEmpty(); return }
+        hitRegion.set(hitBounds)
+        root.setTouchableRegion(hitRegion)
+        // Add the window as pass-through. Enable input only after the region exists.
+        if (catParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
+            catParams.flags = catParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            wm.updateViewLayout(cat, catParams)
+        }
     }
 
     private fun fitCat(frame: Sprites) {
@@ -133,14 +197,17 @@ internal class OverlayWindows(
     private fun show(frame: Sprites) {
         if (closed) return
         if (frame.touchBounds.isEmpty) return
-        if (scrollMode) catArea.set(screen) else fitCat(frame)
+        if (fixedSurface) catArea.set(screen) else fitCat(frame)
         cat.offsetX = catArea.left
         cat.offsetY = catArea.top
         cat.displayFrame(frame)
         try {
             place(cat, catParams, catArea, catAdded)
             catAdded = true
-            if (scrollMode) return
+            if (fixedSurface) {
+                updateHitArea(frame)
+                return
+            }
             frame.toyBounds.roundOut(toyArea)
             if (frame.info[4] > 0f && toyArea.intersect(screen) && !catArea.contains(toyArea)) {
                 // Avoid a surface resize every frame while the finger travels along an edge.
@@ -181,6 +248,7 @@ internal class OverlayWindows(
     override fun close() {
         if (closed) return
         closed = true
+        handler.removeCallbacks(release)
         cat.dispose()
         for (view in listOf(overflow, cat)) {
             if (view.parent != null) {

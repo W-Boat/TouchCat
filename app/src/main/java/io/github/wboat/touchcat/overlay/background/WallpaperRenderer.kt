@@ -1,0 +1,210 @@
+package io.github.wboat.touchcat.overlay.background
+
+import android.content.Context
+import android.graphics.Color
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Choreographer
+import android.view.Surface
+import android.view.SurfaceHolder
+import androidx.core.graphics.withTranslation
+import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.engine.Animation
+import io.github.wboat.touchcat.engine.Sprites
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Surface callbacks pass immutable values. Animation, sprite references and EGL stay on one looper. */
+internal class WallpaperRenderer(
+    private val context: Context,
+    private val holder: SurfaceHolder,
+    private val reportFailure: (String) -> Unit,
+) : AutoCloseable {
+    private val thread = HandlerThread("TouchCat wallpaper").apply { start() }
+    private val queue = Handler(thread.looper)
+    private val clock by lazy { Choreographer.getInstance() }
+    @Volatile private var closed = false
+    private var visible = false
+    private var canvas: WallpaperCanvas? = null
+    private var media: WallpaperMedia? = null
+    private var animation: Animation? = null
+    private var frame: Sprites? = null
+    private var changed = false
+    private var scheduled = false
+    private var settings: CatSettings? = null
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+    private var width = 0
+    private var height = 0
+    private var density = 1f
+    private var left = 0
+    private var top = 0
+    private var nextFrame = 0L
+    private var requestedRate = 0f
+
+    fun configure(sw: Int, sh: Int, w: Int, h: Int, dpi: Float, x: Int, y: Int,
+        value: CatSettings?, show: Boolean, surfaceChanged: Boolean) {
+        queue.post {
+            if (closed) return@post
+            val resized = surfaceWidth != sw || surfaceHeight != sh || surfaceChanged
+            visible = show && sw > 0 && sh > 0 && holder.surface.isValid
+            if (!visible || resized) release()
+            if (!visible) return@post
+            if (width != w || height != h || density != dpi || value == null) stopCat()
+            surfaceWidth = sw
+            surfaceHeight = sh
+            width = w
+            height = h
+            density = dpi
+            left = x
+            top = y
+            if (canvas == null) {
+                canvas = try { WallpaperCanvas(holder.surface) } catch (_: RuntimeException) { null }
+            }
+            val gl = canvas
+            if (settings?.wallpaperUri != value?.wallpaperUri || settings?.wallpaperVideo != value?.wallpaperVideo ||
+                (gl != null && media == null && !value?.wallpaperUri.isNullOrBlank())) {
+                media?.close()
+                media = null
+                if (value != null && value.wallpaperUri.isNotBlank()) {
+                    if (gl == null) reportFailure(value.wallpaperUri) else {
+                        media = WallpaperMedia(context, queue, gl, ::schedule, reportFailure).also {
+                            it.open(value.wallpaperUri, value.wallpaperVideo, sw, sh)
+                        }
+                    }
+                }
+            }
+            settings = value
+            if (value != null) {
+                val current = animation
+                if (current != null) current.settings = value else {
+                    animation = Animation(w, h, dpi, value) { sprites ->
+                        frame = sprites
+                        changed = true
+                        schedule()
+                    }
+                }
+            }
+            nextFrame = 0L
+            updateRate()
+            schedule()
+        }
+    }
+
+    fun input(action: Int, x: Float, y: Float, time: Long) {
+        queue.post { animation?.input(action, x, y, time) }
+    }
+
+    fun offset(x: Int, y: Int) {
+        queue.post {
+            if (left == x && top == y) return@post
+            left = x
+            top = y
+            schedule()
+        }
+    }
+
+    fun redraw() { queue.post { schedule() } }
+
+    private fun updateRate() {
+        if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
+        val metrics = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+        val mode = metrics?.mode
+        val rate = when {
+            settings == null -> 0f
+            settings?.powerSaving == true -> 30f
+            else -> metrics?.supportedModes?.filter {
+                mode != null && it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
+            }?.maxOfOrNull { it.refreshRate } ?: 0f
+        }
+        if (requestedRate != rate) {
+            runCatching { holder.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+            requestedRate = rate
+        }
+    }
+
+    // Video frames and sprite frames can arrive at different rates. Compose at most once per vsync.
+    private val draw = Choreographer.FrameCallback { time ->
+        scheduled = false
+        if (closed || !visible || !holder.surface.isValid) return@FrameCallback
+        if (settings?.powerSaving == true) {
+            if (time + 500_000L < nextFrame) {
+                schedule()
+                return@FrameCallback
+            }
+            val period = 1_000_000_000L / 30
+            nextFrame = if (time - nextFrame >= period) time + period else nextFrame + period
+        }
+        val gl = canvas
+        if (gl == null) {
+            drawFallback()
+        } else {
+            media?.latchVideoFrame()
+            try {
+                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed)
+                changed = false
+            } catch (_: RuntimeException) {
+                // A launcher may invalidate its surface before the destroy callback reaches us.
+                media?.close()
+                media = null
+                gl.close()
+                canvas = null
+                settings?.wallpaperUri?.takeIf(String::isNotBlank)?.let(reportFailure)
+            }
+        }
+    }
+
+    private fun schedule() {
+        if (closed || !visible || scheduled) return
+        scheduled = true
+        clock.postFrameCallback(draw)
+    }
+
+    private fun drawFallback() {
+        try {
+            val target = holder.lockHardwareCanvas() ?: return
+            try {
+                target.drawColor(Color.rgb(213, 228, 218))
+                target.withTranslation(left.toFloat(), top.toFloat()) { frame?.draw(this) }
+            } finally {
+                holder.unlockCanvasAndPost(target)
+            }
+        } catch (_: RuntimeException) {
+            // The launcher is replacing this surface.
+        }
+    }
+
+    private fun stopCat() {
+        animation?.close()
+        animation = null
+        frame = null
+        changed = false
+    }
+
+    private fun release() {
+        if (scheduled) clock.removeFrameCallback(draw)
+        scheduled = false
+        stopCat()
+        media?.close()
+        media = null
+        canvas?.close()
+        canvas = null
+        settings = null
+        if (!closed && requestedRate != 0f) updateRate()
+    }
+
+    override fun close() {
+        closed = true
+        val detached = CountDownLatch(1)
+        queue.postAtFrontOfQueue {
+            try { release() } finally {
+                thread.quit()
+                detached.countDown()
+            }
+        }
+        // SurfaceHolder expects its rendering thread detached on return. Never wait for provider IO.
+        detached.await(400, TimeUnit.MILLISECONDS)
+    }
+}

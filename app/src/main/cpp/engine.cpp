@@ -61,6 +61,11 @@ void Engine::grip() {
 }
 
 void Engine::input(Action action, double x, double y, double timeMs) {
+    if (action == Action::Loading || action == Action::Loaded) {
+        busyUntil_ = action == Action::Loading ? timeMs + 2400.0 : 0;
+        return;
+    }
+    busyUntil_ = 0;
     if (action == Action::Cancel) {
         hideToy();
         return;
@@ -83,8 +88,9 @@ void Engine::input(Action action, double x, double y, double timeMs) {
         controller_->pointerMove(inset(x, width_, 6), inset(y, height_, 6), timeMs);
         return;
     }
-    if (action == Action::Tap) {
+    if (action == Action::Tap || action == Action::ChaseTap) {
         hideToy();
+        if (action == Action::ChaseTap) controller_->approach(x, y, timeMs);
         const double dx = x - centerX_;
         const auto side = std::abs(dx) < 5.0 ? cat::PawSide::Both :
                           dx < 0.0 ? cat::PawSide::Right : cat::PawSide::Left;
@@ -146,6 +152,7 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     // integration close to a normal display tick after missed vsyncs.
     const int steps = std::max(1, static_cast<int>(std::ceil(elapsed / 0.017)));
     const double dt = elapsed / steps;
+    controller_->setSystemLoading(nowMs < busyUntil_);
     if (mode_ == Mode::Rolling && nowMs - releasedMs_ >= 900.0) hideToy();
     const cat::CatController::FrameOut* pose = nullptr;
     for (int i = 1; i <= steps; ++i) {

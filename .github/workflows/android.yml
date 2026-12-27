@@ -79,7 +79,7 @@ jobs:
       - name: Install Android toolchain
         run: bash ci/android-sdk.sh
       - name: Assemble app only
-        if: env.APK_ONLY == 'true'
+        if: env.APK_ONLY == 'true' && github.ref != 'refs/heads/main'
         run: |
           ./gradlew --stacktrace assembleDebug
           mkdir -p artifacts
@@ -93,9 +93,20 @@ jobs:
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk artifacts/device-tests.apk
           bash ci/verify-apk.sh artifacts/TouchCat-debug.apk
           cd artifacts && sha256sum TouchCat-debug.apk > TouchCat-debug.apk.sha256
+      - name: Assemble unsigned distribution
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: ./gradlew --stacktrace :app:assembleRelease -x lintVitalRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          name: TouchCat-${{ github.sha }}
+          name: unsigned-${{ github.sha }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.APK_ONLY != 'true' || github.ref != 'refs/heads/main'
+        with:
+          name: Test-only-${{ github.sha }}
           path: artifacts/TouchCat-debug.apk*
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -103,6 +114,46 @@ jobs:
         with:
           name: Device-tests
           path: artifacts/device-tests.apk
+          if-no-files-found: error
+
+  sign:
+    name: Sign TouchCat
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: apk
+    runs-on: ubuntu-24.04
+    environment: touchcat-distribution
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-${{ github.sha }}
+          path: unsigned
+      - name: Sign and require the pinned update certificate
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.TOUCHCAT_RELEASE_P12 }}
+          KEY_PASSWORD: ${{ secrets.TOUCHCAT_RELEASE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks=$(mktemp "$RUNNER_TEMP/touchcat.XXXXXXXX")
+          trap 'rm -f -- "$ks"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          unset KEYSTORE_B64
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$ks" --ks-type PKCS12 --ks-pass env:KEY_PASSWORD \
+            --key-pass env:KEY_PASSWORD --out TouchCat.apk unsigned/app-release-unsigned.apk
+          unset KEY_PASSWORD
+          cert=$("$signer" verify --print-certs TouchCat.apk)
+          printf '%s\n' "$cert"
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa' <<< "$cert"
+          sha256sum TouchCat.apk > TouchCat.apk.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TouchCat-${{ github.sha }}
+          path: |
+            TouchCat.apk
+            TouchCat.apk.sha256
           if-no-files-found: error
 
   device:
@@ -130,7 +181,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: TouchCat-${{ github.sha }}
+          name: Test-only-${{ github.sha }}
           path: artifacts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

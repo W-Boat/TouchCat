@@ -2,13 +2,25 @@
     <string name="follow_mode">Follow mode</string>
     <string-array name="follow_modes">
         <item>Drag the cat</item>
-        <item>Follow scrolling</item>
+        <item>Follow across apps</item>
         <item>Live wallpaper</item>
         <item>Full screen</item>
     </string-array>
-    <string name="scroll_service">TouchCat scroll response</string>
-    <string name="scroll_disclosure">With the floating cat on in this mode, TouchCat uses accessibility events to move with scrolling and swat on clicks in other apps. The cat ignores touches. It cannot track exact finger positions. TouchCat uses only scroll deltas and click signals locally. It does not read screen text, store events or send them anywhere. You can turn the service off in Accessibility settings.</string>
-    <string name="scroll_hint">Follows reported scrolling and swats on clicks. Touches pass through.</string>
+    <string name="scroll_service">TouchCat across apps</string>
+    <string name="scroll_disclosure">With cross-app mode running, TouchCat uses accessibility window and control information to react to clicks, long presses, scrolls and progress indicators. The cat aims for control centers by default. You can opt into touch exploration for selected apps to use the first contact location. TouchCat does not read text, simulate clicks, store events or send them anywhere. You can turn it off in Accessibility settings.</string>
+    <string name="scroll_hint">Chase clicks, play on long presses and follow scrolling</string>
+    <string name="target_apps">Follow first contact</string>
+    <string name="target_off">Follow control centers or choose apps for touch locations</string>
+    <string name="target_count">Selected apps · %1$d</string>
+    <string name="target_clear">Turn off for all apps</string>
+    <string name="target_explain">Choose trusted apps only. The cat follows the first touch location, then scroll events. Touch exploration can change gestures or add latency. Avoid payment, password and other sensitive apps. First contact pauses when a keyboard or conflicting screen reader is detected.</string>
+    <string name="pet_opacity">Cat opacity　%1$d%%</string>
+    <string name="wallpaper_media">Choose image or video</string>
+    <string name="wallpaper_default">Default background</string>
+    <string name="wallpaper_video">Video · Muted loop</string>
+    <string name="wallpaper_image">Image · Center crop</string>
+    <string name="wallpaper_reset">Restore default background</string>
+    <string name="wallpaper_media_error">Unable to open wallpaper. Choose a local image or video.</string>
     <string name="scroll_open">Open Accessibility settings</string>
     <string name="scroll_disabled">Enable the service, then turn on the floating cat</string>
     <string name="scroll_version">Requires Android 9 or later</string>

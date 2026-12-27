@@ -23,7 +23,7 @@ internal open class CatView(context: Context) : View(context) {
     private var originY = 0f
     private val holdMs = ViewConfiguration.getLongPressTimeout().toLong()
     private val gesture = Gesture((ViewConfiguration.get(context).scaledTouchSlop / density).coerceAtMost(3f), holdMs) { action, x, y, t ->
-        renderer?.input(action, x, y, t)
+        renderer?.input(if (action == Gesture.TAP) Gesture.CHASE_TAP else action, x, y, t)
     }
     private val hold = Runnable {
         if (gesture.allowYarn) {
@@ -49,7 +49,7 @@ internal open class CatView(context: Context) : View(context) {
 
     fun displayFrame(frame: Sprites) {
         sprites = frame
-        val active = !settings.powerSaving && frame.info[5] != 2f
+        val active = !settings.powerSaving
         if (Build.VERSION.SDK_INT >= 35 && active != highRate) {
             highRate = active
             setRequestedFrameRate(if (active) REQUESTED_FRAME_RATE_CATEGORY_HIGH else REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
@@ -59,7 +59,7 @@ internal open class CatView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.withTranslation(-offsetX.toFloat(), -offsetY.toFloat()) {
-            sprites?.draw(this)
+            sprites?.draw(this, settings.opacity)
         }
     }
 

@@ -12,7 +12,7 @@ internal object NativeCat {
     external fun destroy(handle: Long)
     external fun configure(handle: Long, coat: Int, size: Int, toy: Int, funEnabled: Boolean)
 
-    /** Actions 0..5 are move, tap, begin yarn, release, cancel and follow without a toy. */
+    /** Gesture constants match the native Action enum. All timestamps use uptime. */
     external fun input(handle: Long, action: Int, x: Float, y: Float, timeMs: Long)
 
     /**
