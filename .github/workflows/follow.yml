@@ -33,7 +33,7 @@ jobs:
       - name: Build isolated reader fixture and check native gestures
         run: |
           bash ci/follow-fixture/build.sh
-          pkg-config --exists libpng || sudo apt-get install -y libpng-dev
+          sudo apt-get install -y libpng-dev python3-pil
           cmake -S native-tests -B build/native -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native --parallel
           ctest --test-dir build/native --output-on-failure --no-tests=error
@@ -43,7 +43,7 @@ jobs:
           arch: x86_64
           profile: pixel_4
           disable-animations: true
-          script: python3 ci/follow.py ${{ inputs.scope == 'live' && 'live' || 'full' }}
+          script: /usr/bin/python3 ci/follow.py ${{ inputs.scope == 'live' && 'live' || 'full' }}
       - name: Verify external tap, selection and scroll positions
         run: java -Djava.awt.headless=true ci/follow-fixture/CheckMotion.java
       - if: always()

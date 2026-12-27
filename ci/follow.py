@@ -1,5 +1,6 @@
 """Run only on the disposable API 35 CI emulator. Exercise the signed package, with no test hooks."""
-import os, pathlib, re, subprocess, time, xml.etree.ElementTree as ET
+import os, pathlib, re, struct, subprocess, time, xml.etree.ElementTree as ET
+from PIL import Image
 
 out = pathlib.Path('reports')
 out.mkdir(exist_ok=True)
@@ -46,12 +47,15 @@ def recents(excluded):
     print('Recents intent', intents[:1], flush=True)
     assert intents and bool(int(re.search(r'flg=(0x[0-9a-f]+)',intents[0]).group(1),16) & 0x800000) == excluded
 
-def swipe_live(name, x, y, end_y, duration=3000):
-    # Check finger-down on device, without counting the transfer of a full PNG
-    # over adb against the gesture. Keep the second half of the swipe in reserve.
-    sh(f'input swipe {x} {y} {x} {end_y} {duration} & drag=$!; sleep 1.20; '
-       'kill -0 "$drag" && screencap -p /data/local/tmp/during.png && kill -0 "$drag" && wait "$drag"')
-    adb('pull','/data/local/tmp/during.png',out/(name+'-during.png'))
+def swipe_live(name, x, y, end_y):
+    # The emulator can spend seconds compressing a PNG. Capture raw pixels between
+    # two checks for finger-down, then encode on the host after input completes.
+    sh(f'input swipe {x} {y} {x} {end_y} 4200 & drag=$!; sleep 1.70; '
+       'kill -0 "$drag" && screencap /data/local/tmp/during.raw && kill -0 "$drag" && wait "$drag"')
+    raw=adb('exec-out','cat','/data/local/tmp/during.raw')
+    w,h,fmt=struct.unpack_from('<III',raw)
+    assert (w,h)==(1080,2160) and fmt in (1,2) and len(raw)-w*h*4 in (12,16)
+    Image.frombytes('RGBA',(w,h),raw[-w*h*4:]).convert('RGB').save(out/(name+'-during.png'))
     capture(name+'-end',.78)
 
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
@@ -97,7 +101,7 @@ try:
     sh('input','tap',250,1620)
     capture('reader-low',1.65)
     sh('input','swipe',265,559,265,559,760)
-    capture('reader-selection',.72)
+    capture('reader-selection',.52)
     # Android hides selection handles until the floating toolbar finishes entering.
     time.sleep(1)
     sh('input','swipe',414,620,843,615,725)
@@ -150,18 +154,21 @@ try:
     if 'live' in __import__('sys').argv: raise SystemExit(0)
     sh('settings','put','secure','enabled_accessibility_services','null')
     sh('am','force-stop',pkg)
-    # Compare Clock's tab clicks with its automatic pager scrolls on the disposable
-    # AVD. UIAutomator may suppress services, so run this after the signed session.
-    sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
-    with subprocess.Popen(['adb','shell','timeout 8 uiautomator events'], stdout=subprocess.PIPE) as monitor:
+    # Inspect event ordering separately, after the signed session has stopped.
+    # Keep only timestamps, event kinds, class names and horizontal displacements.
+    with subprocess.Popen(['adb','shell','timeout 15 uiautomator events'], stdout=subprocess.PIPE) as monitor:
         time.sleep(2)
+        sh('input','swipe',265,559,265,559,760)
+        time.sleep(1.5)
+        sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
+        time.sleep(1)
         for x in (390,865):
             sh('input','tap',x,145)
             time.sleep(1.5)
-        events=monitor.communicate(timeout=12)[0].decode(errors='replace')
+        events=monitor.communicate(timeout=20)[0].decode(errors='replace')
         for line in events.splitlines():
-            if 'deskclock' in line.lower() and re.search('TYPE_VIEW_(CLICKED|SELECTED|SCROLLED)',line):
-                print('Clock', re.findall(r'(?:EventType|EventTime|ClassName|MaxScrollX|ScrollDeltaX|ScrollX): [^;\]]+',line))
+            if re.search('TYPE_VIEW_(CLICKED|SELECTED|SCROLLED|TEXT_SELECTION_CHANGED)|TYPE_WINDOW_STATE_CHANGED',line):
+                print('Event order',re.findall(r'(?:EventType|EventTime|ClassName|MaxScrollX|ScrollDeltaX|ScrollX): [\w.$-]+',line))
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     time.sleep(2)
     tap('Hide TouchCat from Recents',True)
@@ -191,8 +198,7 @@ try:
     adb('push',out/'08-room.png','/sdcard/Download/Playroom.png')
     sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/Playroom.png')
     tap('Yarn ball')
-    # Compressing the detailed 4 MB playroom PNG takes longer than the plain reader.
-    swipe_live('09-yarn',710,1510,650,6500)
+    swipe_live('09-yarn',710,1510,650)
     tap('Start automatic play')
     capture('10-auto',.9)
     sh('input','tap',350,1450)
