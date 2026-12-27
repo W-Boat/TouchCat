@@ -196,9 +196,9 @@ private fun SettingsHome(
                             }
                         }
 
-                        val scroll = behavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
+                        val scrollModifier = behavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
                         LazyColumn(
-                            modifier = Modifier.weight(0.56f).then(scroll),
+                            modifier = Modifier.weight(0.56f).then(scrollModifier),
                             state = listState,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
