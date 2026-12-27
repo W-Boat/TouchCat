@@ -34,13 +34,12 @@ class ScrollFollowService : AccessibilityService() {
     private var lastHint = 0L
     private var lastScroll = 0L
     private var lastPackage: String? = null
-    private var tap: Tap? = null
+    private var tap: TabClick? = null
     private var selection: Selection? = null
     private var anchors: Anchors? = null
     private val lists = mutableMapOf<String, ScrollPosition>()
     private val metrics get() = resources.displayMetrics
 
-    private data class Tap(val window: Int, val time: Long, var selected: Boolean = false)
     private data class Selection(val window: Int, val start: Int, val end: Int)
     private data class ScrollPosition(val x: Int, val y: Int, val first: Int, val last: Int, val time: Long)
     private data class Anchors(val list: Int, val bounds: Rect, val rows: Map<Int, Rect>, val time: Long)
@@ -100,18 +99,18 @@ class ScrollFollowService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         val type = event.eventType
         if (lastPackage != pkg) {
-            // A selection toolbar can post its own window notifications while the
-            // text view is still resolving the endpoint. A real new action wins.
-            if (selection != null && now - lastAction < 1150 && (type == TYPE_WINDOW_CONTENT_CHANGED ||
+            // A toolbar or system notification can redraw while a click or
+            // selection is resolving. A real action in a different app wins.
+            val pending = (selection != null && now - lastAction < 1150) ||
+                (tap != null && now - lastAction < 700)
+            if (pending && (type == TYPE_WINDOW_CONTENT_CHANGED ||
                     (type == TYPE_WINDOW_STATE_CHANGED && event.className == "android.widget.FrameLayout"))) return
             if (lastPackage != null) dispatch(CatSignal.EndSelection)
             reset()
             lastPackage = pkg
         }
-        val recentTap = tap?.takeIf { it.window == event.windowId && event.eventTime - it.time in 0L..480L }
-        if (type == TYPE_VIEW_SELECTED && recentTap != null && event.eventTime - recentTap.time <= 180) {
-            recentTap.selected = true
-        }
+        val recentTap = tap?.takeIf { it.window == event.windowId }
+        if (type == TYPE_VIEW_SELECTED) recentTap?.select(event.eventTime)
         when (type) {
             TYPE_WINDOW_STATE_CHANGED -> {
                 lists.clear()
@@ -144,19 +143,25 @@ class ScrollFollowService : AccessibilityService() {
                 // Selection handles may also emit a long click after reporting the exact range.
                 if (selection != null && now - lastAction < 220) return
                 selection = null
-                tap = if (type == TYPE_VIEW_CLICKED) Tap(event.windowId, event.eventTime) else null
+                tap = if (type == TYPE_VIEW_CLICKED) TabClick(event.windowId, event.eventTime) else null
                 lastAction = now
                 resolve(event, pkg, dispatch)
             }
             TYPE_VIEW_SCROLLED -> {
-                // Some tab strips expose a plain ViewGroup with maxScrollX == 0,
-                // even when the tap slides a page by several screen widths.
-                if (recentTap != null && isPageTransition(event, recentTap)) return
+                // Update absolute offsets even for ignored animation frames. A pager
+                // can finish with zero deltas and only its final offset populated.
+                val movement = scroll(event, now)
+                if (recentTap != null) {
+                    val pager = event.className?.contains("ViewPager") == true ||
+                        (event.scrollX > 0 && movement.dx == 0 && event.maxScrollY <= 0 && event.scrollY <= 0)
+                    if (recentTap.isPageFrame(event.eventTime, movement.dx, movement.dy, metrics.widthPixels, pager)) return
+                    if (movement.dx != 0 || movement.dy != 0) tap = null
+                }
                 hint?.cancel()
                 if (selection == null && now - lastAction > 180) lookup?.cancel()
                 anchors = null
                 lastScroll = now
-                dispatch(scroll(event, now))
+                dispatch(movement)
             }
             TYPE_WINDOW_CONTENT_CHANGED, TYPE_VIEW_SELECTED, TYPE_VIEW_FOCUSED, TYPE_VIEW_TARGETED_BY_SCROLL -> {
                 if (event.className?.toString()?.endsWith("ProgressBar") == true) {
@@ -190,15 +195,6 @@ class ScrollFollowService : AccessibilityService() {
                 }
             }
         }
-    }
-
-    private fun isPageTransition(event: AccessibilityEvent, click: Tap): Boolean {
-        val dx = if (Build.VERSION.SDK_INT >= 28) kotlin.math.abs(event.scrollDeltaX.toLong()) else 0L
-        val dy = if (Build.VERSION.SDK_INT >= 28) kotlin.math.abs(event.scrollDeltaY.toLong()) else 0L
-        if (dy > 1) return false
-        if (dx > 1 && (click.selected || dx >= metrics.widthPixels / 2)) return true
-        return event.className?.contains("ViewPager") == true ||
-            (event.maxScrollX > 0 && event.maxScrollY <= 0 && event.eventTime - click.time < 240)
     }
 
     private fun scroll(e: AccessibilityEvent, now: Long): CatSignal.Scroll {

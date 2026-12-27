@@ -122,6 +122,8 @@ class TouchCatTest {
             assertEquals(1, app.settings.value?.coat)
             device.swipe(device.displayWidth / 2, device.displayHeight * 9 / 10,
                 device.displayWidth / 2, device.displayHeight / 5, 40)
+            // A tap during a fling stops the list instead of opening the row.
+            device.waitForIdle(1800)
             val about = By.text(context.getString(R.string.about_title))
             requireNotNull(device.wait(Until.findObject(about), 5000)).click()
             val licenses = By.text(context.getString(R.string.settings_licenses))
