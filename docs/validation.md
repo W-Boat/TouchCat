@@ -1,5 +1,33 @@
 # TouchCat 验证记录
 
+## 0.5.0 · 选区、翻滚和最近任务
+
+[提交 57e8d82](https://github.com/W-Boat/TouchCat/commit/57e8d827d7238e402c808946695b5ef1050d4220) 的[安装包](https://github.com/W-Boat/TouchCat/actions/runs/52172574152/artifacts/18001506558)为 11,595,040 字节，版本号 6。已核对固定签名、两种 CPU 架构和四份许可。APK 的 SHA-256 如下。
+
+```text
+e97c91682fe76fa23daff9a076fd826ed5273f7e034529ac414d0ce4f3092894  TouchCat.apk
+```
+
+[原生动画回归](https://github.com/W-Boat/TouchCat/actions/runs/52174838998/job/161338264404)覆盖休眠后的远距离点击、双向翻滚、点击后接滚动和静止放球。[13 项 JVM 单测](https://github.com/W-Boat/TouchCat/actions/runs/52174838998/job/161338264661)全部通过，包括标签翻页的最后一帧和点击后立即纵向滚动。Lint 报告 0 个错误和 13 条警告，包括资源配置变更、旧系统属性和自定义视图的无障碍提示。
+
+调试包在 [Android 9](https://github.com/W-Boat/TouchCat/actions/runs/52174838998/job/161339022032)、[Android 15](https://github.com/W-Boat/TouchCat/actions/runs/52174838998/job/161339022024) 和 [Android 17](https://github.com/W-Boat/TouchCat/actions/runs/52174838998/job/161339022022) 模拟器上分别通过 6、7、6 项设备测试。此前 Android 17 两次未找到「开源许可」。测试改为先确认「关于 TouchCat」一行已停稳且在导航栏上方，再点击并保存跳转前后的截图。
+
+从签名版到[完整测试通过的提交](https://github.com/W-Boat/TouchCat/compare/57e8d82...44f30f7)只修改了测试。逐项比较两份 APK 的 145 个文件，只有版本控制记录和三份签名相关文件不同。应用代码、资源、清单和两种架构的原生库逐字节相同。上方下载链接对应下方跟随实测所用的原包。
+
+[签名版交互实测](https://github.com/W-Boat/TouchCat/actions/runs/52173949026/job/161335369448)运行在 Android 15 的 1080 × 2160 模拟器上。独立阅读器使用系统按钮、可选中文字和滚动列表，屏蔽文本控件的长按通知，以便单独验证选区事件。跨应用测试期间关闭触摸探索，不使用会临时暂停无障碍服务的界面树转储。下表按截图中三花斑块和毛球的颜色估计位置，单位为像素。坐标只用于比较动画位移，不能当作指尖坐标。
+
+| 操作 | 实测结果 |
+| --- | --- |
+| 点击阅读器上方和下方的按钮 | 猫从 (890, 182) 移到 (288, 1514) |
+| 从 Winter 拖选到 Winter morning | 高亮右端从 390 移到 611，毛球横坐标从 385 移到 613，停下后毛球消失 |
+| 向上滑，再向下滑 | 猫的纵坐标依次为 1514 → 858 → 101 → 1089 → 1741。两次中途截图均在手势结束前完成 |
+| 点击系统时钟、秒表和启动键 | 猫依次移到 (354, 140)、(789, 148) 和 (562, 1841) |
+| 进入系统设置，再切回阅读器 | 系统设置列表没有显示悬浮猫。切回阅读器后首次点击下方按钮，猫移到 (299, 1522) |
+
+同一签名包在[较早一轮测试](https://github.com/W-Boat/TouchCat/actions/runs/52172889132)中出现过首次选字截图未见毛球、系统时钟第一个标签落点偏左的情况。复测在一次选字操作后短时间连续采样，保留原来的位置和像素数量要求。最后一轮全部通过，其他设备的事件时序仍可能影响结果。
+
+设置页的隐藏开关使任务标志从 `0x10000000` 变为 `0x10800000`，重新打开并关闭开关后恢复。全屏页已操作选球、拖动、自动逗猫、触摸接手与退出。裁切页使用模拟器内的测试图片，验证了重置、应用和返回，未替换系统壁纸。真机厂商的最近任务界面、后台限制和不公开控件信息的应用需要另行验证。
+
 ## 0.2.0 · Root 与 Shizuku 权限管理
 
 [提交 4e051b9](https://github.com/W-Boat/TouchCat/commit/4e051b9309cdb4ba5259d5188b99ce6d0c0d7a40) 的 [Actions 运行](https://github.com/W-Boat/TouchCat/actions/runs/52130313251) 六个任务全部通过。包括 C++ 动画回归、9 项 JVM 单测、Android Lint、安装包及 16 KB 对齐检查。Lint 未发现问题。设备测试在 [Android 9](https://github.com/W-Boat/TouchCat/actions/runs/52130313251/job/161195989575)、[Android 15](https://github.com/W-Boat/TouchCat/actions/runs/52130313251/job/161195989701) 和 [Android 17](https://github.com/W-Boat/TouchCat/actions/runs/52130313251/job/161195989571) 上分别通过 6、7、6 项，共 19 次。Android 17 的两组执行身份检查单独计，不计入上述 19 次。

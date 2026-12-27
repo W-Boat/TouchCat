@@ -6,6 +6,16 @@
 
 **0.4.1 更新**　因首次落点不可靠且可能影响原应用操作，已移除[触摸探索控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)及相应能力声明。外部应用按所选包名接收无障碍事件，后台查询控件边界。TouchCat 内可在本页直接坐标和无障碍事件测试间切换。测试打开时，空白处点击不能作为有效控件事件。
 
+**0.5.0 更新**　收到 [TYPE_VIEW_TEXT_SELECTION_CHANGED](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent#TYPE_VIEW_TEXT_SELECTION_CHANGED) 后只响应非空选区。优先查询变化端点处[单个字符的位置](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)，不提取字符内容。缺少位置时按控件范围和选区索引估算，控件过大或不可用时在原处响应。长按和选区拖动共用一只毛线球。系统未上报选区时无法确定选择是否发生。密码和系统标记敏感的事件不处理。
+
+切换应用时，悬浮服务保持「联动应用」的订阅名单，收到事件后再判断 TouchCat 是否在前台，避免新打开的阅读器错过首次点击。停止悬浮后取消事件订阅。拖选时，猫和球会追向变化的端点附近，给系统的选区手柄留出空间。约 1.15 秒没有收到新位置时会放开毛球。
+
+滚动使用增量、绝对偏移或可见行号。Android 的[滚动增量初始值](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/accessibility/AccessibilityRecord.java)为未定义值 `-1`，两个轴均未定义时不能当作实际方向。仅有内容变化通知的可滚动控件会限频抽样最多四个直接子项，至少两个位置变化一致时才按位移响应。所有位置仅供当前会话计算动画使用。
+
+点击标签后，部分应用还会上报由程序产生的横向翻页。以 [Android 15 系统时钟的事件记录](https://github.com/W-Boat/TouchCat/actions/runs/52168678039/job/161318376678)为例，点击和选中事件同一时刻到达，196 毫秒后 `android.view.ViewGroup` 报告横移 1080 像素，最大滚动距离字段却为 0。另一次翻页分两次报告了 2085 和 75 像素的位移。
+
+TouchCat 先计算列表的位移，再根据窗口、选中事件、方向和时间判断是否为自动翻页。连续横移中相邻两次通知间隔不超过 360 毫秒时，猫可保留点击目标，最长到点击后 950 毫秒。纵向滚动仍然生效。紧接着点标签又主动横滑时，猫也可能暂时留在标签上。
+
 下文讨论的是其他应用继续正常操作时，猫能否精确追踪指尖。[Android 对 onMotionEvent 的说明](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))指出，服务订阅的输入来源会停止向系统其余部分传递。因此本版未订阅触屏原始事件。更完整的同步跟手仍需要受系统支持的输入接口。
 
 0.2.0 已接入可选的 [Root 与 Shizuku 权限管理](../README.md#权限管理)。它们能验证执行身份并为 TouchCat 单独申请悬浮窗和通知。应用只在用户选中操作后调用，未接入跨应用输入读取。下文比较的是被动跟手能力。
@@ -51,7 +61,7 @@ Android 15 至 17 r1 的无障碍观察接口均标为隐藏的测试 API，未�
 
 - **悬浮猫**　触摸从猫的小窗开始时可互动，这次手势由小窗处理。窗口外的 [ACTION_OUTSIDE](https://developer.android.com/reference/android/view/MotionEvent#ACTION_OUTSIDE) 不提供完整手势，跨进程也不能依赖首次触点坐标。[不可触摸窗口](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_NOT_TOUCHABLE)自身收不到手势。Android 12 起，系统还会按遮挡情况拦截部分穿透触摸，其他应用可[隐藏悬浮窗或拒绝被遮挡的触摸](https://developer.android.com/privacy-and-security/risks/tapjacking)。
 - **动态壁纸**　[壁纸引擎](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine#onTouchEvent(android.view.MotionEvent))只能响应正在显示该壁纸的窗口交互。桌面繁忙时移动事件可能减少，需分别验证系统桌面、第三方桌面和翻页动画。
-- **公开无障碍 API**　Android 13 的[触摸交互控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)进入委托状态后停止接收本次手势。Android 14 的 [onMotionEvent](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent)) 文档明确指出通过公开接口订阅的输入源不再分发给系统其余部分。两者均不满足全程被动跟手。普通版不申请无障碍服务。
+- **公开无障碍 API**　Android 13 的[触摸交互控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)进入委托状态后停止接收本次手势。Android 14 的 [onMotionEvent](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent)) 文档明确指出通过公开接口订阅的输入源不再分发给系统其余部分。两者均不满足全程被动跟手。TouchCat 只在用户选择跨应用跟随时引导开启无障碍服务。
 
 ## 隐私、停止和分发
 
