@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.22)
+project(touchcat_tests LANGUAGES CXX)
+
+enable_testing()
+find_package(PNG REQUIRED)
+set(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/cpp")
+add_executable(native_tests tests.cpp "${ENGINE_DIR}/engine.cpp")
+target_include_directories(native_tests PRIVATE "${ENGINE_DIR}")
+target_compile_features(native_tests PRIVATE cxx_std_20)
+target_link_libraries(native_tests PRIVATE PNG::PNG)
+add_test(NAME native_engine COMMAND native_tests)
