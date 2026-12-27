@@ -45,6 +45,7 @@ private val projects = listOf(
     "CatCursor Native" to "CatCursor-Native.txt",
     "CatCursor" to "CatCursor.txt",
     "Miuix" to "Miuix.txt",
+    "Shizuku API" to "Shizuku-API.txt",
 )
 
 @Composable

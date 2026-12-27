@@ -37,6 +37,21 @@ adb shell appops set "$package" SYSTEM_ALERT_WINDOW ignore
 run_tests preview -e class "$package.PreviewOnlyTest" || status=1
 adb shell am force-stop "$package"
 run_tests restart -e class "$package.ColdStartTest" || status=1
+run_tests permissions -e class "$package.AccessTest#optionalAccessOnStockDevice" || status=1
+if [ "$api" = 35 ]; then
+    # Use a clean, disposable AVD. Pin the official manager by release and digest.
+    manager=moe.shizuku.privileged.api
+    curl -fsSL --retry 3 --max-time 90 -o artifacts/shizuku.apk \
+        'https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk'
+    echo '6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f  artifacts/shizuku.apk' | sha256sum --check
+    adb install artifacts/shizuku.apk
+    apk=$(adb shell pm path "$manager" | tr -d '\r' | sed -n 's/^package://p')
+    test -n "$apk"
+    adb shell "${apk%/*}/lib/x86_64/libshizuku.so"
+    adb shell pm revoke "$package" android.permission.POST_NOTIFICATIONS
+    run_tests shizuku -e touchcatTestAvd true -e class "$package.AccessTest#shizukuGrantsOnlyTheChosenPermission" || status=1
+    adb logcat -d -t 1600 > reports/shizuku-logcat.txt
+fi
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
 if [ "$api" -ge 33 ]; then
     adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS

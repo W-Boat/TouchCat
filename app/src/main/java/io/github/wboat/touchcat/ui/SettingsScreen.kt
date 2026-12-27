@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
+import io.github.wboat.touchcat.access.AccessModel
+import io.github.wboat.touchcat.access.Grant
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -53,12 +55,19 @@ internal fun SettingsScreen(
     overlayEnabled: Boolean,
     onOverlayChange: (Boolean) -> Unit,
     onSettingsChange: (CatSettings) -> Unit,
+    access: AccessModel,
+    managePermission: (Grant) -> Unit,
     preview: @Composable (Modifier) -> Unit,
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var showPermissions by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     MiuixTheme(controller = theme) {
+        if (showPermissions) {
+            PermissionScreen(access, managePermission) { showPermissions = false }
+            return@MiuixTheme
+        }
         if (showLicenses) {
             LicenseReader(onClose = { showLicenses = false })
             return@MiuixTheme
@@ -106,6 +115,10 @@ internal fun SettingsScreen(
                                         title = stringResource(R.string.settings_overlay),
                                         checked = overlayEnabled,
                                         onCheckedChange = onOverlayChange,
+                                    )
+                                    ArrowPreference(
+                                        title = stringResource(R.string.access_title),
+                                        onClick = { access.refresh(); showPermissions = true },
                                     )
                                 }
                             }

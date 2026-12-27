@@ -1,0 +1,28 @@
+<resources>
+    <string name="access_title">权限管理</string>
+    <string name="access_quick">快捷授权（可选）</string>
+    <string name="access_system">系统设置</string>
+    <string name="access_overlay">悬浮窗</string>
+    <string name="access_notifications">通知</string>
+    <string name="access_grant_overlay">允许显示悬浮窗</string>
+    <string name="access_grant_notifications">允许发送通知</string>
+    <string name="access_allowed">已允许</string>
+    <string name="access_off">未开启</string>
+    <string name="access_scope">继续将申请高权限。TouchCat 只修改你选中的本应用权限，也可仅验证身份。授权管理器可能记住本次选择。操作不会启动悬浮猫，也不会读取其他应用的触摸。</string>
+    <string name="access_check">仅验证授权</string>
+    <string name="access_root_idle">需要设备已获取 Root 并提供 su</string>
+    <string name="access_shizuku_offline">未连接，请启动 Shizuku 后返回</string>
+    <string name="access_shizuku_old">请将 Shizuku 升级到 13 或更高版本</string>
+    <string name="access_shizuku_ask">已连接，等待授权</string>
+    <string name="access_shizuku_adb">已授权 · ADB 模式</string>
+    <string name="access_shizuku_root">已授权 · Root 模式</string>
+    <string name="access_wait">正在等待授权…</string>
+    <string name="access_verified">身份验证通过，未修改系统设置</string>
+    <string name="access_applied">系统已确认授权生效</string>
+    <string name="access_timeout">等待超时，请核对下方权限状态</string>
+    <string name="access_unsupported">此设备不支持该操作，请使用系统设置</string>
+    <string name="access_disconnected">连接已断开，请检查服务后再试</string>
+    <string name="access_no_su">无法运行 su，可使用 Shizuku 或系统设置</string>
+    <string name="access_denied">授权未通过，请检查授权管理器或使用系统设置</string>
+    <string name="access_not_applied">系统仍显示未开启，请在系统设置中检查</string>
+</resources>

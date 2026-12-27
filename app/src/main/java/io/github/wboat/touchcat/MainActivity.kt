@@ -13,16 +13,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.wboat.touchcat.access.AccessModel
+import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
 import io.github.wboat.touchcat.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as TouchCatApp
+    private val access by viewModels<AccessModel>()
     private val service get() = Intent(this, CatService::class.java)
 
     private val overlayGrant = registerForActivityResult(StartActivityForResult()) {
@@ -41,7 +45,7 @@ class MainActivity : ComponentActivity() {
             val settings by app.settings.collectAsStateWithLifecycle()
             val active by app.serviceActive.collectAsStateWithLifecycle()
             val current = settings ?: return@setContent
-            SettingsScreen(current, active, ::setOverlay, app::change) { modifier ->
+            SettingsScreen(current, active, ::setOverlay, app::change, access, ::managePermission) { modifier ->
                 AndroidView(
                     factory = { PreviewView(it) },
                     modifier = modifier,
@@ -58,7 +62,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        access.refresh()
         if (app.serviceActive.value && !Settings.canDrawOverlays(this)) stopService(service)
+    }
+
+    // Opening a settings row never starts the pet, even if access is granted on return.
+    private fun managePermission(grant: Grant) {
+        val uri = "package:$packageName".toUri()
+        val intent = when (grant) {
+            Grant.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri)
+            Grant.NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            Grant.CHECK -> return
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            val fallback = if (grant == Grant.OVERLAY) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+            runCatching { startActivity(fallback) }.onFailure { showFailure() }
+        } catch (_: SecurityException) {
+            showFailure()
+        }
     }
 
     override fun onStop() {
