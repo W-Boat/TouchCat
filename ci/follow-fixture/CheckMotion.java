@@ -1,12 +1,13 @@
 import java.io.File;
 import javax.imageio.ImageIO;
 
-/** Host-side assertions on screenshots of the fixed, grayscale API 35 fixture only. */
+/** Host-side assertions on screenshots of the fixed API 35 reader and system Clock. */
 class CheckMotion {
     private static class Frame {
         long catPixels, x, y, yarnPixels, ballX;
         Frame(String label) throws Exception {
-            var image = ImageIO.read(new File("reports/reader-" + label + ".png"));
+            String file = label.startsWith("07-") ? label : "reader-" + label;
+            var image = ImageIO.read(new File("reports/" + file + ".png"));
             for (int v = 0; v < image.getHeight(); v++) {
                 for (int u = 0; u < image.getWidth(); u++) {
                     int c = image.getRGB(u, v);
@@ -45,5 +46,11 @@ class CheckMotion {
         require(down.y - top.y > 100 && bottom.y - top.y > 500, "No downward follow");
         require(select.yarnPixels > 600 && release.yarnPixels < 400, "Selection yarn did not appear and release");
         require(range.yarnPixels > 600 && range.ballX - select.ballX > 130, "Yarn did not follow the moving selection");
+        Frame clock = new Frame("07-tap"), stopwatch = new Frame("07-scroll"), play = new Frame("07-action");
+        require(clock.catPixels > 100 && Math.abs(clock.x - 370) < 165 && clock.y < 360, "Clock tab missed");
+        require(stopwatch.catPixels > 100 && Math.abs(stopwatch.x - 865) < 165 && stopwatch.y < 360, "Stopwatch tab missed");
+        require(play.catPixels > 100 && Math.abs(play.x - 540) < 180 && play.y > 1660, "Start button missed");
+        Frame back = new Frame("return");
+        require(back.catPixels > 100 && Math.abs(back.x - 250) < 190 && Math.abs(back.y - 1620) < 240, "Re-entry missed");
     }
 }

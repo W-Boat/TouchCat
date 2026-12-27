@@ -154,21 +154,6 @@ try:
     if 'live' in __import__('sys').argv: raise SystemExit(0)
     sh('settings','put','secure','enabled_accessibility_services','null')
     sh('am','force-stop',pkg)
-    # Inspect event ordering separately, after the signed session has stopped.
-    # Keep only timestamps, event kinds, class names and horizontal displacements.
-    with subprocess.Popen(['adb','shell','timeout 15 uiautomator events'], stdout=subprocess.PIPE) as monitor:
-        time.sleep(2)
-        sh('input','swipe',265,559,265,559,760)
-        time.sleep(1.5)
-        sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
-        time.sleep(1)
-        for x in (390,865):
-            sh('input','tap',x,145)
-            time.sleep(1.5)
-        events=monitor.communicate(timeout=20)[0].decode(errors='replace')
-        for line in events.splitlines():
-            if re.search('TYPE_VIEW_(CLICKED|SELECTED|SCROLLED|TEXT_SELECTION_CHANGED)|TYPE_WINDOW_STATE_CHANGED',line):
-                print('Event order',re.findall(r'(?:EventType|EventTime|ClassName|MaxScrollX|ScrollDeltaX|ScrollX): [\w.$-]+',line))
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     time.sleep(2)
     tap('Hide TouchCat from Recents',True)
