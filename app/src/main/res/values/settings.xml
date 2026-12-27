@@ -1,0 +1,34 @@
+<resources>
+    <string name="settings_gestures_yarn">Tap to swat, drag to play, hold for yarn</string>
+    <string name="settings_gestures">Tap to swat, drag to play</string>
+    <string name="settings_overlay">Floating cat</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_coat">Coat</string>
+    <string-array name="settings_coats">
+        <item>Black</item>
+        <item>Ginger</item>
+        <item>Calico</item>
+        <item>Jianzhou</item>
+    </string-array>
+    <string name="settings_size">Size</string>
+    <string-array name="settings_sizes">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+    </string-array>
+    <string name="settings_play">Play</string>
+    <string name="settings_toy">Toy</string>
+    <string-array name="settings_toys">
+        <item>Flexible wand</item>
+        <item>Rigid wand</item>
+        <item>Red dot</item>
+    </string-array>
+    <string name="settings_yarn">Hold to roll yarn</string>
+    <string name="settings_fun">Playful animations</string>
+    <string name="settings_power">Battery saver</string>
+    <string name="settings_power_limit">Limit animations to 30 fps</string>
+    <string name="settings_licenses">Open source licenses</string>
+    <string name="settings_project">Project</string>
+    <string name="settings_close">Close</string>
+    <string name="settings_license_error">Couldn’t load the license.</string>
+</resources>

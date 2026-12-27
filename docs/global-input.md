@@ -1,0 +1,70 @@
+# TouchCat 跨应用跟手可行性评估
+
+2026 年 12 月 27 日核对 Android 公开文档、AOSP 14 至 17 的首个发布标签和 Shizuku 官方资料。以下判断来自文档与源码，尚未在真机验证。后文的性能、退出时限和测试次数均为建议验收标准。
+
+**发布建议**　普通版保留应用内预览和从猫身上开始的悬浮互动。若目标是滑动桌面时猫也追过来，可单独评估动态壁纸。若必须在其他应用滑动时同步跟手，优先寻求系统或 ROM 维护者合作。现有证据不足以把 Shizuku 或 Root 列为通用解决方案。
+
+## 什么才算被动跟手
+
+例如，用户从阅读器正文开始滑动，列表正常滚动，猫在抬手前就向指尖移动。即使手指经过猫，原应用也应照常收到点击、长按、连续滑动、多指缩放和取消事件。猫的动画可以有追赶惯性，原应用的操作不能等动画响应。交互式猫窗会占用从自身开始的手势，因此两种模式应互斥。
+
+**“任意应用”无法无条件保证。** 触摸是否能被观察、系统是否允许显示猫、目标应用是否接受被遮挡的触摸，是三个独立条件。登录、支付、锁屏等敏感界面还应主动排除。若产品要求这些界面也跟手，三条路线均不建议发布。
+
+## 三条路线
+
+| 路线 | 能否保留原应用的手势 | 设备、重启和交付条件 | 维护决策 |
+| --- | --- | --- | --- |
+| Shizuku 以 ADB 身份运行 | 只能使用设备授予 Shell 的能力。未发现稳定、面向第三方的只读跟手接口。连接成功不足以证明能被动跟手 | 依赖单独授权、服务存活和厂商策略。重启后服务可能不可用，版本变化见下文 | 普通版不接入。若厂商有明确支持的只读接口，可对指定构建重新评估 |
+| Root，包括以 Root 身份运行的 Shizuku | 在授权的定制设备上理论上可能获得独立观察能力。能看到触点也无法证明不会干扰原应用，或能及时排除敏感界面 | 取决于设备安全策略、Root 方案、授权状态和系统更新。服务重启与权限保留各有差异 | 只考虑自有隔离测试设备上的可行性研究。权限范围远超桌宠需求，不作为消费版前置条件 |
+| 系统或 ROM 集成 | 系统输入框架具有向特权组件提供事件副本的能力。由系统决定允许显示的区域并在本地驱动动画，最有机会同时满足实时和不干扰 | 需要平台维护者参与授权、隐私评审、真机回归和系统升级维护。由系统版本交付或提供受支持的配套接口 | 有合作方时优先。按验证过的机型与系统构建明确支持范围，系统重启后保持跟手会话关闭 |
+
+### Shizuku 的权限边界
+
+[Shizuku 官方说明](https://shizuku.rikka.app/zh-hans/introduction/)明确区分 Shell 和 Root 两种运行身份。服务可用、用户给 TouchCat 授权、平台允许具体操作，三项需要分别判断。
+
+逐版对照了 AOSP 的平台权限声明和 Shell 的权限请求。下表只说明发布源码中的声明，设备实际授权仍取决于系统构建与服务端检查。
+
+| AOSP 发布标签 | 平台输入监视权限 `MONITOR_INPUT` | 无障碍动作观察权限 `ACCESSIBILITY_MOTION_EVENT_OBSERVING` | 依据 |
+| --- | --- | --- | --- |
+| Android 14 r1 | `signature\|recents`，Shell 未请求 | 未见该声明 | [平台](https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/core/res/AndroidManifest.xml) · [Shell](https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/packages/Shell/AndroidManifest.xml) |
+| Android 15 r1 | 同上 | `signature`，Shell 有请求 | [平台](https://android.googlesource.com/platform/frameworks/base/+/android-15.0.0_r1/core/res/AndroidManifest.xml) · [Shell](https://android.googlesource.com/platform/frameworks/base/+/android-15.0.0_r1/packages/Shell/AndroidManifest.xml) |
+| Android 16 r1 | 同上 | `signature`，Shell 有请求 | [平台](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/core/res/AndroidManifest.xml) · [Shell](https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/packages/Shell/AndroidManifest.xml) |
+| Android 17 r1 | 同上 | `signature`，Shell 有请求 | [平台](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/core/res/AndroidManifest.xml#9217) · [观察权限](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/core/res/AndroidManifest.xml#6250) · [Shell](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/packages/Shell/AndroidManifest.xml#975) |
+
+Android 15 至 17 r1 的无障碍观察接口均标为隐藏的测试 API，未列入对应公开 SDK。Android 17 的[接口声明](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/core/java/android/accessibilityservice/AccessibilityServiceInfo.java#1132)与[服务端权限检查](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java#529)说明，Shell 的权限声明不能证明 TouchCat 自己的无障碍服务获准观察。即使个别设备曾经可用，[非 SDK 接口](https://developer.android.com/guide/app-compatibility/restrictions-non-sdk-interfaces)也没有跨版本稳定性保证。
+
+[官方手册](https://shizuku.rikka.app/zh-hans/guide/setup/)介绍了 Android 11 起的无线调试支持、传统非 Root 启动方式重启后需重新启动服务，以及 MIUI 等系统的权限和后台差异。[Shizuku v13.6.0 发布说明](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0)补充了 Android 16 QPR1 支持，以及 Android 13 及以上连接受信任 Wi-Fi 时的非 Root 自动启动能力。该条件不能推及所有网络、HyperOS 或 Android 17 构建。服务恢复后仍需用户主动重开跟手。
+
+### Root 和系统集成的差别
+
+[Android SELinux](https://source.android.com/docs/security/features/selinux?hl=zh-cn)对 Root 进程同样实施强制访问控制。某台开发机上的结果不能直接推广至量产机。Root 与运行中的叠加层也可能影响其他应用对[设备完整性和应用访问风险](https://developer.android.com/google/play/integrity/verdicts)的判断，具体处理由对方决定。
+
+[Android 17 输入框架](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/core/java/android/view/InputMonitor.java#27)确认特权组件可接收副本，该处接口已隐藏且弃用，只能用来说明系统具备此能力。普通 APK 预装到设备上也不能据此获得权限。Android 15 起，量产系统对平台签名的非系统应用还执行[签名权限许可名单](https://source.android.com/docs/core/permissions/signature-permission-allowlist?hl=zh-cn)。合作方应在目标量产版本确认权限和支持期限，不能只验可调试版本。
+
+## 普通权限能做什么
+
+- **悬浮猫**　触摸从猫的小窗开始时可互动，这次手势由小窗处理。窗口外的 [ACTION_OUTSIDE](https://developer.android.com/reference/android/view/MotionEvent#ACTION_OUTSIDE) 不提供完整手势，跨进程也不能依赖首次触点坐标。[不可触摸窗口](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_NOT_TOUCHABLE)自身收不到手势。Android 12 起，系统还会按遮挡情况拦截部分穿透触摸，其他应用可[隐藏悬浮窗或拒绝被遮挡的触摸](https://developer.android.com/privacy-and-security/risks/tapjacking)。
+- **动态壁纸**　[壁纸引擎](https://developer.android.com/reference/android/service/wallpaper/WallpaperService.Engine#onTouchEvent(android.view.MotionEvent))只能响应正在显示该壁纸的窗口交互。桌面繁忙时移动事件可能减少，需分别验证系统桌面、第三方桌面和翻页动画。
+- **公开无障碍 API**　Android 13 的[触摸交互控制器](https://developer.android.com/reference/android/accessibilityservice/TouchInteractionController)进入委托状态后停止接收本次手势。Android 14 的 [onMotionEvent](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent)) 文档明确指出通过公开接口订阅的输入源不再分发给系统其余部分。两者均不满足全程被动跟手。普通版不申请无障碍服务。
+
+## 隐私、停止和分发
+
+即使不读文本，连续坐标与时间也可能暴露软键盘输入、解锁图案和交易操作。[Android 17 兼容性定义第 9.8.6 节](https://source.android.com/docs/compatibility/17/android-17-cdd#986_os-level_and_ambient_data)将手势等输入事件列为敏感数据，对缺乏明确独立用户意图或可见隐私指示的系统级处理规定了受保护执行环境要求。该规范约束设备实现。TouchCat 建议采用以下发布条件。
+
+1. **限定范围。** 默认关闭。每次由用户明确开启，说明作用范围，在系统允许且用户选定的场景工作。锁屏、输入法、认证、付款、工作资料、用户切换、禁止叠加的窗口及无法确认安全状态的场景一律停用。要求合作方在系统端排除这些场景，单靠应用包名无法识别同一应用内的支付页。
+2. **减少数据。** 优先在受信任的系统组件内驱动显示，普通应用只管理猫的外观和开关。原始输入不交给普通应用，不读取屏幕、文字或按键，不缓存轨迹，不将触摸数据写到日志、崩溃报告、备份或网络。连贯的动画目标也可能泄露位置，应按同等标准处理。
+3. **可见且可停。** 设置页和持续可见的系统入口都能立即停止。若没有可靠的可见指示与停止入口，禁用被动模式。撤权、服务断连、应用崩溃、系统停止应用、卸载或重启都应终止会话，释放临时状态并移除悬浮窗。Android 13 起通过[任务管理器停止应用](https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping)不会收到清理回调，外部组件必须在客户端消失时自行停止。重新连接后须由用户再次开启跟手。
+4. **分别评估分发。** GitHub 下载安装仍受系统限制。[Android 17 手持设备受限设置](https://source.android.com/docs/compatibility/17/android-17-cdd#restricted-settings)将适用的下载或本地安装应用的悬浮窗和无障碍权限纳入额外确认。用户拒绝后保留应用内预览。面向 Android 15 以上的应用依靠悬浮窗权限获得[后台启动前台服务例外](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)时还需已存在可见悬浮窗，建议从可见页面主动开启。Google Play 分发需独立核对[前台服务声明](https://support.google.com/googleplay/android-developer/answer/13392821)、[敏感权限](https://support.google.com/googleplay/android-developer/answer/16558241)和[设备与网络滥用政策](https://support.google.com/googleplay/android-developer/answer/16559646)。桌宠不应自称无障碍工具。这里未作商店审批结论。
+
+## 真机验收与决策
+
+先确认目标平台有正式授权、敏感场景隔离和异常退出保障。缺任何一项就停止该路线的验证。通过后，用自有测试应用和虚构内容对照开关两种状态，覆盖目标 HyperOS 量产机及原生 Android 参考机。记录系统版本、季度更新、安全补丁、显示刷新率、安装来源和服务版本，只留汇总结果。一次通过只适用于该组合。
+
+| 项目 | 建议通过条件 |
+| --- | --- |
+| 原应用手势 | 点击、长按、快速滚动、拖过猫、双指缩放、边缘返回各测 50 次。与关闭时相比，新增误触、取消、丢失操作、焦点变化均为 0。动画卡顿时原应用仍可正常操作 |
+| 实时性 | 在非敏感测试页测至少 100 次方向改变。从手指变向到玩具目标首次可见响应，95% 不超过 50 毫秒。原应用触摸响应的第 95 百分位增量不超过一个显示刷新周期。单独记录猫的追赶动画，避免将设计惯性计入输入延迟 |
+| 隐私和显示 | 用模拟登录、付款、禁止叠加页面及分屏、旋转、切换用户场景验证。进入排除场景前停止跟随，相关数据输出为 0。无法判断目标窗口或显示屏时停止，禁止跨屏串动 |
+| 异常退出 | 分别测试关闭、撤权、断连、崩溃、系统停止、卸载、重启及网络切换。会话失效即停止处理，1 秒内无残留动画或窗口，恢复连接后不自行重开。拒绝授权仍可进入预览 |
+
+任一隐私、退出或触摸干扰用例失败，禁止对该构建启用被动模式。响应延迟不达标时保留普通互动，待复测后再决定。系统升级后重新验证。若没有系统合作方，建议将资源投入普通悬浮猫与主屏壁纸，明确展示每种模式的手势起点。

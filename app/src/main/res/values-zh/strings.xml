@@ -1,0 +1,11 @@
+<resources>
+    <string name="overlay_channel">悬浮猫</string>
+    <string name="overlay_running">悬浮猫已开启</string>
+    <string name="overlay_hint">从猫身上滑动逗猫，长按推毛线球。</string>
+    <string name="overlay_stop">停止</string>
+    <string name="overlay_denied">开启悬浮猫需要允许在其他应用上层显示。</string>
+    <string name="overlay_failed">悬浮猫启动失败，请检查悬浮窗权限。</string>
+    <string name="save_failed">设置保存失败，请检查剩余存储空间。</string>
+    <string name="preview_description">逗猫预览</string>
+    <string name="pet_description">悬浮猫</string>
+</resources>

@@ -1,0 +1,73 @@
+package io.github.wboat.touchcat.engine
+
+import kotlin.math.hypot
+
+/** A gesture belongs to its first finger until that finger leaves or Android cancels it. */
+internal class Gesture(
+    private val slop: Float,
+    private val holdMillis: Long,
+    private val emit: (Int, Float, Float, Long) -> Unit,
+) {
+    private enum class Mode { IDLE, PENDING, CHASE, YARN }
+    private var mode = Mode.IDLE
+    private var startX = 0f
+    private var startY = 0f
+    private var started = 0L
+    var pointer = -1
+        private set
+    var allowYarn = true
+
+    fun down(id: Int, x: Float, y: Float, time: Long) {
+        cancel(time)
+        pointer = id
+        startX = x
+        startY = y
+        started = time
+        mode = Mode.PENDING
+    }
+
+    fun hold(time: Long) {
+        if (mode == Mode.PENDING && allowYarn && time - started >= holdMillis) {
+            mode = Mode.YARN
+            emit(YARN, startX, startY - OFFSET, time)
+        }
+    }
+
+    fun move(x: Float, y: Float, time: Long) {
+        if (mode == Mode.IDLE) return
+        hold(time)
+        if (mode == Mode.PENDING) {
+            if (hypot(x - startX, y - startY) < slop) return
+            mode = Mode.CHASE
+        }
+        emit(MOVE, x, y - OFFSET, time)
+    }
+
+    fun up(x: Float, y: Float, time: Long): Boolean {
+        if (mode == Mode.IDLE) return false
+        if (mode == Mode.PENDING) move(x, y, time)
+        val tap = mode == Mode.PENDING
+        emit(if (tap) TAP else RELEASE, x, y, time)
+        clear()
+        return tap
+    }
+
+    fun cancel(time: Long) {
+        if (mode != Mode.IDLE) emit(CANCEL, 0f, 0f, time)
+        clear()
+    }
+
+    private fun clear() {
+        mode = Mode.IDLE
+        pointer = -1
+    }
+
+    companion object {
+        const val MOVE = 0
+        const val TAP = 1
+        const val YARN = 2
+        const val RELEASE = 3
+        const val CANCEL = 4
+        private const val OFFSET = 32f
+    }
+}

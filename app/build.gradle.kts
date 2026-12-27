@@ -29,12 +29,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
-    buildTypes {
-        debug {
-            // The software rasterizer must also meet its frame budget in test APKs.
-            externalNativeBuild.cmake.cppFlags += "-O2"
-        }
-    }
 }
 
 dependencies {
