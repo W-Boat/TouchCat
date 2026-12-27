@@ -11,7 +11,9 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import androidx.core.graphics.withTranslation
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.CatView
 import io.github.wboat.touchcat.engine.Sprites
@@ -38,7 +40,9 @@ internal class OverlayWindows(
         val metrics = context.resources.displayMetrics
         Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
     }
-    private val cat = CatView(context, true)
+    private val cat = CatView(context).apply {
+        contentDescription = context.getString(R.string.pet_description)
+    }
     private val catArea = Rect()
     private val toyArea = Rect()
     private val catParams = parameters("TouchCat")
@@ -51,12 +55,11 @@ internal class OverlayWindows(
     }
     private val overflow = object : View(context) {
         override fun onDraw(canvas: Canvas) {
-            canvas.save()
-            canvas.translate(-toyArea.left.toFloat(), -toyArea.top.toFloat())
-            // The part inside the cat window is already composited in the original depth order.
-            canvas.clipOutRect(catArea)
-            cat.sprites?.drawToy(canvas)
-            canvas.restore()
+            canvas.withTranslation(-toyArea.left.toFloat(), -toyArea.top.toFloat()) {
+                // The part inside the cat window is already composited in the original depth order.
+                clipOutRect(catArea)
+                cat.sprites?.drawToy(this)
+            }
         }
     }
     private var catAdded = false

@@ -1,6 +1,5 @@
 package io.github.wboat.touchcat.engine
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -9,6 +8,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
+import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
 import kotlin.math.roundToInt
 
@@ -16,8 +16,8 @@ import kotlin.math.roundToInt
 internal class Sprites(private val size: Int, density: Float) {
     private val sideDp = intArrayOf(200, 240, 300)[size]
     private val sidePx = (sideDp * density.coerceAtMost(2f)).roundToInt().coerceAtLeast(1)
-    val cat = Bitmap.createBitmap(sidePx, sidePx, Bitmap.Config.ARGB_8888)
-    val toy = Bitmap.createBitmap(sidePx, sidePx, Bitmap.Config.ARGB_8888)
+    val cat = createBitmap(sidePx, sidePx)
+    val toy = createBitmap(sidePx, sidePx)
     val info = FloatArray(12)
     val catBounds = RectF()
     val toyBounds = RectF()

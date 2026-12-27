@@ -8,16 +8,32 @@ collect() {
     adb pull "/sdcard/Android/data/$package/files/test-output/." reports/ || true
 }
 trap collect EXIT
-adb shell wm size 900x1800
-adb shell wm density 400
+# Use the AVD's native resolution. Resizing during boot can restart the launcher.
+{
+    adb shell getprop ro.build.fingerprint
+    adb shell wm size
+    adb shell wm density
+    adb shell getconf PAGE_SIZE || true
+} | tee reports/device.txt
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
 adb install -t artifacts/TouchCat-debug.apk
 adb install -t artifacts/device-tests.apk
+adb logcat -c
+run_tests() {
+    local name=$1
+    shift
+    adb shell am instrument -w -r "$@" "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "reports/$name.txt"
+    grep -Eq 'OK \([1-9][0-9]* tests?\)' "reports/$name.txt"
+}
+status=0
+adb shell appops set "$package" SYSTEM_ALERT_WINDOW ignore
+run_tests preview -e class "$package.PreviewOnlyTest" || status=1
+adb shell am force-stop "$package"
 adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ]; then
     adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 fi
-adb logcat -c
-adb shell am instrument -w -r "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee reports/tests.txt
-grep -Eq 'OK \([1-9][0-9]* tests?\)' reports/tests.txt
+run_tests interactive -e class "$package.TouchCatTest" || status=1
+exit "$status"

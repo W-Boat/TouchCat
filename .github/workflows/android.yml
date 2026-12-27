@@ -101,7 +101,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 35]
+        include:
+          - api: '28'
+            profile: pixel_2
+          - api: '35'
+            profile: pixel_4
+          - api: '37.0'
+            profile: pixel_6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,8 +129,9 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          target: google_apis
-          profile: pixel_4
+          target: default
+          profile: ${{ matrix.profile }}
+          ram-size: 3072M
           disable-animations: true
           script: bash ci/device-tests.sh
       - if: always()

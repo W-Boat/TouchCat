@@ -1,12 +1,18 @@
 package io.github.wboat.touchcat
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.FrameMetrics
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -94,7 +100,7 @@ class TouchCatTest {
             val viewX = area.centerX()
             val viewY = area.centerY()
             device.click(viewX, viewY)
-            device.swipe(viewX, viewY, area.right - 35, viewY, 32)
+            measureDrag(scenario, area, false)
             waitFor("cat follows preview gesture") {
                 var moved = false
                 scenario.onActivity {
@@ -103,6 +109,8 @@ class TouchCatTest {
                 }
                 moved
             }
+            measureDrag(scenario, area, true)
+            scenario.onActivity { app.change(CatSettings()) }
             val coat = By.text(context.getString(R.string.settings_coat))
             val item = requireNotNull(device.wait(Until.findObject(coat), 6000))
             item.click()
@@ -146,11 +154,51 @@ class TouchCatTest {
                     newBox != null && newBox.centerY() < box.centerY() - 30
                 }
                 capture("after-drag")
-                context.stopService(service)
+                File(output, "memory.txt").writeText("overlay_test_pss_kib=${Debug.getPss()}\n")
+                device.sleep()
+                waitFor("rendering stops with the screen off") {
+                    Thread.getAllStackTraces().keys.none { it.name == "TouchCat rendering" && it.isAlive }
+                }
+                device.wakeUp()
+                device.executeShellCommand("wm dismiss-keyguard")
+                assertTrue(device.wait(Until.hasObject(selector), 10000))
+                val notifications = requireNotNull(context.getSystemService(NotificationManager::class.java))
+                waitFor("foreground notification") { notifications.activeNotifications.any { it.id == 1 } }
+                val notification = notifications.activeNotifications.first { it.id == 1 }.notification
+                val stop = requireNotNull(notification.actions).single()
+                assertEquals(context.getString(R.string.overlay_stop), stop.title.toString())
+                requireNotNull(stop.actionIntent).send()
                 waitFor("overlay removed") { !app.serviceActive.value && !device.hasObject(selector) }
             }
         } finally {
             context.stopService(service)
+        }
+    }
+
+    // Report Android window frame timings while dragging on a shared CI runner. No device FPS guarantee.
+    private fun measureDrag(scenario: ActivityScenario<MainActivity>, area: Rect, saving: Boolean) {
+        val durations = mutableListOf<Long>()
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+            durations.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION))
+        }
+        scenario.onActivity { app.change(CatSettings(powerSaving = saving)) }
+        SystemClock.sleep(250)
+        scenario.onActivity { it.window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper())) }
+        val start = SystemClock.elapsedRealtime()
+        try {
+            val endX = if (saving) area.left + 50 else area.right - 50
+            assertTrue(device.swipe(area.centerX(), area.centerY(), endX, area.centerY(), 150))
+            SystemClock.sleep(300)
+        } finally {
+            scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
+        }
+        val elapsed = SystemClock.elapsedRealtime() - start
+        val samples = durations.sorted()
+        if (samples.isNotEmpty()) {
+            File(output, "window-frames.txt").appendText(
+                "power_saving=$saving frames=${samples.size} elapsed_ms=$elapsed " +
+                    "median_us=${samples[samples.size / 2] / 1000} p95_us=${samples[samples.size * 95 / 100] / 1000}\n",
+            )
         }
     }
 

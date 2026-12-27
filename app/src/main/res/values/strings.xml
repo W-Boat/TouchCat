@@ -2,7 +2,7 @@
     <string name="app_name" translatable="false">TouchCat</string>
     <string name="overlay_channel">Floating cat</string>
     <string name="overlay_running">Floating cat is on</string>
-    <string name="overlay_hint">Drag from the cat to play. Hold to roll the yarn.</string>
+    <string name="overlay_hint">Drag from the cat to play.</string>
     <string name="overlay_stop">Stop</string>
     <string name="overlay_denied">Allow display over other apps to show the floating cat.</string>
     <string name="overlay_failed">Couldn’t start the floating cat. Check your overlay permission.</string>

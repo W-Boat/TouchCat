@@ -7,11 +7,12 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.graphics.withTranslation
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
 
 /** Shared touch target for the in-app playground and the small movable window. */
-internal open class CatView(context: Context, overlay: Boolean) : View(context) {
+internal open class CatView(context: Context) : View(context) {
     protected val density = resources.displayMetrics.density
     internal var renderer: Animation? = null
     var sprites: Sprites? = null
@@ -41,14 +42,12 @@ internal open class CatView(context: Context, overlay: Boolean) : View(context) 
     init {
         isClickable = true
         isFocusable = true
-        contentDescription = context.getString(if (overlay) R.string.pet_description else R.string.preview_description)
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.save()
-        canvas.translate(-offsetX.toFloat(), -offsetY.toFloat())
-        sprites?.draw(canvas)
-        canvas.restore()
+        canvas.withTranslation(-offsetX.toFloat(), -offsetY.toFloat()) {
+            sprites?.draw(this)
+        }
     }
 
     private var handlingTap = false
@@ -114,7 +113,11 @@ internal open class CatView(context: Context, overlay: Boolean) : View(context) 
     }
 }
 
-internal class PreviewView(context: Context) : CatView(context, false) {
+internal class PreviewView(context: Context) : CatView(context) {
+    init {
+        contentDescription = context.getString(R.string.preview_description)
+    }
+
     private var visible = false
     private val bounds = Rect()
     private val visibilityCheck = android.view.ViewTreeObserver.OnPreDrawListener {
