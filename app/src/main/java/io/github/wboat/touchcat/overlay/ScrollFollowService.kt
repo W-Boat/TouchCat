@@ -39,7 +39,8 @@ class ScrollFollowService : AccessibilityService() {
             }.distinctUntilChanged().collect { (active, packages) ->
                 reset()
                 val info = serviceInfo ?: return@collect
-                info.packageNames = packages?.toTypedArray()
+                // Send an explicit empty list when leaving a restricted package set.
+                info.packageNames = packages.orEmpty().toTypedArray()
                 info.eventTypes = if (active) TYPE_VIEW_SCROLLED or TYPE_VIEW_CLICKED or
                     TYPE_VIEW_LONG_CLICKED or TYPE_WINDOW_CONTENT_CHANGED or TYPE_VIEW_SELECTED or
                     TYPE_WINDOW_STATE_CHANGED else 0
@@ -96,7 +97,12 @@ class ScrollFollowService : AccessibilityService() {
                 }
             }
             TYPE_WINDOW_CONTENT_CHANGED, TYPE_VIEW_SELECTED -> {
-                if (event.className?.toString()?.endsWith("ProgressBar") != true) return
+                if (event.className?.toString()?.endsWith("ProgressBar") != true) {
+                    val stateChanged = Build.VERSION.SDK_INT >= 30 &&
+                        event.contentChangeTypes and CONTENT_CHANGE_TYPE_STATE_DESCRIPTION != 0
+                    if (stateChanged || event.eventType == TYPE_VIEW_SELECTED) resolve(event, own, dispatch)
+                    return
+                }
                 val done = event.itemCount > 0 && event.currentItemIndex >= event.itemCount
                 if (done || now - lastProgress >= 250L) {
                     lastProgress = if (done) 0L else now
@@ -120,6 +126,7 @@ class ScrollFollowService : AccessibilityService() {
                     } catch (_: RuntimeException) { null } ?: return@withContext null
                     try {
                         if (node.isPassword || node.isEditable || !node.isVisibleToUser) return@withContext null
+                        if (copy.eventType == TYPE_WINDOW_CONTENT_CHANGED && !node.isCheckable && !node.isClickable) return@withContext null
                         val b = Rect()
                         node.getBoundsInScreen(b)
                         val m = resources.displayMetrics
