@@ -1,0 +1,41 @@
+name: Follow smoke
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Signed Android run ID
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  follow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          pattern: TouchCat-*
+          merge-multiple: true
+          path: artifacts
+      - run: |
+          cd artifacts && sha256sum -c TouchCat.apk.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs TouchCat.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa'
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          script: python3 ci/follow.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Follow-API35
+          path: reports

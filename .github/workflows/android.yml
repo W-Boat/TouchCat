@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', '.github/workflows/follow.yml', 'ci/follow.py']
   pull_request:
   workflow_dispatch:
 
