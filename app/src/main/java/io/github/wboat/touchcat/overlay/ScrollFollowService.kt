@@ -48,13 +48,16 @@ class ScrollFollowService : AccessibilityService() {
         app.scrollConnected.value = true
         subscription?.cancel()
         subscription = scope.launch {
-            combine(app.scrollTarget, app.settingsVisible, app.eventTest, app.settings) { target, visible, test, settings ->
-                val packages = if (visible) setOf(packageName) else settings?.apps
-                Pair(target != null && (!visible || test) && packages?.isEmpty() != true, packages)
+            // The next app can register its AccessibilityManager before our onStop runs.
+            // Keep the user's filter stable across activity transitions. Gate the current
+            // foreground locally in allowed(), before copying an event or looking up a node.
+            combine(app.scrollTarget, app.eventTest, app.settings) { target, test, settings ->
+                val packages = settings?.apps?.let { if (test) it + packageName else it }
+                Pair(target != null && settings != null && packages?.isEmpty() != true, packages)
             }.distinctUntilChanged().collect { (active, packages) ->
                 reset()
                 val info = serviceInfo ?: return@collect
-                info.packageNames = packages.orEmpty().toTypedArray()
+                info.packageNames = packages?.toTypedArray()
                 info.flags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
                 info.eventTypes = if (!active) 0 else TYPE_VIEW_SCROLLED or TYPE_VIEW_CLICKED or
                     TYPE_VIEW_LONG_CLICKED or TYPE_VIEW_TEXT_SELECTION_CHANGED or TYPE_WINDOW_CONTENT_CHANGED or
@@ -133,6 +136,8 @@ class ScrollFollowService : AccessibilityService() {
                 resolve(event, pkg, dispatch)
             }
             TYPE_VIEW_SCROLLED -> {
+                // Tab taps often animate an entire pager. Keep the tapped tab as the target.
+                if (now - lastAction < 480 && event.className?.contains("ViewPager") == true) return
                 hint?.cancel()
                 if (selection == null && now - lastAction > 180) lookup?.cancel()
                 anchors = null
@@ -258,7 +263,8 @@ class ScrollFollowService : AccessibilityService() {
         for (i in 0 until minOf(node.childCount, 4)) {
             val row = (if (Build.VERSION.SDK_INT >= 33) node.getChild(i, 0) else node.getChild(i)) ?: continue
             try {
-                if (!row.isPassword && !row.isEditable && row.isVisibleToUser) {
+                if (!row.isPassword && !row.isEditable && row.isVisibleToUser &&
+                    (Build.VERSION.SDK_INT < 34 || !row.isAccessibilityDataSensitive)) {
                     val rect = Rect()
                     row.getBoundsInScreen(rect)
                     if (Rect.intersects(rect, outer)) rows[row.hashCode()] = rect
