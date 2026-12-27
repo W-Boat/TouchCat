@@ -16,6 +16,14 @@ def capture(name, delay=1.5):
     time.sleep(delay)
     (out / (name + '.png')).write_bytes(adb('exec-out', 'screencap', '-p'))
 
+def selection_edge(name):
+    # The fixture's first line has a teal native selection highlight. Only retry
+    # when the OS itself did not extend the word, independently of the overlay.
+    with Image.open(out / (name + '.png')) as screen:
+        line = screen.convert('RGB').crop((0,540,1080,610))
+        return max((i % line.width for i,(r,g,b) in enumerate(line.getdata())
+                    if 115 < r < 201 and 185 < g < 224 and g-r > 31 and abs(g-b) < 23),default=0)
+
 def find(label, scroll=False):
     for attempt in range(4):
         time.sleep(.7)
@@ -102,10 +110,17 @@ try:
     capture('reader-low',1.65)
     sh('input','swipe',265,559,265,559,760)
     capture('reader-selection',.52)
-    # Android hides selection handles until the floating toolbar finishes entering.
-    time.sleep(1)
-    sh('input','swipe',414,620,843,615,725)
-    capture('reader-range',.58)
+    first = selection_edge('reader-selection')
+    assert 350 <= first <= 450, 'Reader did not select the first word'
+    # AOSP can snap back to the first word when the handle is released mid-frame.
+    for attempt in range(3):
+        time.sleep(1)
+        sh('input','swipe',414,620,843,615,950+attempt*250)
+        capture('reader-range',.58)
+        edge = selection_edge('reader-range')
+        print('Reader selection edges',first,edge,flush=True)
+        if edge-first>150: break
+    assert edge-first>150, 'Reader did not extend its native selection'
     capture('reader-release',2.25)
     sh('input','keyevent','BACK')
     time.sleep(.65)
@@ -115,7 +130,8 @@ try:
     swipe_live('reader-down',765,470,1770)
     print([line[:450] for line in sh('dumpsys','accessibility').splitlines() if 'Bound services' in line])
     sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
-    capture('07-system')
+    # Let the fresh-install notifications snackbar leave before targeting tabs.
+    capture('07-system',6)
     print([line[:450] for line in sh('dumpsys','accessibility').splitlines() if 'Bound services' in line])
     sh('input','tap',390,140)
     capture('07-tap')
