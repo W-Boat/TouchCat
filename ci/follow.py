@@ -24,6 +24,24 @@ def selection_edge(name):
         return max((i % line.width for i,(r,g,b) in enumerate(line.getdata())
                     if 115 < r < 201 and 185 < g < 224 and g-r > 31 and abs(g-b) < 23),default=0)
 
+def capture_selection():
+    # Allow asynchronous character bounds and the rendered overlay to arrive.
+    # Never repeat the input. Save all frames and keep the same color/size test.
+    started = time.monotonic()
+    time.sleep(.38)
+    for frame in range(3):
+        sample = f'selection-frame-{frame}'
+        pixels = adb('exec-out', 'screencap', '-p')
+        (out / (sample + '.png')).write_bytes(pixels)
+        with Image.open(out / (sample + '.png')) as screen:
+            area = screen.crop((0,680,1080,985)).convert('RGB')
+            gold = sum(1 for r,g,b in area.getdata() if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211)
+        elapsed = time.monotonic() - started
+        print('Selection sample', frame, round(elapsed, 2), gold, flush=True)
+        if gold > 600 or elapsed >= 1.2: break
+        time.sleep(.12)
+    (out / 'reader-selection.png').write_bytes(pixels)
+
 def find(label, scroll=False):
     for attempt in range(4):
         time.sleep(.7)
@@ -109,7 +127,7 @@ try:
     sh('input','tap',250,1620)
     capture('reader-low',1.65)
     sh('input','swipe',265,559,265,559,760)
-    capture('reader-selection',.52)
+    capture_selection()
     first = selection_edge('reader-selection')
     assert 350 <= first <= 450, 'Reader did not select the first word'
     # AOSP can snap back to the first word when the handle is released mid-frame.
