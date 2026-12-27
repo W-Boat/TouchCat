@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
         try {
             val tasks = getSystemService(ActivityManager::class.java)?.appTasks.orEmpty()
             val current = tasks.firstOrNull {
-                val info = it.taskInfo
+                val info = it.taskInfo ?: return@firstOrNull false
                 (if (Build.VERSION.SDK_INT >= 29) info.taskId else info.id) == taskId
             } ?: return
             current.setExcludeFromRecents(hide)
