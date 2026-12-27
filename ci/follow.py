@@ -47,11 +47,11 @@ def recents(excluded):
     assert intents and bool(int(re.search(r'flg=(0x[0-9a-f]+)',intents[0]).group(1),16) & 0x800000) == excluded
 
 def swipe_live(name, x, y, end_y):
-    with subprocess.Popen(['adb','shell','input','swipe',str(x),str(y),str(x),str(end_y),'1650']) as drag:
-        # Sample beyond the first Android scroll notification, still well before finger-up.
-        capture(name+'-during',.91)
-        assert drag.poll() is None, 'Screen capture missed the active drag'
-        assert drag.wait(timeout=5) == 0
+    # Check finger-down on device, without counting the transfer of a full PNG
+    # over adb against the gesture. Keep the second half of the swipe in reserve.
+    sh(f'input swipe {x} {y} {x} {end_y} 3000 & drag=$!; sleep 1.20; '
+       'kill -0 "$drag" && screencap -p /data/local/tmp/during.png && kill -0 "$drag" && wait "$drag"')
+    adb('pull','/data/local/tmp/during.png',out/(name+'-during.png'))
     capture(name+'-end',.78)
 
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
