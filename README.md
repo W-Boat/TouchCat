@@ -4,7 +4,7 @@
 
 ## 试用
 
-**[下载 0.1.0 调试版](https://github.com/W-Boat/TouchCat/actions/runs/52123699877/artifacts/17981233283)** · [构建和测试结果](https://github.com/W-Boat/TouchCat/actions/runs/52123699877) · [校验值与真机待测项](docs/validation.md)
+**[下载 0.2.0 调试版](https://github.com/W-Boat/TouchCat/actions/runs/52130313251/artifacts/17983349630)** · [构建和测试结果](https://github.com/W-Boat/TouchCat/actions/runs/52130313251) · [校验值与真机待测项](docs/validation.md)
 
 支持 Android 8.0 及以上的 64 位 ARM 手机和 x86_64 模拟器。登录 GitHub，打开 [Android 构建记录](https://github.com/W-Boat/TouchCat/actions/workflows/android.yml)，选择通过的运行，从 Artifacts 下载名称以 `TouchCat-` 开头的压缩包。解压后安装其中的调试版 APK。不同运行的调试签名可能不同，遇到签名冲突需先卸载旧测试版，卸载会清空设置。
 
@@ -23,7 +23,23 @@
 
 - Android 13 及以上若拒绝通知权限，通知栏里可能看不到停止按钮，仍可从设置关闭。
 - 系统和部分应用可能禁止悬浮显示。厂商后台限制也可能停止服务，重新打开应用后可手动开启。进程被终止或手机重启后不会自动启动。
-- 普通版不申请网络、无障碍、Root 或 Shizuku 权限。只处理预览和猫窗收到的手势，触摸轨迹不落盘。三种增强路线的边界见[跨应用跟手评估](docs/global-input.md)。
+- 应用不申请网络和无障碍权限。只处理预览和猫窗收到的手势，触摸轨迹不落盘。详见[跨应用跟手评估](docs/global-input.md)。
+
+## 权限管理
+
+从「悬浮猫」下方打开「权限管理」。如果只想显示猫，直接在「系统设置」中打开悬浮窗即可。Android 13 及以上如需从通知栏停止，再开启通知。授权本身不会启动悬浮猫。
+
+| 入口 | 适用条件 | 操作 |
+| --- | --- | --- |
+| Root | 设备已有可供应用调用的 `su` 和授权管理器 | 选择「仅验证授权」检查 UID 0，或选择一项权限并确认。每次操作单独调用，执行后退出 |
+| Shizuku | 已启动 [Shizuku 13 或更高版本](https://shizuku.rikka.app/zh-hans/guide/setup/) | 选择一项操作，在 Shizuku 中确认 TouchCat 的请求。支持识别 ADB 和 Root 两种服务身份 |
+| 系统设置 | 不要求 Root 或 Shizuku | 分别检查、开启或撤销悬浮窗与通知权限。Android 12 及以下通过系统页管理通知 |
+
+两种快捷方式都会申请高权限，管理器可能记住选择。TouchCat 只对当前用户下的自身应用执行所选操作，并通过系统重新检查是否生效。身份验证不会修改悬浮窗或通知设置。拒绝、超时或服务离线时仍可以使用系统设置，应用不会自行切换到另一种提权方式。
+
+如需停止授权，请在 Root 管理器或 Shizuku 里撤销 TouchCat 的访问。**撤销快捷授权不会自动撤销之前已生效的 Android 权限**，可在「权限管理 → 系统设置」分别关闭。撤销悬浮窗会停止悬浮猫。无论使用哪种授权方式，互动手势仍需从猫窗起手。
+
+<img src="docs/images/root-options.png" width="260" alt="TouchCat 的 Root 操作选择框"> <img src="docs/images/shizuku-allowed.png" width="260" alt="使用 Shizuku 后，系统确认悬浮窗和通知均已允许">
 
 ## 工程与验证
 
@@ -33,4 +49,4 @@ APK 只由 [GitHub Actions](.github/workflows/android.yml) 构建。推送主分
 
 ## 开源声明
 
-应用内「开源许可」包含 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt) 的 MIT 许可和 [Miuix](app/src/main/assets/licenses/Miuix.txt) 的 Apache 2.0 许可。
+应用内「开源许可」包含 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可和 [Miuix](app/src/main/assets/licenses/Miuix.txt) 的 Apache 2.0 许可。
