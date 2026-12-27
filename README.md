@@ -4,7 +4,7 @@
 
 ## 试用
 
-**[下载 0.4.1 固定签名版](https://github.com/W-Boat/TouchCat/actions/runs/52153578254/artifacts/17993573344)** · [构建和签名记录](https://github.com/W-Boat/TouchCat/actions/runs/52153578254) · [旧版验证记录](docs/validation.md)
+**[下载 0.4.1 固定签名版](https://github.com/W-Boat/TouchCat/actions/runs/52155199595/artifacts/17994780441)** · [构建和签名记录](https://github.com/W-Boat/TouchCat/actions/runs/52155199595) · [Android 15 跟随截图](https://github.com/W-Boat/TouchCat/actions/runs/52155417549) · [旧版验证记录](docs/validation.md)
 
 支持 Android 8.0 及以上的 64 位 ARM 手机和 x86_64 模拟器。登录 GitHub，在[主分支构建记录](https://github.com/W-Boat/TouchCat/actions/workflows/android.yml)下载名称以 `TouchCat-` 开头的成品包。解压后安装 `TouchCat.apk`。从 0.4.0 起主分支发布包使用固定签名。旧调试版与发布版签名不同，首次迁移需卸载旧版，设置和授权将清空。此后可使用同签名的更高版本覆盖安装。
 
