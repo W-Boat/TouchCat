@@ -68,9 +68,12 @@ class AccessTest {
             scenario.recreate()
             see(R.string.access_shizuku_offline)
             click(R.string.access_shizuku)
-            see(R.string.access_shizuku_offline)
-            device.pressBack()
+            // The offline summary also appears behind the dialog. The dialog has a text
+            // button, while the page's close control only has a content description.
+            click(R.string.settings_close)
+            assertTrue(device.wait(Until.gone(By.text(context.getString(R.string.settings_close))), 8_000))
             see(R.string.access_root)
+            see(R.string.access_shizuku_offline)
             assertFalse(Settings.canDrawOverlays(context))
             assertFalse(app.serviceActive.value)
         }

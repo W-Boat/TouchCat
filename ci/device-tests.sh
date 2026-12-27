@@ -57,8 +57,10 @@ if [ "$api" = 35 ]; then
     adb install artifacts/shizuku.apk
     apk=$(adb shell pm path "$manager" | tr -d '\r' | sed -n 's/^package://p')
     test -n "$apk"
-    timeout 20 adb shell "${apk%/*}/lib/x86_64/libshizuku.so"
     adb shell pm revoke "$package" android.permission.POST_NOTIFICATIONS
+    timeout 20 adb shell "${apk%/*}/lib/x86_64/libshizuku.so"
+    # Let the manager connect before instrumentation restarts the client's process.
+    timeout 30 adb logcat -b main -m 1 -e 'attachApplication' ShizukuApplication:I '*:S'
     run_tests shizuku -e touchcatTestAvd true -e class "$package.AccessTest#shizukuGrantsOnlyTheChosenPermission" || status=1
     adb logcat -d -t 1600 > reports/shizuku-logcat.txt
 fi
