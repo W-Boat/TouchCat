@@ -7,18 +7,27 @@
         <item>Full screen</item>
     </string-array>
     <string name="scroll_service">TouchCat across apps</string>
-    <string name="scroll_disclosure">With cross-app mode running, TouchCat uses accessibility window and control information to react to clicks, long presses, scrolls and progress indicators. The cat aims for control centers by default. You can opt into touch exploration for selected apps to use the first contact location. TouchCat does not read text, simulate clicks, store events or send them anywhere. You can turn it off in Accessibility settings.</string>
-    <string name="scroll_hint">Chase clicks, play on long presses and follow scrolling</string>
-    <string name="target_apps">Follow first contact</string>
-    <string name="target_off">Follow control centers or choose apps for touch locations</string>
+    <string name="scroll_disclosure">The floating cat uses accessibility control bounds, clicks, long presses, scrolls and progress events from selected apps. Blank areas may not report taps. TouchCat does not take over gestures, read text, store events or upload them. Disable in Accessibility settings at any time.</string>
+    <string name="scroll_hint">Follow control centers and scrolling in other apps</string>
+    <string name="follow_test">Test cross-app events here</string>
+    <string name="test_touch">Following your finger. Enable to use only accessibility events.</string>
+    <string name="test_events">Tap a switch or scroll. Blank areas have no controls.</string>
     <string name="target_count">Selected apps · %1$d</string>
-    <string name="target_clear">Turn off for all apps</string>
-    <string name="target_explain">Choose trusted apps only. The cat follows the first touch location, then scroll events. Touch exploration can change gestures or add latency. Avoid payment, password and other sensitive apps. First contact pauses when a keyboard or conflicting screen reader is detected.</string>
+    <string name="apps_title">Linked apps</string>
+    <string name="all_apps">All apps</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Deselect all</string>
+    <string name="about_title">About TouchCat</string>
+    <string name="repository">Project home</string>
+    <string name="crop_title">Crop wallpaper</string>
+    <string name="crop_reset">Reset</string>
+    <string name="crop_apply">Apply</string>
+    <string name="crop_hint">Drag to reposition and pinch to zoom</string>
     <string name="pet_opacity">Cat opacity　%1$d%%</string>
     <string name="wallpaper_media">Choose image or video</string>
     <string name="wallpaper_default">Default background</string>
     <string name="wallpaper_video">Video · Muted loop</string>
-    <string name="wallpaper_image">Image · Center crop</string>
+    <string name="wallpaper_image">Image background</string>
     <string name="wallpaper_reset">Restore default background</string>
     <string name="wallpaper_media_error">Unable to open wallpaper. Choose a local image or video.</string>
     <string name="scroll_open">Open Accessibility settings</string>

@@ -13,9 +13,8 @@ import kotlin.math.roundToInt
 
 /** Local sprites. The transparent area between the toy and the cat is never rasterized. */
 internal class Sprites(private val size: Int, density: Float) {
-    val renderDensity = density
     private val sideDp = intArrayOf(200, 240, 300)[size]
-    private val sidePx = (sideDp * density.coerceAtMost(1.4f)).roundToInt().coerceAtLeast(1)
+    private val sidePx = (sideDp * density).roundToInt().coerceIn(1, 900)
     val cat = createBitmap(sidePx, sidePx)
     val toy = createBitmap(sidePx, sidePx)
     val info = FloatArray(12)
@@ -79,10 +78,8 @@ internal class Animation(
     private var moveX = 0f
     private var moveY = 0f
     private var moveTime = 0L
-    private var lastTick = 0L
-    private var budget = 16_666_667L
-    private var rasterDensity = density.coerceAtMost(1.4f)
-    private var overruns = 0
+    // Never permanently drop detail after a transient stall. Bound memory on very dense displays.
+    private val rasterDensity = density.coerceAtMost(3f)
     private var busy = false
     var settings = initial
         set(value) {
@@ -136,9 +133,6 @@ internal class Animation(
     override fun doFrame(frameTimeNanos: Long) {
         if (closed) return
         choreographer.postFrameCallback(this)
-        val tick = frameTimeNanos - lastTick
-        if (tick in 4_000_000L..24_000_000L) budget = (budget * 7 + tick) / 8
-        lastTick = frameTimeNanos
         // Publish before this vsync's traversal. Leave one full display interval between
         // retiring a bitmap and handing it back to the rasterizer.
         ready?.let { frame ->
@@ -167,20 +161,10 @@ internal class Animation(
         val size = settings.size
         val spare = back
         back = null
-        val frameBudget = if (settings.powerSaving) 33_333_333L else budget
         drainMove()
         queue.post {
-            val frame = spare?.takeIf { it.forSize(size) && it.renderDensity == rasterDensity }
-                ?: Sprites(size, rasterDensity)
-            val start = System.nanoTime()
+            val frame = spare?.takeIf { it.forSize(size) } ?: Sprites(size, rasterDensity)
             NativeCat.frame(handle, now, dt, frame.cat, frame.toy, frame.info)
-            val elapsed = System.nanoTime() - start
-            // Adapt the sprite texture to sustained load, never the geometry or physical timestep.
-            overruns = if (elapsed > frameBudget * 4 / 5) overruns + 1 else (overruns - 1).coerceAtLeast(0)
-            if (overruns >= 6 && rasterDensity > 1f) {
-                rasterDensity = (rasterDensity - 0.2f).coerceAtLeast(1f)
-                overruns = 0
-            }
             frame.place(density)
             ready = frame
         }

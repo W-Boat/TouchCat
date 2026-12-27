@@ -65,7 +65,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
 import kotlin.math.roundToInt
 
-private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, TARGETS }
+private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP }
 
 @Composable
 internal fun SettingsScreen(
@@ -79,6 +79,8 @@ internal fun SettingsScreen(
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
     selectMedia: () -> Unit,
+    testing: Boolean,
+    testEvents: (Boolean) -> Unit,
     preview: @Composable (Modifier) -> Unit,
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
@@ -104,16 +106,16 @@ internal fun SettingsScreen(
         ) { destination ->
             when (destination) {
                 Page.PERMISSIONS -> PermissionScreen(access, managePermission) { page = Page.HOME }
-                Page.LICENSES -> LicenseReader { page = Page.HOME }
+                Page.LICENSES -> LicenseReader { page = Page.ABOUT }
+                Page.ABOUT -> About({ page = Page.LICENSES }) { page = Page.HOME }
+                Page.APPS -> AppList(settings.apps, { onSettingsChange(settings.copy(apps = it)) }) { page = Page.HOME }
+                Page.CROP -> WallpaperCrop(settings, { onSettingsChange(it); page = Page.HOME }) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
                     PlayScene(settings, onSettingsChange, { page = Page.HOME }, preview)
                 }
-                Page.TARGETS -> {
-                    TouchTargets(settings.touchApps, { onSettingsChange(settings.copy(touchApps = it)) }) { page = Page.HOME }
-                }
                 Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
-                    scrollConnected, openAccessibility, applyWallpaper, selectMedia, listState, { next ->
+                    scrollConnected, openAccessibility, applyWallpaper, selectMedia, testing, testEvents, listState, { next ->
                         if (next == Page.PERMISSIONS) access.refresh()
                         page = next
                     }, preview)
@@ -132,6 +134,8 @@ private fun SettingsHome(
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
     selectMedia: () -> Unit,
+    testing: Boolean,
+    testEvents: (Boolean) -> Unit,
     listState: LazyListState,
     navigate: (Page) -> Unit,
     preview: @Composable (Modifier) -> Unit,
@@ -169,7 +173,8 @@ private fun SettingsHome(
     val showWindow = settings.follow == FollowMode.WINDOW || scroll
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val split = maxWidth >= 660.dp
+            val showPreview = !(scroll && overlayEnabled)
+            val split = maxWidth >= 660.dp && showPreview
             val compact = split || maxHeight < 700.dp
             val behavior = if (compact) null else MiuixScrollBehavior()
             Scaffold(
@@ -201,7 +206,7 @@ private fun SettingsHome(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
                         ) {
-                            if (!split) {
+                            if (!split && showPreview) {
                                 item(key = "preview") { Playground(settings.yarn, preview) }
                             }
                             item(key = "overlay") {
@@ -223,12 +228,6 @@ private fun SettingsHome(
                                             enabled = scrollSupported,
                                             onClick = if (scrollConnected) openAccessibility else askScroll,
                                         )
-                                        if (scroll && Build.VERSION.SDK_INT >= 33) ArrowPreference(
-                                            title = stringResource(R.string.target_apps),
-                                            summary = if (settings.touchApps.isEmpty()) stringResource(R.string.target_off)
-                                                else stringResource(R.string.target_count, settings.touchApps.size),
-                                            onClick = { navigate(Page.TARGETS) },
-                                        )
                                         SwitchPreference(
                                             title = stringResource(R.string.settings_overlay),
                                             checked = overlayEnabled,
@@ -237,6 +236,15 @@ private fun SettingsHome(
                                                 else onOverlayChange(enabled)
                                             },
                                             enabled = !scroll || scrollSupported,
+                                        )
+                                        if (scroll) ArrowPreference(title = stringResource(R.string.apps_title),
+                                            summary = settings.apps?.let { stringResource(R.string.target_count, it.size) }
+                                                ?: stringResource(R.string.all_apps), onClick = { navigate(Page.APPS) })
+                                        if (scroll && overlayEnabled) SwitchPreference(
+                                            title = stringResource(R.string.follow_test),
+                                            summary = stringResource(if (testing) R.string.test_events else R.string.test_touch),
+                                            checked = testing,
+                                            onCheckedChange = testEvents,
                                         )
                                     } else if (settings.follow == FollowMode.WALLPAPER) {
                                         ArrowPreference(
@@ -247,6 +255,9 @@ private fun SettingsHome(
                                                 else -> R.string.wallpaper_image
                                             }),
                                             onClick = selectMedia,
+                                        )
+                                        if (settings.wallpaperUri.isNotEmpty()) ArrowPreference(
+                                            title = stringResource(R.string.crop_title), onClick = { navigate(Page.CROP) },
                                         )
                                         if (settings.wallpaperUri.isNotEmpty()) ArrowPreference(
                                             title = stringResource(R.string.wallpaper_reset),
@@ -328,8 +339,8 @@ private fun SettingsHome(
                                         onCheckedChange = { onSettingsChange(settings.copy(powerSaving = it)) },
                                     )
                                     ArrowPreference(
-                                        title = stringResource(R.string.settings_licenses),
-                                        onClick = { navigate(Page.LICENSES) },
+                                        title = stringResource(R.string.about_title),
+                                        onClick = { navigate(Page.ABOUT) },
                                     )
                                 }
                             }

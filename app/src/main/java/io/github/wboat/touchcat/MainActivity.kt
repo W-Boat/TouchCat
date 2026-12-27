@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,6 +31,7 @@ import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
+import io.github.wboat.touchcat.overlay.CatSignal
 import io.github.wboat.touchcat.overlay.CatWallpaper
 import io.github.wboat.touchcat.ui.SettingsScreen
 
@@ -50,7 +53,8 @@ class MainActivity : ComponentActivity() {
                 }.getOrNull()
             }
             if (isVideo == null) showMediaError()
-            else app.settings.value?.let { app.change(it.copy(wallpaperUri = uri.toString(), wallpaperVideo = isVideo)) }
+            else app.settings.value?.let { app.change(it.copy(wallpaperUri = uri.toString(), wallpaperVideo = isVideo,
+                cropX = .5f, cropY = .5f, cropZoom = 1f)) }
         }
     }
 
@@ -77,9 +81,11 @@ class MainActivity : ComponentActivity() {
             val settings by app.settings.collectAsStateWithLifecycle()
             val active by app.serviceActive.collectAsStateWithLifecycle()
             val connected by app.scrollConnected.collectAsStateWithLifecycle()
+            val testing by app.eventTest.collectAsStateWithLifecycle()
             val current = settings ?: return@setContent
             SettingsScreen(current, active, ::setOverlay, ::applySettings, access, ::managePermission,
-                connected, ::openAccessibility, ::applyWallpaper, ::selectMedia) { modifier ->
+                connected, ::openAccessibility, ::applyWallpaper, ::selectMedia, testing,
+                { app.eventTest.value = it }) { modifier ->
                 AndroidView(
                     factory = { PreviewView(it) },
                     modifier = modifier,
@@ -92,6 +98,42 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.settingsVisible.value = true
+    }
+
+    private val slop by lazy { ViewConfiguration.get(this).scaledTouchSlop }
+    private var downX = 0f
+    private var downY = 0f
+    private var tracking = false
+    private var dragged = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Only observe our own activity. The diagnostic switch intentionally disables this
+        // shortcut so the user can try exactly the same event route as an external app.
+        val send = app.scrollTarget.value
+        if (send != null && !app.eventTest.value && app.settingsVisible.value && event.pointerCount == 1) {
+            val x = event.rawX
+            val y = event.rawY
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    tracking = true
+                    dragged = false
+                    downX = x
+                    downY = y
+                    send(CatSignal.Track(x, y))
+                }
+                MotionEvent.ACTION_MOVE -> if (tracking) {
+                    if (kotlin.math.hypot(x - downX, y - downY) > slop) dragged = true
+                    if (dragged) send(CatSignal.Track(x, y))
+                }
+                MotionEvent.ACTION_UP -> if (tracking) {
+                    tracking = false
+                    if (dragged) send(CatSignal.Track(x, y))
+                    else send(CatSignal.Point(x, y, event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()))
+                }
+                MotionEvent.ACTION_CANCEL -> tracking = false
+            }
+        } else tracking = false
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onResume() {
@@ -121,6 +163,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        tracking = false
         if (!isChangingConfigurations) app.settingsVisible.value = false
         super.onStop()
     }

@@ -143,7 +143,7 @@ internal class WallpaperRenderer(
         } else {
             media?.latchVideoFrame()
             try {
-                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed)
+                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings)
                 changed = false
             } catch (_: RuntimeException) {
                 // A launcher may invalidate its surface before the destroy callback reaches us.

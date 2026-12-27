@@ -32,8 +32,7 @@ import kotlin.math.roundToInt
 internal sealed interface CatSignal {
     data class Scroll(val dx: Int, val dy: Int) : CatSignal
     data class Point(val x: Float, val y: Float, val hold: Boolean = false) : CatSignal
-    data object Swat : CatSignal
-    data object Hold : CatSignal
+    data class Track(val x: Float, val y: Float) : CatSignal
     data class Progress(val active: Boolean) : CatSignal
 }
 
@@ -133,11 +132,12 @@ internal class OverlayWindows(
                 if (yarn) handler.postDelayed(release, 800)
             }
             is CatSignal.Scroll -> followScroll(signal.dx, signal.dy, now)
-            CatSignal.Hold -> if (cat.settings.yarn) {
-                renderer.input(Gesture.YARN, aimX / density, aimY / density, now)
-                handler.postDelayed(release, 800)
+            is CatSignal.Track -> {
+                if (cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
+                aimX = (signal.x - origin[0]).coerceIn(0f, screen.width().toFloat())
+                aimY = (signal.y - origin[1]).coerceIn(0f, screen.height().toFloat())
+                renderer.input(Gesture.TRACK, aimX / density, aimY / density, now)
             }
-            CatSignal.Swat -> renderer.input(Gesture.CHASE_TAP, aimX / density, aimY / density, now)
             else -> Unit
         }
     }

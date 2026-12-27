@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -37,7 +38,10 @@ internal data class CatSettings(
     val scrollOpacity: Int = 100,
     val wallpaperUri: String = "",
     val wallpaperVideo: Boolean = false,
-    val touchApps: Set<String> = emptySet(),
+    val cropX: Float = .5f,
+    val cropY: Float = .5f,
+    val cropZoom: Float = 1f,
+    val apps: Set<String>? = null,
 ) {
     val opacity get() = when (follow) {
         FollowMode.WINDOW -> windowOpacity
@@ -63,7 +67,11 @@ class TouchCatApp : Application() {
     private val scrollOpacity = intPreferencesKey("scroll_opacity")
     private val wallpaperUri = stringPreferencesKey("wallpaper_uri")
     private val wallpaperVideo = booleanPreferencesKey("wallpaper_video")
-    private val touchApps = stringSetPreferencesKey("touch_apps")
+    private val cropX = floatPreferencesKey("crop_x")
+    private val cropY = floatPreferencesKey("crop_y")
+    private val cropZoom = floatPreferencesKey("crop_zoom")
+    private val apps = stringSetPreferencesKey("apps")
+    private val legacy = stringSetPreferencesKey("touch_apps")
     private val liveSettings = MutableStateFlow<CatSettings?>(null)
     private val pending = Channel<CatSettings>(Channel.CONFLATED)
     internal val settings = liveSettings.asStateFlow()
@@ -73,6 +81,7 @@ class TouchCatApp : Application() {
     internal val settingsVisible = MutableStateFlow(false)
     internal val scrollConnected = MutableStateFlow(false)
     internal val scrollTarget = MutableStateFlow<((CatSignal) -> Unit)?>(null)
+    internal val eventTest = MutableStateFlow(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -96,7 +105,10 @@ class TouchCatApp : Application() {
                 scrollOpacity = (p[scrollOpacity] ?: 100).coerceIn(10, 100),
                 wallpaperUri = p[wallpaperUri].orEmpty(),
                 wallpaperVideo = p[wallpaperVideo] ?: false,
-                touchApps = p[touchApps].orEmpty(),
+                cropX = p[cropX] ?: .5f,
+                cropY = p[cropY] ?: .5f,
+                cropZoom = p[cropZoom] ?: 1f,
+                apps = p[apps] ?: p[legacy]?.takeIf { it.isNotEmpty() },
             )
             var retained = p[wallpaperUri].orEmpty()
             for (value in pending) {
@@ -113,7 +125,11 @@ class TouchCatApp : Application() {
                         it[scrollOpacity] = value.scrollOpacity
                         it[wallpaperUri] = value.wallpaperUri
                         it[wallpaperVideo] = value.wallpaperVideo
-                        it[touchApps] = value.touchApps
+                        it[cropX] = value.cropX
+                        it[cropY] = value.cropY
+                        it[cropZoom] = value.cropZoom
+                        it.remove(legacy)
+                        if (value.apps == null) it.remove(apps) else it[apps] = value.apps
                     }
                     val old = retained
                     retained = value.wallpaperUri

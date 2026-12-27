@@ -56,7 +56,7 @@ internal class WallpaperMedia(
             val maxSide = gl.maxTextureSide.coerceAtMost(8192)
             io.post {
                 try {
-                    val bitmap = decode(uri, width, height, maxSide)
+                    val bitmap = decodeWallpaper(context, uri, width, height, maxSide)
                     if (closed || !render.post { show(bitmap) }) bitmap.recycle()
                 } catch (_: Exception) {
                     render.post { fail() }
@@ -160,7 +160,9 @@ internal class WallpaperMedia(
         }
     }
 
-    private fun decode(uri: Uri, width: Int, height: Int, limit: Int): Bitmap {
+}
+
+internal fun decodeWallpaper(context: Context, uri: Uri, width: Int, height: Int, limit: Int): Bitmap {
         val resolver = context.contentResolver
         // Bound both a long panorama and total RGBA memory, independently of the source file size.
         fun scale(w: Int, h: Int): Double {
@@ -215,5 +217,4 @@ internal class WallpaperMedia(
         val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true)
         if (rotated !== decoded) decoded.recycle()
         return rotated
-    }
 }

@@ -96,7 +96,7 @@ class CatService : Service() {
                 settings.follow == FollowMode.FULLSCREEN || settings.follow == FollowMode.WALLPAPER)) {
             return stopCat()
         }
-        if (settings == null || app.settingsVisible.value || screenOff ||
+        if (settings == null || (!scroll && app.settingsVisible.value) || screenOff ||
             getSystemService(PowerManager::class.java)?.isInteractive != true ||
             getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
         ) {
@@ -141,6 +141,7 @@ class CatService : Service() {
 
     private fun release() {
         hide()
+        app.eventTest.value = false
         if (started) {
             started = false
             unregisterReceiver(screen)

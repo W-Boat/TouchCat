@@ -7,18 +7,27 @@
         <item>全屏逗猫</item>
     </string-array>
     <string name="scroll_service">TouchCat 跨应用跟随</string>
-    <string name="scroll_disclosure">开启跨应用悬浮猫后，无障碍服务会访问窗口和控件信息，用点击位置、长按、滚动及进度事件驱动猫咪。默认追向控件中心。仅在你另选的应用中，可启用触摸探索来获取首次按下的位置。不会读取文本、模拟点击、保存或上传事件。可在系统无障碍设置中关闭。</string>
-    <string name="scroll_hint">点击追向目标，长按玩球，滚动时跟随</string>
-    <string name="target_apps">按下落点跟随</string>
-    <string name="target_off">默认追向控件中心，可单独选择应用</string>
+    <string name="scroll_disclosure">悬浮猫会通过无障碍服务获取所选应用的控件边界和点击、长按、滚动及进度事件。其他应用只提供控件位置，空白处可能无响应。不会接管手势、读取文字、保存或上传事件。可在系统无障碍设置关闭。</string>
+    <string name="scroll_hint">在其他应用中追向点击的控件中心，随列表滚动</string>
+    <string name="follow_test">在本页测试跨应用跟随</string>
+    <string name="test_touch">当前跟随手指。开启后只用无障碍事件。</string>
+    <string name="test_events">试着点击开关或滚动列表。空白处不会触发。</string>
     <string name="target_count">已选择 %1$d 个应用</string>
-    <string name="target_clear">全部关闭</string>
-    <string name="target_explain">仅为信任的应用开启。猫会追向首次按下的位置，后续滑动跟随滚动事件。系统触摸探索可能改变手势或增加延迟。请避开支付、密码和其他敏感应用。检测到读屏冲突或键盘时暂停落点跟随。</string>
+    <string name="apps_title">联动应用</string>
+    <string name="all_apps">全部应用</string>
+    <string name="select_all">全选</string>
+    <string name="select_none">全不选</string>
+    <string name="about_title">关于 TouchCat</string>
+    <string name="repository">项目主页</string>
+    <string name="crop_title">裁切壁纸</string>
+    <string name="crop_reset">重置</string>
+    <string name="crop_apply">应用</string>
+    <string name="crop_hint">拖动调整位置，双指缩放</string>
     <string name="pet_opacity">猫咪不透明度　%1$d%%</string>
     <string name="wallpaper_media">选择图片或视频</string>
     <string name="wallpaper_default">当前使用默认背景</string>
     <string name="wallpaper_video">视频背景 · 静音循环</string>
-    <string name="wallpaper_image">图片背景 · 居中裁剪</string>
+    <string name="wallpaper_image">图片背景</string>
     <string name="wallpaper_reset">恢复默认背景</string>
     <string name="wallpaper_media_error">无法读取壁纸，请重新选择本地图片或视频</string>
     <string name="scroll_open">前往无障碍设置</string>

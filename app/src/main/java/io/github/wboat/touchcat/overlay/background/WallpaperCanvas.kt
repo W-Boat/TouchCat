@@ -10,6 +10,7 @@ import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.view.Surface
 import io.github.wboat.touchcat.engine.Sprites
+import io.github.wboat.touchcat.CatSettings
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -86,18 +87,20 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
         movieReady = false
     }
 
-    fun draw(w: Int, h: Int, x: Int, y: Int, frame: Sprites?, changed: Boolean) {
+    fun draw(w: Int, h: Int, x: Int, y: Int, frame: Sprites?, changed: Boolean,
+        viewportWidth: Int, viewportHeight: Int, settings: CatSettings?) {
         width = w
         height = h
         GL.glViewport(0, 0, w, h)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
         val background = if (movieReady) movie else picture
         if (background.width > 0 && background.height > 0) {
-            val scale = maxOf(w.toFloat() / background.width, h.toFloat() / background.height)
+            val scale = maxOf(viewportWidth.toFloat() / background.width, viewportHeight.toFloat() / background.height) * (settings?.cropZoom ?: 1f)
             val sw = background.width * scale
             val sh = background.height * scale
             val shader = if (movieReady) video else sprites
-            shader.blit(background, (w - sw) / 2, (h - sh) / 2, sw, sh, 1f)
+            shader.blit(background, x + (viewportWidth - sw) * (settings?.cropX ?: .5f),
+                y + (viewportHeight - sh) * (settings?.cropY ?: .5f), sw, sh, 1f)
         }
         if (frame != null) {
             val alpha = frame.info[4].coerceIn(0f, 1f)
