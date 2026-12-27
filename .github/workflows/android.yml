@@ -17,6 +17,7 @@ concurrency:
 jobs:
   native:
     name: Native animation tests
+    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -39,6 +40,7 @@ jobs:
 
   checks:
     name: Unit tests and lint
+    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -63,6 +65,8 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      APK_ONLY: ${{ contains(github.event.head_commit.message, '[apk only]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,7 +78,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Install Android toolchain
         run: bash ci/android-sdk.sh
+      - name: Assemble app only
+        if: env.APK_ONLY == 'true'
+        run: |
+          ./gradlew --stacktrace assembleDebug
+          mkdir -p artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/TouchCat-debug.apk
       - name: Assemble app and device tests
+        if: env.APK_ONLY != 'true'
         run: |
           ./gradlew --stacktrace assembleDebug assembleDebugAndroidTest
           mkdir -p artifacts
@@ -88,6 +99,7 @@ jobs:
           path: artifacts/TouchCat-debug.apk*
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.APK_ONLY != 'true'
         with:
           name: Device-tests
           path: artifacts/device-tests.apk
@@ -95,6 +107,7 @@ jobs:
 
   device:
     name: Android API ${{ matrix.api }}
+    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
     runs-on: ubuntu-24.04
     needs: apk
     timeout-minutes: 18

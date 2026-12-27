@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
 
     <!-- Per-app language settings are exposed on 33+. Earlier versions use device resources. -->
     <application
@@ -34,6 +35,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".overlay.ScrollFollowService"
+            android:exported="true"
+            android:label="@string/scroll_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/scroll_follow" />
+        </service>
+        <service
+            android:name=".overlay.CatWallpaper"
+            android:exported="true"
+            android:label="@string/desktop_cat"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/cat_wallpaper" />
+        </service>
         <service
             android:name=".overlay.CatService"
             android:exported="false"

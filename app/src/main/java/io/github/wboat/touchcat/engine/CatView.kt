@@ -3,6 +3,7 @@ package io.github.wboat.touchcat.engine
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -21,7 +22,7 @@ internal open class CatView(context: Context) : View(context) {
     private var originX = 0f
     private var originY = 0f
     private val holdMs = ViewConfiguration.getLongPressTimeout().toLong()
-    private val gesture = Gesture(ViewConfiguration.get(context).scaledTouchSlop / density, holdMs) { action, x, y, t ->
+    private val gesture = Gesture((ViewConfiguration.get(context).scaledTouchSlop / density).coerceAtMost(3f), holdMs) { action, x, y, t ->
         renderer?.input(action, x, y, t)
     }
     private val hold = Runnable {
@@ -42,6 +43,18 @@ internal open class CatView(context: Context) : View(context) {
     init {
         isClickable = true
         isFocusable = true
+    }
+
+    private var highRate = false
+
+    fun displayFrame(frame: Sprites) {
+        sprites = frame
+        val active = !settings.powerSaving && frame.info[5] != 2f
+        if (Build.VERSION.SDK_INT >= 35 && active != highRate) {
+            highRate = active
+            setRequestedFrameRate(if (active) REQUESTED_FRAME_RATE_CATEGORY_HIGH else REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
+        }
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -67,8 +80,11 @@ internal open class CatView(context: Context) : View(context) {
             // Keep the coordinate origin stable as WindowManager moves the cat under the finger.
             originX = event.rawX - event.x - offsetX
             originY = event.rawY - event.y - offsetY
-            gesture.down(event.getPointerId(0), (event.x + offsetX) / density,
-                (event.y + offsetY) / density, event.eventTime)
+            val x = (event.x + offsetX) / density
+            val y = (event.y + offsetY) / density
+            gesture.down(event.getPointerId(0), x, y, event.eventTime)
+            renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
+            removeCallbacks(hold)
             postDelayed(hold, holdMs)
             return true
         }
@@ -92,6 +108,14 @@ internal open class CatView(context: Context) : View(context) {
             }
         }
         return true
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE && gesture.pointer < 0) {
+            renderer?.input(Gesture.TRACK, (event.x + offsetX) / density,
+                (event.y + offsetY) / density, event.eventTime)
+        }
+        return super.onHoverEvent(event)
     }
 
     private fun cancelGesture() {
@@ -146,10 +170,7 @@ internal class PreviewView(context: Context) : CatView(context) {
         if (!visible || !isAttachedToWindow || width <= 0 || height <= 0 || !getGlobalVisibleRect(bounds)) {
             if (renderer != null) dispose()
         } else if (renderer == null) {
-            renderer = Animation(width, height, density, settings) {
-                sprites = it
-                invalidate()
-            }
+            renderer = Animation(width, height, density, settings, ::displayFrame)
         }
     }
 

@@ -1,7 +1,9 @@
 package io.github.wboat.touchcat
 
 import android.Manifest
+import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -22,6 +24,7 @@ import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
+import io.github.wboat.touchcat.overlay.CatWallpaper
 import io.github.wboat.touchcat.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val service get() = Intent(this, CatService::class.java)
 
     private val overlayGrant = registerForActivityResult(StartActivityForResult()) {
+        if (!canStartSelectedMode()) return@registerForActivityResult
         if (Settings.canDrawOverlays(this)) startCat()
         else Toast.makeText(this, R.string.overlay_denied, Toast.LENGTH_LONG).show()
     }
@@ -44,8 +48,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.collectAsStateWithLifecycle()
             val active by app.serviceActive.collectAsStateWithLifecycle()
+            val connected by app.scrollConnected.collectAsStateWithLifecycle()
             val current = settings ?: return@setContent
-            SettingsScreen(current, active, ::setOverlay, app::change, access, ::managePermission) { modifier ->
+            SettingsScreen(current, active, ::setOverlay, ::applySettings, access, ::managePermission,
+                connected, ::openAccessibility, ::applyWallpaper) { modifier ->
                 AndroidView(
                     factory = { PreviewView(it) },
                     modifier = modifier,
@@ -91,9 +97,34 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private fun applySettings(value: CatSettings) {
+        if (app.settings.value?.follow != value.follow) stopService(service)
+        app.change(value)
+    }
+
+    private fun canStartSelectedMode() = when (app.settings.value?.follow) {
+        FollowMode.WINDOW -> true
+        FollowMode.SCROLL -> app.scrollConnected.value
+        else -> false
+    }
+
+    private fun openAccessibility() {
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure { Toast.makeText(this, R.string.scroll_unavailable, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun applyWallpaper() {
+        val live = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(this, CatWallpaper::class.java))
+        runCatching { startActivity(live) }
+            .recoverCatching { startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
+            .onFailure { Toast.makeText(this, R.string.desktop_unavailable, Toast.LENGTH_LONG).show() }
+    }
+
     private fun setOverlay(enabled: Boolean) {
         when {
             !enabled -> stopService(service)
+            !canStartSelectedMode() -> return
             Settings.canDrawOverlays(this) -> startCat()
             else -> {
                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
@@ -119,6 +150,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchService() {
+        if (!canStartSelectedMode()) return
         if (!Settings.canDrawOverlays(this)) return showFailure()
         try {
             startForegroundService(service)

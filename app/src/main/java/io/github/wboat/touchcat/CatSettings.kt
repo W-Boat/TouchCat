@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+internal enum class FollowMode { WINDOW, SCROLL, WALLPAPER, FULLSCREEN }
+
 internal data class CatSettings(
     val coat: Int = 2,
     val size: Int = 1,
@@ -26,6 +28,7 @@ internal data class CatSettings(
     val yarn: Boolean = true,
     val funEnabled: Boolean = true,
     val powerSaving: Boolean = false,
+    val follow: FollowMode = FollowMode.WINDOW,
 )
 
 private val Context.store by preferencesDataStore(
@@ -40,6 +43,7 @@ class TouchCatApp : Application() {
     private val yarn = booleanPreferencesKey("yarn")
     private val funEnabled = booleanPreferencesKey("fun")
     private val powerSaving = booleanPreferencesKey("power_saving")
+    private val follow = intPreferencesKey("follow_mode")
     private val liveSettings = MutableStateFlow<CatSettings?>(null)
     private val pending = Channel<CatSettings>(Channel.CONFLATED)
     internal val settings = liveSettings.asStateFlow()
@@ -47,6 +51,8 @@ class TouchCatApp : Application() {
     // Runtime state intentionally does not survive process death or force-stop.
     internal val serviceActive = MutableStateFlow(false)
     internal val settingsVisible = MutableStateFlow(false)
+    internal val scrollConnected = MutableStateFlow(false)
+    internal val scrollTarget = MutableStateFlow<((Int, Int) -> Unit)?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -64,7 +70,8 @@ class TouchCatApp : Application() {
                 toy = p[toy]?.takeIf { it in 0..2 } ?: defaults.toy,
                 yarn = p[yarn] ?: defaults.yarn,
                 funEnabled = p[funEnabled] ?: defaults.funEnabled,
-                powerSaving = p[powerSaving] ?: defaults.powerSaving,
+                    powerSaving = p[powerSaving] ?: defaults.powerSaving,
+                    follow = FollowMode.entries.getOrNull(p[follow] ?: 0) ?: FollowMode.WINDOW,
             )
             for (value in pending) {
                 try {
@@ -75,6 +82,7 @@ class TouchCatApp : Application() {
                         it[yarn] = value.yarn
                         it[funEnabled] = value.funEnabled
                         it[powerSaving] = value.powerSaving
+                        it[follow] = value.follow.ordinal
                     }
                 } catch (_: IOException) {
                     storageError()

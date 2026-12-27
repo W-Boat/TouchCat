@@ -1,5 +1,14 @@
 package io.github.wboat.touchcat.ui
 
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,13 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
@@ -41,6 +55,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -48,6 +63,9 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.window.WindowDialog
+
+private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY }
 
 @Composable
 internal fun SettingsScreen(
@@ -57,22 +75,101 @@ internal fun SettingsScreen(
     onSettingsChange: (CatSettings) -> Unit,
     access: AccessModel,
     managePermission: (Grant) -> Unit,
+    scrollConnected: Boolean,
+    openAccessibility: () -> Unit,
+    applyWallpaper: () -> Unit,
     preview: @Composable (Modifier) -> Unit,
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
-    var showLicenses by rememberSaveable { mutableStateOf(false) }
-    var showPermissions by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(Page.HOME) }
     val listState = rememberLazyListState()
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     MiuixTheme(controller = theme) {
-        if (showPermissions) {
-            PermissionScreen(access, managePermission) { showPermissions = false }
-            return@MiuixTheme
+        AnimatedContent(
+            targetState = page,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val back = targetState == Page.HOME
+                val duration = if (back) 265 else 320
+                val enter = slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) {
+                    direction * if (back) -it / 4 else it
+                }
+                val exit = slideOutHorizontally(tween(duration, easing = FastOutSlowInEasing)) {
+                    direction * if (back) it else -it / 4
+                }
+                (enter togetherWith exit).apply { targetContentZIndex = if (back) -1f else 1f }
+            },
+            label = "Settings navigation",
+        ) { destination ->
+            when (destination) {
+                Page.PERMISSIONS -> PermissionScreen(access, managePermission) { page = Page.HOME }
+                Page.LICENSES -> LicenseReader { page = Page.HOME }
+                Page.PLAY -> {
+                    BackHandler { page = Page.HOME }
+                    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background).safeDrawingPadding()) {
+                        preview(Modifier.fillMaxSize())
+                        TextButton(
+                            text = stringResource(R.string.exit_play),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                            onClick = { page = Page.HOME },
+                        )
+                    }
+                }
+                Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
+                    scrollConnected, openAccessibility, applyWallpaper, listState, { next ->
+                        if (next == Page.PERMISSIONS) access.refresh()
+                        page = next
+                    }, preview)
+            }
         }
-        if (showLicenses) {
-            LicenseReader(onClose = { showLicenses = false })
-            return@MiuixTheme
-        }
+    }
+}
 
+@Composable
+private fun SettingsHome(
+    settings: CatSettings,
+    overlayEnabled: Boolean,
+    onOverlayChange: (Boolean) -> Unit,
+    onSettingsChange: (CatSettings) -> Unit,
+    scrollConnected: Boolean,
+    openAccessibility: () -> Unit,
+    applyWallpaper: () -> Unit,
+    listState: LazyListState,
+    navigate: (Page) -> Unit,
+    preview: @Composable (Modifier) -> Unit,
+) {
+    var disclose by rememberSaveable { mutableStateOf(false) }
+    val scroll = settings.follow == FollowMode.SCROLL
+    val scrollSupported = Build.VERSION.SDK_INT >= 28
+    val askScroll = { disclose = true }
+    if (disclose) {
+        WindowDialog(
+            show = true,
+            title = stringResource(R.string.scroll_service),
+            summary = stringResource(R.string.scroll_disclosure),
+            onDismissRequest = { disclose = false },
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(text = stringResource(R.string.scroll_open), modifier = Modifier.fillMaxWidth(), onClick = {
+                    disclose = false
+                    openAccessibility()
+                })
+                TextButton(text = stringResource(R.string.settings_close), modifier = Modifier.fillMaxWidth(),
+                    onClick = { disclose = false })
+            }
+        }
+    }
+    val onModeChange: (Int) -> Unit = { index ->
+        val mode = FollowMode.entries[index]
+        onSettingsChange(settings.copy(follow = mode))
+        when (mode) {
+            FollowMode.FULLSCREEN -> navigate(Page.PLAY)
+            FollowMode.SCROLL -> if (scrollSupported && !scrollConnected) askScroll()
+            else -> Unit
+        }
+    }
+    val showWindow = settings.follow == FollowMode.WINDOW || scroll
+    Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val split = maxWidth >= 660.dp
             val compact = split || maxHeight < 700.dp
@@ -111,14 +208,45 @@ internal fun SettingsScreen(
                             }
                             item(key = "overlay") {
                                 Card {
-                                    SwitchPreference(
-                                        title = stringResource(R.string.settings_overlay),
-                                        checked = overlayEnabled,
-                                        onCheckedChange = onOverlayChange,
+                                    OverlayDropdownPreference(
+                                        title = stringResource(R.string.follow_mode),
+                                        items = stringArrayResource(R.array.follow_modes).asList(),
+                                        selectedIndex = settings.follow.ordinal,
+                                        onSelectedIndexChange = onModeChange,
                                     )
+                                    if (showWindow) {
+                                        if (scroll) ArrowPreference(
+                                            title = stringResource(R.string.scroll_service),
+                                            summary = stringResource(when {
+                                                !scrollSupported -> R.string.scroll_version
+                                                scrollConnected -> R.string.scroll_hint
+                                                else -> R.string.scroll_disabled
+                                            }),
+                                            enabled = scrollSupported,
+                                            onClick = if (scrollConnected) openAccessibility else askScroll,
+                                        )
+                                        SwitchPreference(
+                                            title = stringResource(R.string.settings_overlay),
+                                            checked = overlayEnabled,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled && scroll && !scrollConnected) askScroll()
+                                                else onOverlayChange(enabled)
+                                            },
+                                            enabled = !scroll || scrollSupported,
+                                        )
+                                    } else if (settings.follow == FollowMode.WALLPAPER) {
+                                        ArrowPreference(
+                                            title = stringResource(R.string.desktop_open),
+                                            summary = stringResource(R.string.desktop_description),
+                                            onClick = applyWallpaper,
+                                        )
+                                    } else {
+                                        ArrowPreference(title = stringResource(R.string.enter_play),
+                                            onClick = { navigate(Page.PLAY) })
+                                    }
                                     ArrowPreference(
                                         title = stringResource(R.string.access_title),
-                                        onClick = { access.refresh(); showPermissions = true },
+                                        onClick = { navigate(Page.PERMISSIONS) },
                                     )
                                 }
                             }
@@ -170,7 +298,7 @@ internal fun SettingsScreen(
                                     )
                                     ArrowPreference(
                                         title = stringResource(R.string.settings_licenses),
-                                        onClick = { showLicenses = true },
+                                        onClick = { navigate(Page.LICENSES) },
                                     )
                                 }
                             }

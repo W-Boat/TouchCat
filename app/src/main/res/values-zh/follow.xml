@@ -1,0 +1,22 @@
+<resources>
+    <string name="follow_mode">跟随方式</string>
+    <string-array name="follow_modes">
+        <item>拖动悬浮猫</item>
+        <item>跨应用滚动跟随</item>
+        <item>桌面动态壁纸</item>
+        <item>全屏逗猫</item>
+    </string-array>
+    <string name="scroll_service">TouchCat 滚动联动</string>
+    <string name="scroll_disclosure">在此模式下开启悬浮猫后，TouchCat 会接收其他应用的无障碍滚动和点击事件。猫随滚动方向移动，点击时拍爪，不拦截触摸。此模式无法获取精确指尖位置。仅在本机使用滚动增量和点击信号，不读取屏幕文字，不保存或上传事件。可随时在系统无障碍设置中关闭。</string>
+    <string name="scroll_hint">随应用上报的滚动移动，点击时拍爪，触摸可穿过猫窗</string>
+    <string name="scroll_open">前往无障碍设置</string>
+    <string name="scroll_disabled">允许服务后，返回开启悬浮猫</string>
+    <string name="scroll_version">需要 Android 9 或更高版本</string>
+    <string name="scroll_unavailable">此设备无法打开无障碍设置</string>
+    <string name="desktop_cat">TouchCat 动态壁纸</string>
+    <string name="desktop_description">在支持的桌面上跟随触摸或翻页。应用后会替换当前壁纸。</string>
+    <string name="desktop_open">设置动态壁纸</string>
+    <string name="desktop_unavailable">未找到系统动态壁纸选择器</string>
+    <string name="enter_play">进入全屏逗猫</string>
+    <string name="exit_play">退出</string>
+</resources>

@@ -78,6 +78,11 @@ void Engine::input(Action action, double x, double y, double timeMs) {
     }
     if (!std::isfinite(x) || !std::isfinite(y)) return;
     ensureController();
+    if (action == Action::Track) {
+        if (hasToy()) hideToy();
+        controller_->pointerMove(inset(x, width_, 6), inset(y, height_, 6), timeMs);
+        return;
+    }
     if (action == Action::Tap) {
         hideToy();
         const double dx = x - centerX_;
@@ -137,9 +142,9 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     const auto [scale, side, anchorY] = sizes[size_];
     const double half = side / 2;
     const double elapsed = std::isfinite(dtSeconds) ? std::clamp(dtSeconds, 0.0, 0.2) : 0;
-    // The controller caps each step at 50 ms. Advance low-rate idle frames in
-    // multiple steps and rasterize only the last pose.
-    const int steps = std::max(1, static_cast<int>(std::ceil(elapsed / 0.04)));
+    // Subdivide slow frames without drawing intermediate poses. Keep spring and paw
+    // integration close to a normal display tick after missed vsyncs.
+    const int steps = std::max(1, static_cast<int>(std::ceil(elapsed / 0.017)));
     const double dt = elapsed / steps;
     if (mode_ == Mode::Rolling && nowMs - releasedMs_ >= 900.0) hideToy();
     const cat::CatController::FrameOut* pose = nullptr;
@@ -147,7 +152,8 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
         pose = &controller_->update(dt, nowMs - (steps - i) * dt * 1000);
         centerX_ = inset(pose->x, width_, 48 * scale);
         centerY_ = inset(pose->y - anchorY + half, height_, 56 * scale);
-        controller_->setEdgePerch(pose->y > height_ - 20 * scale);
+        perched_ = pose->y > height_ - (perched_ ? 27 : 20) * scale;
+        controller_->setEdgePerch(perched_);
         if (mode_ == Mode::Holding || mode_ == Mode::Rolling) updateYarn(*pose, dt);
     }
 

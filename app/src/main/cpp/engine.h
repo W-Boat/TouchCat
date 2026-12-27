@@ -7,7 +7,7 @@
 
 namespace touchcat {
 
-enum class Action { Move, Tap, BeginYarn, Release, Cancel };
+enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track };
 enum class Toy { FlexibleWand, StaticWand, Laser };
 using FrameInfo = std::array<float, 12>;
 
@@ -40,7 +40,7 @@ private:
     cat::Canvas2D canvas_;
     cat::Wand wand_;
     cat::YarnBall yarn_;
-    bool grabbed_ = false, yarnInFront_ = false;
+    bool grabbed_ = false, yarnInFront_ = false, perched_ = false;
     double gripTime_ = 0, releasedMs_ = 0;
     double centerX_, centerY_;
 };

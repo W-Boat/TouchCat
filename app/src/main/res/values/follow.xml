@@ -1,0 +1,22 @@
+<resources>
+    <string name="follow_mode">Follow mode</string>
+    <string-array name="follow_modes">
+        <item>Drag the cat</item>
+        <item>Follow scrolling</item>
+        <item>Live wallpaper</item>
+        <item>Full screen</item>
+    </string-array>
+    <string name="scroll_service">TouchCat scroll response</string>
+    <string name="scroll_disclosure">With the floating cat on in this mode, TouchCat uses accessibility events to move with scrolling and swat on clicks in other apps. The cat ignores touches. It cannot track exact finger positions. TouchCat uses only scroll deltas and click signals locally. It does not read screen text, store events or send them anywhere. You can turn the service off in Accessibility settings.</string>
+    <string name="scroll_hint">Follows reported scrolling and swats on clicks. Touches pass through.</string>
+    <string name="scroll_open">Open Accessibility settings</string>
+    <string name="scroll_disabled">Enable the service, then turn on the floating cat</string>
+    <string name="scroll_version">Requires Android 9 or later</string>
+    <string name="scroll_unavailable">Accessibility settings are unavailable on this device.</string>
+    <string name="desktop_cat">TouchCat live wallpaper</string>
+    <string name="desktop_description">Follows touch or page turns on supported launchers. Applying this replaces the current wallpaper.</string>
+    <string name="desktop_open">Choose live wallpaper</string>
+    <string name="desktop_unavailable">No live wallpaper picker found.</string>
+    <string name="enter_play">Play full screen</string>
+    <string name="exit_play">Exit</string>
+</resources>

@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
 import androidx.core.graphics.createBitmap
@@ -15,7 +14,7 @@ import kotlin.math.roundToInt
 /** Local sprites. The transparent area between the toy and the cat is never rasterized. */
 internal class Sprites(private val size: Int, density: Float) {
     private val sideDp = intArrayOf(200, 240, 300)[size]
-    private val sidePx = (sideDp * density.coerceAtMost(2f)).roundToInt().coerceAtLeast(1)
+    private val sidePx = (sideDp * density.coerceAtMost(1.6f)).roundToInt().coerceAtLeast(1)
     val cat = createBitmap(sidePx, sidePx)
     val toy = createBitmap(sidePx, sidePx)
     val info = FloatArray(12)
@@ -61,7 +60,6 @@ internal class Animation(
     private val present: (Sprites) -> Unit,
 ) : Choreographer.FrameCallback, AutoCloseable {
     private val choreographer = Choreographer.getInstance()
-    private val main = Handler(Looper.getMainLooper())
     private val worker = HandlerThread("TouchCat rendering").apply { start() }
     private val queue = Handler(worker.looper)
     private val width = widthPx / density
@@ -69,9 +67,11 @@ internal class Animation(
     private var handle = 0L
     private var front: Sprites? = null
     private var back: Sprites? = null
+    private var retired: Sprites? = null
+    @Volatile private var ready: Sprites? = null
     private var closed = false
     private var lastFrame = 0L
-    private var lastUpdate = 0L
+    private var nextSlowFrame = 0L
     private var activeUntil = 0L
     private var busy = false
     var settings = initial
@@ -80,6 +80,7 @@ internal class Animation(
             field = value
             queue.post { configure(value) }
             activeUntil = SystemClock.uptimeMillis() + 300L
+            nextSlowFrame = 0L
         }
 
     init {
@@ -97,6 +98,7 @@ internal class Animation(
     fun input(action: Int, x: Float, y: Float, time: Long) {
         if (closed) return
         activeUntil = time + 1100L
+        if (!settings.powerSaving) nextSlowFrame = 0L
         queue.post {
             NativeCat.input(handle, action, x.coerceIn(0f, width), y.coerceIn(0f, height), time)
         }
@@ -105,30 +107,40 @@ internal class Animation(
     override fun doFrame(frameTimeNanos: Long) {
         if (closed) return
         choreographer.postFrameCallback(this)
+        // Publish before this vsync's traversal. Leave one full display interval between
+        // retiring a bitmap and handing it back to the rasterizer.
+        ready?.let { frame ->
+            ready = null
+            busy = false
+            if (frame.forSize(settings.size)) {
+                back = retired
+                retired = front
+                front = frame
+                present(frame)
+            }
+        }
+        if (closed) return
         if (busy) return
-        val now = SystemClock.uptimeMillis()
+        val now = frameTimeNanos / 1_000_000L
         val resting = now >= activeUntil && front?.info?.get(5) == 2f
-        val period = if (resting || settings.powerSaving) 33_333_333L else 16_666_666L
-        // A small tolerance avoids displaying at half speed on a 59.94 Hz panel.
-        if (lastFrame != 0L && frameTimeNanos - lastFrame + 750_000L < period) return
-        val dt = if (lastUpdate == 0L) 1f / 60f else (now - lastUpdate).coerceIn(1L, 50L) / 1000f
+        if (resting || settings.powerSaving) {
+            if (frameTimeNanos + 500_000L < nextSlowFrame) return
+            val interval = 1_000_000_000L / 30
+            nextSlowFrame = if (nextSlowFrame == 0L || frameTimeNanos - nextSlowFrame >= interval)
+                frameTimeNanos + interval else nextSlowFrame + interval
+        } else nextSlowFrame = 0L // Always use the current display's vsync during motion.
+        val dt = if (lastFrame == 0L) 1f / 60f else
+            (frameTimeNanos - lastFrame).coerceIn(1L, 120_000_000L) / 1_000_000_000f
         lastFrame = frameTimeNanos
-        lastUpdate = now
         busy = true
         val size = settings.size
         val spare = back
+        back = null
         queue.post {
             val frame = spare?.takeIf { it.forSize(size) } ?: Sprites(size, density)
             NativeCat.frame(handle, now, dt, frame.cat, frame.toy, frame.info)
             frame.place(density)
-            main.post {
-                busy = false
-                if (!closed && settings.size == size) {
-                    back = front
-                    front = frame
-                    present(frame)
-                }
-            }
+            ready = frame
         }
     }
 
@@ -137,10 +149,12 @@ internal class Animation(
         closed = true
         choreographer.removeFrameCallback(this)
         queue.post {
+            ready = null
             NativeCat.destroy(handle)
             worker.quitSafely()
         }
         front = null
         back = null
+        retired = null
     }
 }

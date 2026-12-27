@@ -22,6 +22,7 @@ import android.view.Display
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.MainActivity
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.TouchCatApp
@@ -80,7 +81,7 @@ class CatService : Service() {
         started = true
         app.serviceActive.value = true
         scope.launch {
-            combine(app.settings, app.settingsVisible) { settings, visible -> settings to visible }
+            combine(app.settings, app.settingsVisible, app.scrollConnected) { _, _, _ -> Unit }
                 .collect { refresh() }
         }
         return START_NOT_STICKY
@@ -90,6 +91,11 @@ class CatService : Service() {
         if (!started) return
         if (!Settings.canDrawOverlays(this)) return stopCat()
         val settings = app.settings.value
+        val scroll = settings?.follow == FollowMode.SCROLL
+        if (settings != null && ((scroll && !app.scrollConnected.value) ||
+                settings.follow == FollowMode.FULLSCREEN || settings.follow == FollowMode.WALLPAPER)) {
+            return stopCat()
+        }
         if (settings == null || app.settingsVisible.value || screenOff ||
             getSystemService(PowerManager::class.java)?.isInteractive != true ||
             getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
@@ -97,6 +103,7 @@ class CatService : Service() {
             hide()
             return
         }
+        if (windows?.scrollMode != scroll) hide()
         if (windows == null) {
             val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
                 ?: return fail()
@@ -104,11 +111,14 @@ class CatService : Service() {
             val context = if (Build.VERSION.SDK_INT >= 30) {
                 displayContext.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
             } else displayContext
-            windows = OverlayWindows(context, settings, ::fail)
+            val surface = OverlayWindows(context, settings, ::fail)
+            windows = surface
+            if (scroll) app.scrollTarget.value = surface::followScroll
         } else windows?.update(settings)
     }
 
     private fun hide() {
+        app.scrollTarget.value = null
         windows?.close()
         windows = null
     }
@@ -156,7 +166,8 @@ class CatService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.overlay_running))
-            .setContentText(getString(R.string.overlay_hint))
+            .setContentText(getString(if (app.settings.value?.follow == FollowMode.SCROLL)
+                R.string.scroll_hint else R.string.overlay_hint))
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setOngoing(true)

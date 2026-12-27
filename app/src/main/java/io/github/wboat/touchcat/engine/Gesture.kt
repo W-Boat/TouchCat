@@ -35,10 +35,11 @@ internal class Gesture(
 
     fun move(x: Float, y: Float, time: Long) {
         if (mode == Mode.IDLE) return
-        hold(time)
         if (mode == Mode.PENDING) {
-            if (hypot(x - startX, y - startY) < slop) return
-            mode = Mode.CHASE
+            if (hypot(x - startX, y - startY) < slop) {
+                hold(time)
+                if (mode == Mode.PENDING) return
+            } else mode = Mode.CHASE
         }
         emit(MOVE, x, y - OFFSET, time)
     }
@@ -47,7 +48,7 @@ internal class Gesture(
         if (mode == Mode.IDLE) return false
         if (mode == Mode.PENDING) move(x, y, time)
         val tap = mode == Mode.PENDING
-        emit(if (tap) TAP else RELEASE, x, y, time)
+        emit(if (tap) TAP else RELEASE, x, y - OFFSET, time)
         clear()
         return tap
     }
@@ -68,6 +69,7 @@ internal class Gesture(
         const val YARN = 2
         const val RELEASE = 3
         const val CANCEL = 4
-        private const val OFFSET = 32f
+        const val TRACK = 5
+        const val OFFSET = 32f
     }
 }
