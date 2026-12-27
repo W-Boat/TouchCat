@@ -53,7 +53,7 @@ class CatWallpaper : WallpaperService() {
             scope.launch {
                 (application as TouchCatApp).settings.collect { next ->
                     if (next?.wallpaperUri != failedMedia) failedMedia = null
-                    if (next?.size != settings?.size || next?.yarn != settings?.yarn) cancelInput()
+                    if (next?.size != settings?.size || next?.yarn != settings?.yarn || next?.toy != settings?.toy) cancelInput()
                     settings = next
                     input.allowYarn = next?.yarn == true
                     refresh()
@@ -107,8 +107,9 @@ class CatWallpaper : WallpaperService() {
             if (action == MotionEvent.ACTION_DOWN) {
                 val x = (event.x - left) / density
                 val y = (event.y - top) / density
-                input.down(event.getPointerId(0), x, y, event.eventTime)
-                renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
+                val yarnToy = settings?.yarnToy == true
+                input.down(event.getPointerId(0), x, y, event.eventTime, yarnToy)
+                if (!yarnToy) renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
                 handler.removeCallbacks(hold)
                 if (input.allowYarn) handler.postAtTime(hold, event.eventTime + holdMs)
                 return

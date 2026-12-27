@@ -1,6 +1,7 @@
 package io.github.wboat.touchcat
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -23,12 +24,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
+import io.github.wboat.touchcat.engine.Gesture
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
 import io.github.wboat.touchcat.overlay.CatSignal
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
             val connected by app.scrollConnected.collectAsStateWithLifecycle()
             val testing by app.eventTest.collectAsStateWithLifecycle()
             val current = settings ?: return@setContent
+            LaunchedEffect(current.hideFromRecents) { updateRecents(current.hideFromRecents) }
             SettingsScreen(current, active, ::setOverlay, ::applySettings, access, ::managePermission,
                 connected, ::openAccessibility, ::applyWallpaper, ::selectMedia, testing,
                 { app.eventTest.value = it }) { modifier ->
@@ -98,41 +102,67 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.settingsVisible.value = true
+        app.settings.value?.let { updateRecents(it.hideFromRecents) }
     }
 
-    private val slop by lazy { ViewConfiguration.get(this).scaledTouchSlop }
-    private var downX = 0f
-    private var downY = 0f
-    private var tracking = false
-    private var dragged = false
+    @Suppress("DEPRECATION")
+    private fun updateRecents(hide: Boolean) {
+        try {
+            val tasks = getSystemService(ActivityManager::class.java)?.appTasks.orEmpty()
+            val current = tasks.firstOrNull {
+                val info = it.taskInfo
+                (if (Build.VERSION.SDK_INT >= 29) info.taskId else info.id) == taskId
+            } ?: return
+            current.setExcludeFromRecents(hide)
+        } catch (_: RuntimeException) {
+            // The task can disappear while its activity is being recreated.
+            if (!isFinishing && !isDestroyed) Toast.makeText(this, R.string.recents_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val holdMs = ViewConfiguration.getLongPressTimeout().toLong()
+    private var directTarget: ((CatSignal) -> Unit)? = null
+    private val direct by lazy {
+        Gesture(ViewConfiguration.get(this).scaledTouchSlop.toFloat(), holdMs) { action, x, y, _ ->
+            directTarget?.invoke(CatSignal.Direct(action, x, y))
+        }
+    }
+    private val hold = Runnable {
+        if (app.scrollTarget.value === directTarget && !app.eventTest.value && app.settingsVisible.value) {
+            direct.hold(android.os.SystemClock.uptimeMillis())
+        }
+    }
+
+    private fun stopDirectTouch() {
+        if (directTarget == null) return
+        window.decorView.removeCallbacks(hold)
+        direct.cancel(android.os.SystemClock.uptimeMillis())
+        directTarget = null
+    }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         // Only observe our own activity. The diagnostic switch intentionally disables this
         // shortcut so the user can try exactly the same event route as an external app.
         val send = app.scrollTarget.value
-        if (send != null && !app.eventTest.value && app.settingsVisible.value && event.pointerCount == 1) {
-            val x = event.rawX
-            val y = event.rawY
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    tracking = true
-                    dragged = false
-                    downX = x
-                    downY = y
-                    send(CatSignal.Track(x, y))
-                }
-                MotionEvent.ACTION_MOVE -> if (tracking) {
-                    if (kotlin.math.hypot(x - downX, y - downY) > slop) dragged = true
-                    if (dragged) send(CatSignal.Track(x, y))
-                }
-                MotionEvent.ACTION_UP -> if (tracking) {
-                    tracking = false
-                    if (dragged) send(CatSignal.Track(x, y))
-                    else send(CatSignal.Point(x, y, event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()))
-                }
-                MotionEvent.ACTION_CANCEL -> tracking = false
+        if (send == null || app.eventTest.value || !app.settingsVisible.value || event.pointerCount != 1 ||
+            event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            stopDirectTouch()
+        } else if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            stopDirectTouch()
+            directTarget = send
+            direct.allowYarn = app.settings.value?.yarn == true
+            val yarnToy = app.settings.value?.yarnToy == true
+            direct.down(event.getPointerId(0), event.rawX, event.rawY, event.eventTime, yarnToy)
+            if (!yarnToy) send(CatSignal.Direct(Gesture.TRACK, event.rawX, event.rawY))
+            if (direct.allowYarn) window.decorView.postDelayed(hold, holdMs)
+        } else if (directTarget !== send) stopDirectTouch()
+        else when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> direct.move(event.rawX, event.rawY, event.eventTime)
+            MotionEvent.ACTION_UP -> {
+                direct.up(event.rawX, event.rawY, event.eventTime)
+                stopDirectTouch()
             }
-        } else tracking = false
+        }
         return super.dispatchTouchEvent(event)
     }
 
@@ -163,7 +193,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        tracking = false
+        stopDirectTouch()
         if (!isChangingConfigurations) app.settingsVisible.value = false
         super.onStop()
     }

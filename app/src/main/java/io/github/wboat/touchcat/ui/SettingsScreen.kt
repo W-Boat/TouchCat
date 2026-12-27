@@ -54,8 +54,10 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Close
+import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -112,7 +114,7 @@ internal fun SettingsScreen(
                 Page.CROP -> WallpaperCrop(settings, { onSettingsChange(it); page = Page.HOME }) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
-                    PlayScene(settings, onSettingsChange, { page = Page.HOME }, preview)
+                    PlayScene(settings, onSettingsChange) { page = Page.HOME }
                 }
                 Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
                     scrollConnected, openAccessibility, applyWallpaper, selectMedia, testing, testEvents, listState, { next ->
@@ -151,13 +153,12 @@ private fun SettingsHome(
             summary = stringResource(R.string.scroll_disclosure),
             onDismissRequest = { disclose = false },
         ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(text = stringResource(R.string.scroll_open), modifier = Modifier.fillMaxWidth(), onClick = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconAction(MiuixIcons.Basic.Close, R.string.settings_close) { disclose = false }
+                IconAction(MiuixIcons.Settings, R.string.scroll_open, primary = true) {
                     disclose = false
                     openAccessibility()
-                })
-                TextButton(text = stringResource(R.string.settings_close), modifier = Modifier.fillMaxWidth(),
-                    onClick = { disclose = false })
+                }
             }
         }
     }
@@ -195,7 +196,7 @@ private fun SettingsHome(
                                     .verticalScroll(rememberScrollState())
                                     .padding(start = 12.dp, top = 4.dp),
                             ) {
-                                Playground(settings.yarn, preview)
+                                Playground(settings, preview)
                             }
                         }
 
@@ -207,7 +208,7 @@ private fun SettingsHome(
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
                         ) {
                             if (!split && showPreview) {
-                                item(key = "preview") { Playground(settings.yarn, preview) }
+                                item(key = "preview") { Playground(settings, preview) }
                             }
                             item(key = "overlay") {
                                 Card {
@@ -318,7 +319,7 @@ private fun SettingsHome(
                                         selectedIndex = settings.toy,
                                         onSelectedIndexChange = { onSettingsChange(settings.copy(toy = it)) },
                                     )
-                                    SwitchPreference(
+                                    if (!settings.yarnToy) SwitchPreference(
                                         title = stringResource(R.string.settings_yarn),
                                         checked = settings.yarn,
                                         onCheckedChange = { onSettingsChange(settings.copy(yarn = it)) },
@@ -338,6 +339,11 @@ private fun SettingsHome(
                                         checked = settings.powerSaving,
                                         onCheckedChange = { onSettingsChange(settings.copy(powerSaving = it)) },
                                     )
+                                    SwitchPreference(
+                                        title = stringResource(R.string.hide_from_recents),
+                                        checked = settings.hideFromRecents,
+                                        onCheckedChange = { onSettingsChange(settings.copy(hideFromRecents = it)) },
+                                    )
                                     ArrowPreference(
                                         title = stringResource(R.string.about_title),
                                         onClick = { navigate(Page.ABOUT) },
@@ -353,11 +359,15 @@ private fun SettingsHome(
 }
 
 @Composable
-private fun Playground(yarn: Boolean, preview: @Composable (Modifier) -> Unit) {
+private fun Playground(settings: CatSettings, preview: @Composable (Modifier) -> Unit) {
     Card {
         preview(Modifier.fillMaxWidth().height(216.dp))
         Text(
-            text = stringResource(if (yarn) R.string.settings_gestures_yarn else R.string.settings_gestures),
+            text = stringResource(when {
+                settings.yarnToy -> R.string.yarn_drag
+                settings.yarn -> R.string.settings_gestures_yarn
+                else -> R.string.settings_gestures
+            }),
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
             style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

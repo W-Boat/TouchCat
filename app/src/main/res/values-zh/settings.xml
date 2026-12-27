@@ -22,11 +22,15 @@
         <item>弹性逗猫棒</item>
         <item>静态逗猫棒</item>
         <item>小红点</item>
+        <item>毛线球</item>
     </string-array>
     <string name="settings_yarn">长按推毛线球</string>
+    <string name="yarn_drag">按住拖动毛线球，松手抛出</string>
     <string name="settings_fun">趣味动作</string>
     <string name="settings_power">省电模式</string>
     <string name="settings_power_limit">动画帧率上限为每秒 30 帧</string>
+    <string name="hide_from_recents">从最近任务中隐藏 TouchCat</string>
+    <string name="recents_unavailable">此设备无法更改最近任务显示</string>
     <string name="settings_licenses">开源许可</string>
     <string name="settings_project">项目</string>
     <string name="settings_close">关闭</string>

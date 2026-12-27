@@ -17,13 +17,14 @@ internal class Gesture(
         private set
     var allowYarn = true
 
-    fun down(id: Int, x: Float, y: Float, time: Long) {
+    fun down(id: Int, x: Float, y: Float, time: Long, yarnToy: Boolean = false) {
         cancel(time)
         pointer = id
         startX = x
         startY = y
         started = time
-        mode = Mode.PENDING
+        mode = if (yarnToy) Mode.YARN else Mode.PENDING
+        if (yarnToy) emit(YARN, x, y - OFFSET, time)
     }
 
     fun hold(time: Long) {
@@ -73,6 +74,7 @@ internal class Gesture(
         const val CHASE_TAP = 6
         const val LOADING = 7
         const val LOADED = 8
+        const val SCROLL = 9
         const val OFFSET = 0f
     }
 }

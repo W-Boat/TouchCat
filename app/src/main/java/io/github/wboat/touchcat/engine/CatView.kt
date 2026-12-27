@@ -13,8 +13,8 @@ import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
 
 /** Shared touch target for the in-app playground and the small movable window. */
-internal open class CatView(context: Context) : View(context) {
-    protected val density = resources.displayMetrics.density
+internal open class CatView(context: Context, scale: Float = 1f) : View(context) {
+    protected val density = resources.displayMetrics.density * scale
     internal var renderer: Animation? = null
     var sprites: Sprites? = null
     var offsetX = 0
@@ -33,7 +33,7 @@ internal open class CatView(context: Context) : View(context) {
     var settings: CatSettings = CatSettings()
         set(value) {
             if (value != field) {
-                if (field.size != value.size || field.yarn != value.yarn) cancelGesture()
+                if (field.size != value.size || field.yarn != value.yarn || field.toy != value.toy) cancelGesture()
                 field = value
                 gesture.allowYarn = value.yarn
                 renderer?.settings = value
@@ -47,7 +47,7 @@ internal open class CatView(context: Context) : View(context) {
 
     private var highRate = false
 
-    fun displayFrame(frame: Sprites) {
+    open fun displayFrame(frame: Sprites) {
         sprites = frame
         val active = !settings.powerSaving
         if (Build.VERSION.SDK_INT >= 35 && active != highRate) {
@@ -82,8 +82,8 @@ internal open class CatView(context: Context) : View(context) {
             originY = event.rawY - event.y - offsetY
             val x = (event.x + offsetX) / density
             val y = (event.y + offsetY) / density
-            gesture.down(event.getPointerId(0), x, y, event.eventTime)
-            renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
+            gesture.down(event.getPointerId(0), x, y, event.eventTime, settings.yarnToy)
+            if (!settings.yarnToy) renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
             removeCallbacks(hold)
             postDelayed(hold, holdMs)
             return true
@@ -137,7 +137,7 @@ internal open class CatView(context: Context) : View(context) {
     }
 }
 
-internal class PreviewView(context: Context) : CatView(context) {
+internal open class PreviewView(context: Context, scale: Float = 1f) : CatView(context, scale) {
     init {
         contentDescription = context.getString(R.string.preview_description)
     }

@@ -197,14 +197,20 @@ public:
     void scroll(double dx, double dy, double nowMs) {
         double S = (std::fabs(dy) >= std::fabs(dx)) ? dy : dx;
         if (S == 0.0 || !std::isfinite(S)) return;
+        // A swipe supersedes an earlier tap, including a swat queued behind a dash.
+        j_.active = false; xA_.clear(); hasQueuedDashPress_ = false; eA_.clear();
+        pounceArmedUntil_ = -1e9;
+        pendingTrick_.reset();
+        if (pA_.name == ClipId::SpinFall) switchState(ClipId::Idle, 0.08);
         bA_.d += clamp(S, -600.0, 600.0);
         bA_.dir = (S >= 0.0) ? 1.0 : -1.0;
-        bA_.until = std::max(bA_.until, std::min(nowMs, lV_ + 100.0) + TUNE_ROLL_QUIET * 1000.0);
+        bA_.until = std::max(bA_.until, nowMs + TUNE_ROLL_QUIET * 1000.0);
     }
 
     void setFunAnimations(bool enabled) {
         funAnims_ = enabled;
         if (!enabled) {
+            bA_ = {};
             mq_ = false;
             edgePerch_ = false;
             perchW_ = 0.0;
@@ -215,7 +221,7 @@ public:
             clipCarryUntil_ = -1e9;
             clipNoteAlpha_ = 0.0;
             clipTossT_ = 0.0;
-            if (isFunClip(pA_.name)) {
+            if (isFunClip(pA_.name) || pA_.name == ClipId::Roll) {
                 switchState(ClipId::Idle, 0.14);
                 nA_ = ClipId::Idle; WA_ = 0.0;
             }
@@ -258,6 +264,7 @@ public:
     }
 
     void press(PawSide side, double x, double y, double nowMs) {
+        bA_ = {};
         pointerMove(x, y, nowMs);
         IA_.active = false;
         zA_.reset();
@@ -321,6 +328,7 @@ public:
 
     bool grab(double height, double dy, double untilMs = 1e30) {
         if (pA_.name == ClipId::SpinFall) return false;
+        bA_ = {};
         IA_.active = false; Z_.active = false; zA_.reset();
         hasQueuedDashPress_ = false; eA_.clear();
         j_.active = false; xA_.clear(); FA_ = 0.0;
@@ -1181,7 +1189,7 @@ private:
     static constexpr double TUNE_WALK_OFF = 9.0;
     static constexpr double TUNE_RUN_ON = 185.0;
     static constexpr double TUNE_RUN_OFF = 130.0;
-    static constexpr double TUNE_ROLL_QUIET = 0.16;
+    static constexpr double TUNE_ROLL_QUIET = 0.28;
 
     struct Vec2 { double x = 0, z = 0; };
     struct HistPt { double x, y, t; };

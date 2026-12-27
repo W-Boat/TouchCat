@@ -83,6 +83,10 @@ void Engine::input(Action action, double x, double y, double timeMs) {
     }
     if (!std::isfinite(x) || !std::isfinite(y)) return;
     ensureController();
+    if (action == Action::Scroll) {
+        if (funEnabled_ && mode_ != Mode::Holding) controller_->scroll(x, y, timeMs);
+        return;
+    }
     if (action == Action::Track) {
         if (hasToy()) hideToy();
         controller_->pointerMove(inset(x, width_, 6), inset(y, height_, 6), timeMs);
@@ -101,7 +105,7 @@ void Engine::input(Action action, double x, double y, double timeMs) {
         hideToy();
         // The original ball bounds require room for its diameter and padding.
         yarn_.beginAt(inset(x, width_, 18), inset(y, height_, 18), std::max(72.0, width_),
-                      std::max(72.0, height_), sizes[size_].scale);
+                      std::max(72.0, height_), std::max(0.92, sizes[size_].scale));
         mode_ = Mode::Holding;
         gripTime_ = 0;
         yarnInFront_ = false;
@@ -205,7 +209,7 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
         info[2] = yarn_.x - half;
         info[3] = yarn_.z * cat::YarnBall::SE - (yarn_.y + yarn_.r) * cat::YarnBall::CE - half;
         if (mode_ == Mode::Rolling) info[4] = std::clamp((releasedMs_ + 900.0 - nowMs) / 500.0, 0.0, 1.0);
-        info[6] = yarnInFront_ ? 1 : 0;
+        info[6] = (mode_ == Mode::Holding || yarnInFront_) ? 1 : 0;
         canvas_.translate(-info[2], -info[3]);
         yarn_.draw(canvas_);
     }

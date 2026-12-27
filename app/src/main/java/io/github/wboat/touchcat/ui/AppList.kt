@@ -23,17 +23,18 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
+import top.yukonga.miuix.kmp.icon.extended.Remove
+import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 
 @Composable
-internal fun DetailPage(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun DetailPage(title: String, close: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
+                        content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = close)
     Scaffold(topBar = {
-        SmallTopAppBar(title = title, navigationIcon = {
-            IconButton(onClick = close, modifier = Modifier.size(48.dp)) {
-                Icon(MiuixIcons.Basic.Close, contentDescription = stringResource(R.string.settings_close))
-            }
+        SmallTopAppBar(title = title, actions = actions, navigationIcon = {
+            IconAction(MiuixIcons.Basic.Close, R.string.settings_close, onClick = close)
         })
     }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
@@ -65,8 +66,8 @@ internal fun AppList(selected: Set<String>?, update: (Set<String>?) -> Unit, clo
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${checked.count { it in all }} / ${apps.size}", modifier = Modifier.weight(1f))
-            TextButton(text = stringResource(R.string.select_all), onClick = { update(null) })
-            TextButton(text = stringResource(R.string.select_none), onClick = { update(emptySet()) })
+            IconAction(MiuixIcons.SelectAll, R.string.select_all) { update(null) }
+            IconAction(MiuixIcons.Remove, R.string.select_none) { update(emptySet()) }
         }
         Card {
             LazyColumn(Modifier.fillMaxWidth()) {

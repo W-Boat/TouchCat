@@ -1,3 +1,4 @@
 <resources>
-    <string name="play_scene_next_toy">切换到%1$s</string>
+    <string name="play_scene_start">自动逗猫</string>
+    <string name="play_scene_stop">暂停自动逗猫</string>
 </resources>

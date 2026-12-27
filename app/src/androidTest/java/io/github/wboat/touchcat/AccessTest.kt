@@ -32,14 +32,20 @@ class AccessTest {
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
     }
 
+    private fun selector(id: Int) = when (id) {
+        R.string.access_grant_overlay, R.string.access_grant_notifications, R.string.access_check,
+        android.R.string.cancel -> By.desc(context.getString(id))
+        else -> By.text(context.getString(id))
+    }
+
     private fun click(id: Int) {
         val text = context.getString(id)
-        requireNotNull(device.wait(Until.findObject(By.text(text)), 10_000)) { "Missing control $text" }.click()
+        requireNotNull(device.wait(Until.findObject(selector(id)), 10_000)) { "Missing control $text" }.click()
     }
 
     private fun see(id: Int) {
         val text = context.getString(id)
-        assertTrue("Missing status $text", device.wait(Until.hasObject(By.text(text)), 15_000))
+        assertTrue("Missing status $text", device.wait(Until.hasObject(selector(id)), 15_000))
     }
 
     private fun capture(name: String) {
@@ -68,10 +74,8 @@ class AccessTest {
             scenario.recreate()
             see(R.string.access_shizuku_offline)
             click(R.string.access_shizuku)
-            // The offline summary also appears behind the dialog. The dialog has a text
-            // button, while the page's close control only has a content description.
-            click(R.string.settings_close)
-            assertTrue(device.wait(Until.gone(By.text(context.getString(R.string.settings_close))), 8_000))
+            click(android.R.string.cancel)
+            assertTrue(device.wait(Until.gone(selector(android.R.string.cancel)), 8_000))
             see(R.string.access_root)
             see(R.string.access_shizuku_offline)
             assertFalse(Settings.canDrawOverlays(context))
@@ -102,7 +106,7 @@ class AccessTest {
             assertFalse(notificationManager.areNotificationsEnabled())
             click(R.string.access_shizuku)
             see(R.string.access_grant_notifications)
-            assertFalse(device.hasObject(By.text(context.getString(R.string.access_grant_overlay))))
+            assertFalse(device.hasObject(selector(R.string.access_grant_overlay)))
             click(R.string.access_grant_notifications)
             see(R.string.access_applied)
             assertTrue(notificationManager.areNotificationsEnabled())

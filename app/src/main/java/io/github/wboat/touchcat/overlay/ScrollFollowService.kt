@@ -1,32 +1,47 @@
 package io.github.wboat.touchcat.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityEvent.*
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.*
 import io.github.wboat.touchcat.TouchCatApp
+import io.github.wboat.touchcat.engine.Gesture
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** Observes completed UI events only. Never takes ownership of a gesture. */
+/** Observes UI events only. No touch exploration, gesture dispatch or motion source subscription. */
 class ScrollFollowService : AccessibilityService() {
     private val app get() = application as TouchCatApp
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queries = Dispatchers.IO.limitedParallelism(1)
     private var subscription: Job? = null
     private var lookup: Job? = null
+    private var hint: Job? = null
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private var lastProgress = 0L
-    private var lastWindow = -1
-    private var lastIndex = -1
-    private var previousX = -1
-    private var previousY = -1
+    private var lastAction = 0L
+    private var lastHint = 0L
+    private var lastScroll = 0L
+    private var lastPackage: String? = null
+    private var selection: Selection? = null
+    private var anchors: Anchors? = null
+    private val lists = mutableMapOf<String, ScrollPosition>()
+    private val metrics get() = resources.displayMetrics
+
+    private data class Selection(val window: Int, val start: Int, val end: Int)
+    private data class ScrollPosition(val x: Int, val y: Int, val first: Int, val last: Int, val time: Long)
+    private data class Anchors(val list: Int, val bounds: Rect, val rows: Map<Int, Rect>, val time: Long)
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -39,11 +54,12 @@ class ScrollFollowService : AccessibilityService() {
             }.distinctUntilChanged().collect { (active, packages) ->
                 reset()
                 val info = serviceInfo ?: return@collect
-                // Send an explicit empty list when leaving a restricted package set.
                 info.packageNames = packages.orEmpty().toTypedArray()
-                info.eventTypes = if (active) TYPE_VIEW_SCROLLED or TYPE_VIEW_CLICKED or
-                    TYPE_VIEW_LONG_CLICKED or TYPE_WINDOW_CONTENT_CHANGED or TYPE_VIEW_SELECTED or
-                    TYPE_WINDOW_STATE_CHANGED else 0
+                info.flags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+                info.eventTypes = if (!active) 0 else TYPE_VIEW_SCROLLED or TYPE_VIEW_CLICKED or
+                    TYPE_VIEW_LONG_CLICKED or TYPE_VIEW_TEXT_SELECTION_CHANGED or TYPE_WINDOW_CONTENT_CHANGED or
+                    TYPE_VIEW_SELECTED or TYPE_VIEW_FOCUSED or TYPE_WINDOW_STATE_CHANGED or
+                    (if (Build.VERSION.SDK_INT >= 34) TYPE_VIEW_TARGETED_BY_SCROLL else 0)
                 serviceInfo = info
             }
         }
@@ -51,97 +67,235 @@ class ScrollFollowService : AccessibilityService() {
 
     private fun reset() {
         lookup?.cancel()
-        lastWindow = -1
-        previousX = -1
-        previousY = -1
-        lastIndex = -1
+        hint?.cancel()
+        lastPackage = null
+        lastProgress = 0L
+        lastScroll = 0L
+        lastAction = 0L
+        lastHint = 0L
+        lists.clear()
+        selection = null
+        anchors = null
     }
 
-    private fun allowed(own: Boolean) = app.serviceActive.value &&
-        (!own || app.eventTest.value) && (!app.settingsVisible.value || own) &&
-        keyguard?.isKeyguardLocked == false
+    private fun allowed(pkg: String): Boolean {
+        val own = pkg == packageName
+        return app.serviceActive.value && keyguard?.isKeyguardLocked == false &&
+            if (own) app.settingsVisible.value && app.eventTest.value
+            else !app.settingsVisible.value && app.settings.value?.apps?.contains(pkg) != false
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val dispatch = app.scrollTarget.value ?: return
-        if (event == null || event.isPassword) return
+        if (event == null || event.isPassword || (Build.VERSION.SDK_INT >= 34 && event.isAccessibilityDataSensitive)) return
         val pkg = event.packageName?.toString() ?: return
-        val own = pkg == packageName
-        if (!own && app.settings.value?.apps?.contains(pkg) == false) return
-        if (!allowed(own)) return
+        if (!allowed(pkg)) return
         if (Build.VERSION.SDK_INT >= 37 && event.displayId > Display.DEFAULT_DISPLAY) return
+        if (lastPackage != pkg) {
+            if (lastPackage != null) dispatch(CatSignal.EndSelection)
+            reset()
+            lastPackage = pkg
+        }
         val now = SystemClock.uptimeMillis()
-        when (event.eventType) {
+        val type = event.eventType
+        when (type) {
             TYPE_WINDOW_STATE_CHANGED -> {
-                lastWindow = -1
+                lists.clear()
+                anchors = null
                 if (lastProgress != 0L) dispatch(CatSignal.Progress(false))
                 lastProgress = 0L
             }
-            TYPE_VIEW_CLICKED, TYPE_VIEW_LONG_CLICKED -> resolve(event, own, dispatch)
-            TYPE_VIEW_SCROLLED -> if (Build.VERSION.SDK_INT >= 28) {
-                var dx = event.scrollDeltaX
-                var dy = event.scrollDeltaY
-                if (dx == 0 && dy == 0 && lastWindow == event.windowId) {
-                    if (previousX >= 0 && event.scrollX >= 0) dx = event.scrollX - previousX
-                    if (previousY >= 0 && event.scrollY >= 0) dy = event.scrollY - previousY
-                    if (dx == 0 && dy == 0 && lastIndex >= 0 && event.fromIndex >= 0) {
-                        dy = (event.fromIndex - lastIndex).coerceIn(-4, 4) * (64 * resources.displayMetrics.density).toInt()
+            TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
+                val a = event.fromIndex
+                val b = event.toIndex
+                if (a < 0 || b < 0) return
+                if (a == b) {
+                    if (selection?.window == event.windowId) {
+                        selection = null
+                        lookup?.cancel()
+                        dispatch(CatSignal.EndSelection)
                     }
+                    return // Ignore caret movement, including typing.
                 }
-                lastWindow = event.windowId
-                previousX = event.scrollX
-                previousY = event.scrollY
-                lastIndex = event.fromIndex
-                if (dx != 0 || dy != 0) {
-                    lookup?.cancel()
-                    dispatch(CatSignal.Scroll(dx, dy))
-                }
+                val previous = selection?.takeIf { it.window == event.windowId }
+                selection = Selection(event.windowId, a, b)
+                val movingStart = previous != null && previous.start != a && previous.end == b
+                val edge = if (movingStart) a else b
+                val index = if (edge == maxOf(a, b)) edge - 1 else edge
+                lastAction = now
+                resolve(event, pkg, dispatch, index)
             }
-            TYPE_WINDOW_CONTENT_CHANGED, TYPE_VIEW_SELECTED -> {
-                if (event.className?.toString()?.endsWith("ProgressBar") != true) {
-                    val stateChanged = Build.VERSION.SDK_INT >= 30 &&
-                        event.contentChangeTypes and CONTENT_CHANGE_TYPE_STATE_DESCRIPTION != 0
-                    if (stateChanged || event.eventType == TYPE_VIEW_SELECTED) resolve(event, own, dispatch)
+            TYPE_VIEW_CLICKED, TYPE_VIEW_LONG_CLICKED -> {
+                // Selection handles may also emit a long click after reporting the exact range.
+                if (selection != null && now - lastAction < 220) return
+                selection = null
+                lastAction = now
+                resolve(event, pkg, dispatch)
+            }
+            TYPE_VIEW_SCROLLED -> {
+                hint?.cancel()
+                if (selection == null && now - lastAction > 180) lookup?.cancel()
+                anchors = null
+                lastScroll = now
+                dispatch(scroll(event, now))
+            }
+            TYPE_WINDOW_CONTENT_CHANGED, TYPE_VIEW_SELECTED, TYPE_VIEW_FOCUSED, TYPE_VIEW_TARGETED_BY_SCROLL -> {
+                if (event.className?.toString()?.endsWith("ProgressBar") == true) {
+                    val done = event.itemCount > 0 && event.currentItemIndex >= event.itemCount
+                    if (done || (now - lastProgress >= 250 && now - maxOf(lastAction, lastScroll) > 450)) {
+                        lastProgress = if (done) 0 else now
+                        dispatch(CatSignal.Progress(!done))
+                    }
                     return
                 }
-                val done = event.itemCount > 0 && event.currentItemIndex >= event.itemCount
-                if (done || now - lastProgress >= 250L) {
-                    lastProgress = if (done) 0L else now
-                    dispatch(CatSignal.Progress(!done))
+                val state = Build.VERSION.SDK_INT >= 30 && event.contentChangeTypes and CONTENT_CHANGE_TYPE_STATE_DESCRIPTION != 0
+                val subtree = type == TYPE_WINDOW_CONTENT_CHANGED && event.contentChangeTypes and CONTENT_CHANGE_TYPE_SUBTREE != 0
+                if (type == TYPE_WINDOW_CONTENT_CHANGED && !state && !subtree && event.contentChangeTypes != 0) return
+                if (now - lastAction < 210 || now - lastScroll < 150 || hint?.isActive == true) return
+                if (subtree && now - lastHint < 85) return
+                lastHint = now
+                // A weak hint must never cancel an in-flight click or selection lookup.
+                hint = query(event, pkg, dispatch, fallback = null) { node ->
+                    if (node == null || node.isEditable) return@query null
+                    when {
+                        subtree && node.isScrollable -> sampleRows(node, now)
+                        subtree && !state -> null
+                        type == TYPE_VIEW_FOCUSED && !node.isClickable -> null
+                        type == TYPE_WINDOW_CONTENT_CHANGED && !node.isCheckable && !(state && node.isClickable) -> null
+                        else -> bounds(node)?.let { b ->
+                            if (large(b)) null else if (type == TYPE_VIEW_TARGETED_BY_SCROLL)
+                                CatSignal.Direct(Gesture.TRACK, b.exactCenterX(), b.exactCenterY())
+                            else CatSignal.Point(b.exactCenterX(), b.exactCenterY())
+                        }
+                    }
                 }
             }
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun resolve(event: AccessibilityEvent, own: Boolean, dispatch: (CatSignal) -> Unit) {
-        // A node query can wait for the source application. Never perform that IPC on the UI thread.
-        lookup?.cancel()
-        val copy = AccessibilityEvent.obtain(event)
-        lookup = scope.launch {
-            try {
-                val point = withContext(queries) {
-                    if (SystemClock.uptimeMillis() - copy.eventTime > 850) return@withContext null
-                    val node = try {
-                        if (Build.VERSION.SDK_INT >= 33) copy.getSource(0) else copy.source
-                    } catch (_: RuntimeException) { null } ?: return@withContext null
-                    try {
-                        if (node.isPassword || node.isEditable || !node.isVisibleToUser) return@withContext null
-                        if (copy.eventType == TYPE_WINDOW_CONTENT_CHANGED && !node.isCheckable && !node.isClickable) return@withContext null
-                        val b = Rect()
-                        node.getBoundsInScreen(b)
-                        val m = resources.displayMetrics
-                        if (!b.intersect(0, 0, m.widthPixels, m.heightPixels) || b.isEmpty ||
-                            (b.width() > m.widthPixels * .92f && b.height() > m.heightPixels * .75f)) null
-                        else CatSignal.Point(b.exactCenterX(), b.exactCenterY(), copy.eventType == TYPE_VIEW_LONG_CLICKED)
-                    } finally {
-                        if (Build.VERSION.SDK_INT < 33) node.recycle()
-                    }
-                }
-                if (point != null && app.scrollTarget.value === dispatch && allowed(own) &&
-                    SystemClock.uptimeMillis() - copy.eventTime <= 850) dispatch(point)
-            } finally {
-                if (Build.VERSION.SDK_INT < 33) copy.recycle()
+    private fun scroll(e: AccessibilityEvent, now: Long): CatSignal.Scroll {
+        val key = "${e.windowId}/${e.className}"
+        if (lists.size >= 12 && key !in lists) lists.clear()
+        val next = ScrollPosition(e.scrollX, e.scrollY, e.fromIndex, e.toIndex, now)
+        val old = lists.put(key, next)?.takeIf { now - it.time < 8000 }
+        // AccessibilityRecord initializes both delta fields to UNDEFINED (-1). It also
+        // uses zero offsets for index-only adapters. Never turn missing data into drift.
+        var dx = if (Build.VERSION.SDK_INT >= 28) e.scrollDeltaX else 0
+        var dy = if (Build.VERSION.SDK_INT >= 28) e.scrollDeltaY else 0
+        if (dx == -1 && dy == -1) { dx = 0; dy = 0 }
+        fun difference(current: Int, previous: Int) = if (current >= 0 && previous >= 0) current - previous else 0
+        if (dx == 0 && dy == 0 && old != null) {
+            dx = difference(next.x, old.x)
+            dy = difference(next.y, old.y)
+            if (dx == 0 && dy == 0) {
+                val rows = difference(next.first, old.first).takeIf { it != 0 } ?: difference(next.last, old.last)
+                dy = rows.coerceIn(-5, 5) * (64 * metrics.density).toInt()
             }
+        }
+        if (old == null && dx == 0 && dy == 0) {
+            // First absolute-only report. Use the top/bottom boundary if available.
+            val step = (80 * metrics.density).toInt()
+            when {
+                next.x > 0 && next.y == 0 -> dx = minOf(next.x, step)
+                next.y > 0 || next.first > 0 -> dy = step
+                e.maxScrollY > 0 || (next.first == 0 && next.last in 1 until e.itemCount - 1) -> dy = -step
+                e.maxScrollX > 0 -> dx = -step
+            }
+        }
+        return CatSignal.Scroll(dx, dy)
+    }
+
+    private fun resolve(event: AccessibilityEvent, pkg: String, dispatch: (CatSignal) -> Unit, index: Int? = null) {
+        hint?.cancel()
+        lookup?.cancel()
+        val hold = index != null || event.eventType == TYPE_VIEW_LONG_CLICKED
+        val count = event.itemCount
+        val fallback = CatSignal.AtCat(hold)
+        lookup = query(event, pkg, dispatch, fallback) { node ->
+            if (node == null) return@query fallback
+            if (node.isEditable && !hold) return@query null
+            val b = bounds(node) ?: return@query fallback
+            if (index != null) {
+                val box = characterBox(node, index)
+                if (box != null && box.intersect(RectF(b))) {
+                    return@query CatSignal.Point(box.centerX(), box.centerY(), true)
+                }
+                if (count > index && !large(b)) {
+                    val fraction = ((index + .5f) / count).coerceIn(.06f, .94f)
+                    return@query CatSignal.Point(b.left + fraction * b.width(), b.exactCenterY(), true)
+                }
+            }
+            if (large(b)) fallback else CatSignal.Point(b.exactCenterX(), b.exactCenterY(), hold)
+        }
+    }
+
+    private fun bounds(node: AccessibilityNodeInfo): Rect? {
+        val b = Rect()
+        node.getBoundsInScreen(b)
+        return b.takeIf { !it.isEmpty && it.intersect(0, 0, metrics.widthPixels, metrics.heightPixels) }
+    }
+
+    private fun large(b: Rect) = b.width() > metrics.widthPixels * .92f && b.height() > metrics.heightPixels * .75f
+
+    @Suppress("DEPRECATION")
+    private fun characterBox(node: AccessibilityNodeInfo, index: Int): RectF? {
+        val key = EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
+        if (key !in node.availableExtraData) return null
+        val args = Bundle().apply {
+            putInt(EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, index)
+            putInt(EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, 1)
+        }
+        if (!node.refreshWithExtraData(key, args)) return null
+        return (node.extras.getParcelableArray(key)?.firstOrNull() as? RectF)?.let { RectF(it) }
+    }
+
+    // Some lists only invalidate a subtree. Compare two stable, non-editable row bounds
+    // in the same viewport, never traverse the window or treat arbitrary redraws as taps.
+    @Suppress("DEPRECATION")
+    private suspend fun sampleRows(node: AccessibilityNodeInfo, now: Long): CatSignal? {
+        val outer = bounds(node) ?: return null
+        val rows = mutableMapOf<Int, Rect>()
+        for (i in 0 until minOf(node.childCount, 4)) {
+            val row = (if (Build.VERSION.SDK_INT >= 33) node.getChild(i, 0) else node.getChild(i)) ?: continue
+            try {
+                if (!row.isPassword && !row.isEditable && row.isVisibleToUser) {
+                    val rect = Rect()
+                    row.getBoundsInScreen(rect)
+                    if (Rect.intersects(rect, outer)) rows[row.hashCode()] = rect
+                }
+            } finally { if (Build.VERSION.SDK_INT < 33) row.recycle() }
+        }
+        val current = Anchors(node.hashCode(), outer, rows, now)
+        val old = withContext(Dispatchers.Main.immediate) { anchors.also { anchors = current } }
+        if (old == null || old.list != current.list || old.bounds != outer || now - old.time > 480) return null
+        val shifts = rows.mapNotNull { (id, box) ->
+            val prior = old.rows[id] ?: return@mapNotNull null
+            if (prior.width() != box.width() || prior.height() != box.height()) return@mapNotNull null
+            CatSignal.Scroll(prior.left - box.left, prior.top - box.top)
+        }
+        return shifts.firstOrNull { (it.dx != 0 || it.dy != 0) && shifts.count { other -> other == it } >= 2 }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun query(event: AccessibilityEvent, pkg: String, dispatch: (CatSignal) -> Unit,
+                      fallback: CatSignal?, read: suspend (AccessibilityNodeInfo?) -> CatSignal?): Job {
+        val copy = AccessibilityEvent.obtain(event)
+        return scope.launch {
+            try {
+                val signal = withContext(queries) {
+                    if (SystemClock.uptimeMillis() - copy.eventTime > 850) return@withContext null
+                    try {
+                        val node = if (Build.VERSION.SDK_INT >= 33) copy.getSource(0) else copy.source
+                        try {
+                            if (node != null && (node.isPassword || node.packageName?.toString() != pkg ||
+                                    (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive))) null
+                            else read(node)
+                        } finally { if (node != null && Build.VERSION.SDK_INT < 33) node.recycle() }
+                    } catch (_: RuntimeException) { fallback }
+                }
+                if (signal != null && app.scrollTarget.value === dispatch && lastPackage == pkg && allowed(pkg) &&
+                    SystemClock.uptimeMillis() - copy.eventTime <= 850) dispatch(signal)
+            } finally { if (Build.VERSION.SDK_INT < 33) copy.recycle() }
         }
     }
 

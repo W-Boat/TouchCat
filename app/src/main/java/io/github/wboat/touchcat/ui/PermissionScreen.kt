@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,9 +36,12 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
+import top.yukonga.miuix.kmp.icon.extended.Alarm
+import top.yukonga.miuix.kmp.icon.extended.Layers
+import top.yukonga.miuix.kmp.icon.extended.SearchDevice
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -106,23 +110,22 @@ internal fun PermissionScreen(model: AccessModel, manage: (Grant) -> Unit, onClo
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!unavailable) {
-                    if (!state.overlay) TextButton(
-                        text = stringResource(R.string.access_grant_overlay), modifier = Modifier.fillMaxWidth(),
-                        onClick = { apply(Grant.OVERLAY) },
-                    )
-                    if (!state.notifications && Build.VERSION.SDK_INT >= 33) TextButton(
-                        text = stringResource(R.string.access_grant_notifications), modifier = Modifier.fillMaxWidth(),
-                        onClick = { apply(Grant.NOTIFICATIONS) },
-                    )
-                    TextButton(
-                        text = stringResource(R.string.access_check), modifier = Modifier.fillMaxWidth(),
-                        onClick = { apply(Grant.CHECK) },
-                    )
+                    if (!state.overlay) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.access_overlay), modifier = Modifier.weight(1f))
+                        IconAction(MiuixIcons.Layers, R.string.access_grant_overlay, primary = true) { apply(Grant.OVERLAY) }
+                    }
+                    if (!state.notifications && Build.VERSION.SDK_INT >= 33) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.access_notifications), modifier = Modifier.weight(1f))
+                        IconAction(MiuixIcons.Alarm, R.string.access_grant_notifications, primary = true) { apply(Grant.NOTIFICATIONS) }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.access_check), modifier = Modifier.weight(1f))
+                        IconAction(MiuixIcons.SearchDevice, R.string.access_check, primary = true) { apply(Grant.CHECK) }
+                    }
                 }
-                TextButton(
-                    text = stringResource(R.string.settings_close), modifier = Modifier.fillMaxWidth(),
-                    onClick = { selected = null },
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    IconAction(MiuixIcons.Basic.Close, android.R.string.cancel) { selected = null }
+                }
             }
         }
     }

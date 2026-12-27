@@ -52,6 +52,14 @@ void checkClips() {
     bool meow = false;
     for (int j = 0; j < 40; ++j) meow |= c.update(0.016, 1216 + j * 16).pose.fx.meow > 0.1;
     check(meow, "No MEOW after triple tap");
+    for (int direction : {1, -1}) {
+        cat::CatController scroller(80, 90);
+        scroller.press(cat::PawSide::Left, 80, 90, 1000);
+        scroller.scroll(0, direction * 80, 1010);
+        check(std::string_view(scroller.update(0.016, 1026).state) == "roll", "Swipe did not start a roll");
+        for (int j = 0; j < 96; ++j) scroller.update(0.016, 1042 + j * 16);
+        check(std::string_view(scroller.update(0.016, 2578).state) != "roll", "Swipe left cat rolling");
+    }
 }
 
 void checkEngine() {

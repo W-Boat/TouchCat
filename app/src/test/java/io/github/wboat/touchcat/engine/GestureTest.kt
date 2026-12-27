@@ -54,6 +54,15 @@ class GestureTest {
         assertEquals(listOf(Gesture.YARN, Gesture.MOVE, Gesture.CANCEL), actions)
     }
 
+    @Test fun selectedYarnStartsOnDownWithoutLongPress() {
+        input.allowYarn = false
+        input.down(2, 50f, 80f, 10, yarnToy = true)
+        input.hold(650)
+        input.move(98f, 80f, 660)
+        input.up(98f, 80f, 670)
+        assertEquals(listOf(Gesture.YARN, Gesture.MOVE, Gesture.RELEASE), actions)
+    }
+
     @Test fun yarnDisabledKeepsDrag() {
         input.allowYarn = false
         input.down(2, 50f, 80f, 10)

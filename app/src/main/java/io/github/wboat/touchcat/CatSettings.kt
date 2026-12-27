@@ -33,6 +33,7 @@ internal data class CatSettings(
     val yarn: Boolean = true,
     val funEnabled: Boolean = true,
     val powerSaving: Boolean = false,
+    val hideFromRecents: Boolean = false,
     val follow: FollowMode = FollowMode.WINDOW,
     val windowOpacity: Int = 100,
     val scrollOpacity: Int = 100,
@@ -43,6 +44,7 @@ internal data class CatSettings(
     val cropZoom: Float = 1f,
     val apps: Set<String>? = null,
 ) {
+    val yarnToy get() = toy == 3
     val opacity get() = when (follow) {
         FollowMode.WINDOW -> windowOpacity
         FollowMode.SCROLL -> scrollOpacity
@@ -62,6 +64,7 @@ class TouchCatApp : Application() {
     private val yarn = booleanPreferencesKey("yarn")
     private val funEnabled = booleanPreferencesKey("fun")
     private val powerSaving = booleanPreferencesKey("power_saving")
+    private val hideFromRecents = booleanPreferencesKey("hide_from_recents")
     private val follow = intPreferencesKey("follow_mode")
     private val windowOpacity = intPreferencesKey("window_opacity")
     private val scrollOpacity = intPreferencesKey("scroll_opacity")
@@ -96,10 +99,11 @@ class TouchCatApp : Application() {
             liveSettings.value = CatSettings(
                 coat = p[coat]?.takeIf { it in 0..3 } ?: defaults.coat,
                 size = p[size]?.takeIf { it in 0..2 } ?: defaults.size,
-                toy = p[toy]?.takeIf { it in 0..2 } ?: defaults.toy,
+                toy = p[toy]?.takeIf { it in 0..3 } ?: defaults.toy,
                 yarn = p[yarn] ?: defaults.yarn,
                 funEnabled = p[funEnabled] ?: defaults.funEnabled,
                 powerSaving = p[powerSaving] ?: defaults.powerSaving,
+                hideFromRecents = p[hideFromRecents] ?: defaults.hideFromRecents,
                 follow = FollowMode.entries.getOrNull(p[follow] ?: 0) ?: FollowMode.WINDOW,
                 windowOpacity = (p[windowOpacity] ?: 100).coerceIn(10, 100),
                 scrollOpacity = (p[scrollOpacity] ?: 100).coerceIn(10, 100),
@@ -120,6 +124,7 @@ class TouchCatApp : Application() {
                         it[yarn] = value.yarn
                         it[funEnabled] = value.funEnabled
                         it[powerSaving] = value.powerSaving
+                        it[hideFromRecents] = value.hideFromRecents
                         it[follow] = value.follow.ordinal
                         it[windowOpacity] = value.windowOpacity
                         it[scrollOpacity] = value.scrollOpacity

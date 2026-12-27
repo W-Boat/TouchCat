@@ -32,7 +32,9 @@ import kotlin.math.roundToInt
 internal sealed interface CatSignal {
     data class Scroll(val dx: Int, val dy: Int) : CatSignal
     data class Point(val x: Float, val y: Float, val hold: Boolean = false) : CatSignal
-    data class Track(val x: Float, val y: Float) : CatSignal
+    data class AtCat(val hold: Boolean) : CatSignal
+    data class Direct(val action: Int, val x: Float, val y: Float) : CatSignal
+    data object EndSelection : CatSignal
     data class Progress(val active: Boolean) : CatSignal
 }
 
@@ -72,7 +74,8 @@ internal class OverlayWindows(
     private val hitRegion = Region()
     private val origin = IntArray(2)
     private val handler = Handler(Looper.getMainLooper())
-    private val release = Runnable { cat.renderer?.input(Gesture.RELEASE, 0f, 0f, SystemClock.uptimeMillis()) }
+    private var holding = false
+    private val release = Runnable { finishHold(Gesture.RELEASE) }
     private val unit = (12 * density).roundToInt().coerceAtLeast(1)
     private var lastScroll = 0L
     private var aimX = screen.width() * 0.5f
@@ -108,53 +111,95 @@ internal class OverlayWindows(
     }
 
     fun update(settings: CatSettings) {
+        if (holding && ((!settings.yarn && !settings.yarnToy) || settings.size != cat.settings.size)) finishHold(Gesture.CANCEL)
         if (settings.size != cat.settings.size) catArea.setEmpty()
         cat.settings = settings
+    }
+
+    private fun finishHold(action: Int) {
+        handler.removeCallbacks(release)
+        if (holding) cat.renderer?.input(action, 0f, 0f, SystemClock.uptimeMillis())
+        holding = false
+    }
+
+    private fun aim(x: Float, y: Float) {
+        if (cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
+        aimX = (x - origin[0]).coerceIn(0f, screen.width().toFloat())
+        aimY = (y - origin[1]).coerceIn(0f, screen.height().toFloat())
+    }
+
+    private fun point(hold: Boolean, automatic: Boolean, now: Long) {
+        handler.removeCallbacks(release)
+        val yarn = hold && (cat.settings.yarn || cat.settings.yarnToy)
+        val action = when {
+            !yarn -> Gesture.CHASE_TAP
+            holding -> Gesture.MOVE
+            else -> Gesture.YARN
+        }
+        holding = yarn
+        cat.renderer?.input(action, aimX / density, aimY / density, now)
+        if (automatic && yarn) handler.postDelayed(release, 1150)
     }
 
     fun follow(signal: CatSignal) {
         if (closed || !scrollMode) return
         val now = SystemClock.uptimeMillis()
         val renderer = cat.renderer ?: return
-        if (signal is CatSignal.Progress) {
-            renderer.input(if (signal.active) Gesture.LOADING else Gesture.LOADED, 0f, 0f, now)
-            return
-        }
-        handler.removeCallbacks(release)
         when (signal) {
+            is CatSignal.Progress -> if (!holding) {
+                renderer.input(if (signal.active) Gesture.LOADING else Gesture.LOADED, 0f, 0f, now)
+            }
             is CatSignal.Point -> {
-                if (cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
-                aimX = (signal.x - origin[0]).coerceIn(0f, screen.width().toFloat())
-                aimY = (signal.y - origin[1]).coerceIn(0f, screen.height().toFloat())
-                lastScroll = now
-                val yarn = signal.hold && cat.settings.yarn
-                renderer.input(if (yarn) Gesture.YARN else Gesture.CHASE_TAP, aimX / density, aimY / density, now)
-                if (yarn) handler.postDelayed(release, 800)
+                aim(signal.x, signal.y)
+                point(signal.hold, true, now)
             }
+            is CatSignal.AtCat -> point(signal.hold, true, now)
+            CatSignal.EndSelection -> finishHold(Gesture.RELEASE)
             is CatSignal.Scroll -> followScroll(signal.dx, signal.dy, now)
-            is CatSignal.Track -> {
-                if (cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
-                aimX = (signal.x - origin[0]).coerceIn(0f, screen.width().toFloat())
-                aimY = (signal.y - origin[1]).coerceIn(0f, screen.height().toFloat())
-                renderer.input(Gesture.TRACK, aimX / density, aimY / density, now)
+            is CatSignal.Direct -> {
+                val previousX = aimX
+                val previousY = aimY
+                if (signal.action != Gesture.CANCEL) aim(signal.x, signal.y)
+                when (signal.action) {
+                    Gesture.RELEASE, Gesture.CANCEL -> finishHold(signal.action)
+                    Gesture.TAP, Gesture.YARN -> point(signal.action == Gesture.YARN, false, now)
+                    Gesture.TRACK -> {
+                        finishHold(Gesture.CANCEL)
+                        renderer.input(Gesture.TRACK, aimX / density, aimY / density, now)
+                    }
+                    Gesture.MOVE -> if (holding) point(true, false, now) else {
+                        renderer.input(Gesture.TRACK, aimX / density, aimY / density, now)
+                        renderer.input(Gesture.SCROLL, (previousX - aimX) / density, (previousY - aimY) / density, now)
+                    }
+                }
             }
-            else -> Unit
         }
     }
 
     private fun followScroll(dx: Int, dy: Int, now: Long) {
         val width = screen.width().toFloat()
         val height = screen.height().toFloat()
-        // Scroll deltas describe the viewport, so content moves in the opposite direction.
-        // A fresh swipe can get the cat moving again after reaching a display edge.
-        if (now - lastScroll > 650) {
-            aimX = aimX.coerceIn(width * .35f, width * .65f)
-            aimY = aimY.coerceIn(height * .35f, height * .65f)
-        }
+        val fresh = now - lastScroll > 400
         lastScroll = now
-        aimX = (aimX - dx.toFloat().coerceIn(-width * .32f, width * .32f)).coerceIn(width * .09f, width * .91f)
-        aimY = (aimY - dy.toFloat().coerceIn(-height * .32f, height * .32f)).coerceIn(height * .12f, height * .94f)
-        cat.renderer?.input(Gesture.TRACK, aimX / density, aimY / density, now)
+        // A list may only say it scrolled. Roll in place until its direction is known.
+        if (dx == 0 && dy == 0) {
+            if (!holding) cat.renderer?.input(Gesture.SCROLL, 0f, 72f, now)
+            return
+        }
+        fun advance(position: Float, delta: Int, extent: Float): Float {
+            if (delta == 0) return position
+            val start = if (fresh && !holding) position.coerceIn(extent * .28f, extent * .72f) else position
+            val min = if (fresh && !holding) minOf(78 * density, extent * .15f) else 0f
+            val distance = kotlin.math.abs(delta.toFloat()).coerceIn(min, extent * .46f)
+            return (start - distance * delta.compareTo(0)).coerceIn(extent * .08f, extent * .92f)
+        }
+        aimX = advance(aimX, dx, width)
+        aimY = advance(aimY, dy, height)
+        // Auto-scrolling during selection must keep the same ball and its velocity.
+        if (holding) point(true, true, now) else {
+            cat.renderer?.input(Gesture.TRACK, aimX / density, aimY / density, now)
+            cat.renderer?.input(Gesture.SCROLL, dx / density, dy / density, now)
+        }
     }
 
     private fun updateHitArea(frame: Sprites) {

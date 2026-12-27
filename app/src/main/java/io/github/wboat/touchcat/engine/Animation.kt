@@ -126,7 +126,9 @@ internal class Animation(
 
     private fun send(action: Int, x: Float, y: Float, time: Long) {
         queue.post {
-            NativeCat.input(handle, action, x.coerceIn(0f, width), y.coerceIn(0f, height), time)
+            // Scroll arguments are signed distances, not a location on the play surface.
+            if (action == Gesture.SCROLL) NativeCat.input(handle, action, x, y, time)
+            else NativeCat.input(handle, action, x.coerceIn(0f, width), y.coerceIn(0f, height), time)
         }
     }
 

@@ -24,7 +24,9 @@ import io.github.wboat.touchcat.overlay.background.decodeWallpaper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Check
+import top.yukonga.miuix.kmp.icon.extended.Reset
 import kotlin.math.roundToInt
 
 @Composable
@@ -56,7 +58,18 @@ internal fun WallpaperCrop(settings: CatSettings, save: (CatSettings) -> Unit, c
         }
         failed = value == null
     }
-    DetailPage(stringResource(R.string.crop_title), close) {
+    DetailPage(stringResource(R.string.crop_title), close, actions = {
+        if (preview != null) {
+            IconAction(MiuixIcons.Reset, R.string.crop_reset) {
+                x = .5f
+                y = .5f
+                zoom = 1f
+            }
+            IconAction(MiuixIcons.Basic.Check, R.string.crop_apply, primary = true) {
+                save(settings.copy(cropX = x, cropY = y, cropZoom = zoom))
+            }
+        }
+    }) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
             val image = preview
             if (failed) Text(stringResource(R.string.wallpaper_media_error))
@@ -83,13 +96,7 @@ internal fun WallpaperCrop(settings: CatSettings, save: (CatSettings) -> Unit, c
             }
         }
         if (preview != null) {
-            Text(stringResource(R.string.crop_hint))
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(text = stringResource(R.string.crop_reset), modifier = Modifier.weight(1f), onClick = { x = .5f; y = .5f; zoom = 1f })
-                TextButton(text = stringResource(R.string.crop_apply), modifier = Modifier.weight(1f), onClick = {
-                    save(settings.copy(cropX = x, cropY = y, cropZoom = zoom))
-                })
-            }
+            Text(stringResource(R.string.crop_hint), modifier = Modifier.padding(bottom = 16.dp))
         }
     }
 }

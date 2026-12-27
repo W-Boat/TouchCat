@@ -7,7 +7,7 @@
 
 namespace touchcat {
 
-enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded };
+enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded, Scroll };
 enum class Toy { FlexibleWand, StaticWand, Laser };
 using FrameInfo = std::array<float, 12>;
 
