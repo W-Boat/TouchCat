@@ -1,6 +1,8 @@
 package io.github.wboat.touchcat.ui
 
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -50,8 +52,19 @@ internal fun WallpaperCrop(settings: CatSettings, save: (CatSettings) -> Unit, c
                         val w = decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toInt()
                         val h = decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toInt()
                         val scale = minOf(1f, 1600f / maxOf(w, h))
-                        decoder.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                            (w * scale).roundToInt(), (h * scale).roundToInt())?.asImageBitmap()
+                        val frameWidth = (w * scale).roundToInt().coerceAtLeast(1)
+                        val frameHeight = (h * scale).roundToInt().coerceAtLeast(1)
+                        val previewFrame = if (Build.VERSION.SDK_INT >= 27) {
+                            decoder.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                frameWidth, frameHeight)
+                        } else {
+                            decoder.getFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
+                                Bitmap.createScaledBitmap(frame, frameWidth, frameHeight, true).also {
+                                    if (it !== frame) frame.recycle()
+                                }
+                            }
+                        }
+                        previewFrame?.asImageBitmap()
                     } finally { decoder.release() }
                 }
             }.getOrNull()

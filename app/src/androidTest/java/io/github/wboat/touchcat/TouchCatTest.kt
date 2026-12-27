@@ -122,6 +122,8 @@ class TouchCatTest {
             assertEquals(1, app.settings.value?.coat)
             device.swipe(device.displayWidth / 2, device.displayHeight * 9 / 10,
                 device.displayWidth / 2, device.displayHeight / 5, 40)
+            val about = By.text(context.getString(R.string.about_title))
+            requireNotNull(device.wait(Until.findObject(about), 5000)).click()
             val licenses = By.text(context.getString(R.string.settings_licenses))
             requireNotNull(device.wait(Until.findObject(licenses), 5000)).click()
             assertTrue(device.wait(Until.hasObject(By.textContains("MIT License")), 6000))

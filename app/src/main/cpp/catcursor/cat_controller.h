@@ -739,9 +739,10 @@ public:
 
         // 3) Pounce butt-wiggle trigger: armed whenever the cat was calm (Idle/Sit/LieDown/Sleep/Groom/TailChase)
         // for >= 0.30s; require BOTH world distance > 135 AND genuine 2D screen distance > 155*GA_ (so small vertical
-        // upward nudges don't false-trigger via 2.67x Z foreshortening), and yield to petting/shaking gestures!
+        // upward nudges don't false-trigger via 2.67x Z foreshortening). Wake can re-arm
+        // a pounce, but an existing tap must reach its destination before any idle trick.
         if (funAnims_ && !kA_ && !headAiming && !pettingOrShaking && startleT_ <= 0.0 &&
-            pA_.name == ClipId::Idle &&
+            pA_.name == ClipId::Idle && !hasQueuedDashPress_ &&
             !j_.active && !mA_.active && !Z_.active && runDur_ < 0.30 &&
             lV_ <= pounceArmedUntil_ && lV_ >= nextPounceMs_) {
             double farDist = std::hypot(N - t_.x, O - t_.z) - oA_;
