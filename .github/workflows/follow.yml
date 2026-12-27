@@ -44,6 +44,8 @@ jobs:
           profile: pixel_4
           disable-animations: true
           script: python3 ci/follow.py ${{ inputs.scope == 'live' && 'live' || 'full' }}
+      - name: Verify external tap, selection and scroll positions
+        run: java -Djava.awt.headless=true ci/follow-fixture/CheckMotion.java
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

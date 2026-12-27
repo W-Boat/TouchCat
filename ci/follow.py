@@ -90,12 +90,15 @@ try:
     print('Reader services', [line.strip()[:650] for line in sh('dumpsys','accessibility').splitlines()
                                if 'Bound services' in line or 'followfixture' in line][:5], flush=True)
     sh('input','tap',820,250)
-    capture('reader-high',1.35)
+    capture('reader-wake',.45)
+    capture('reader-high',1.15)
     sh('input','tap',250,1620)
-    capture('reader-low',1.45)
+    capture('reader-low',1.65)
     sh('input','swipe',265,577,265,577,710)
     capture('reader-selection',.43)
-    sh('input','swipe',429,648,842,719,640)
+    # Android hides selection handles until the floating toolbar finishes entering.
+    time.sleep(1)
+    sh('input','swipe',414,637,843,633,760)
     capture('reader-range',.25)
     capture('reader-release',1.9)
     sh('input','keyevent','BACK')
@@ -119,6 +122,25 @@ try:
     sh('input','tap',250,1620)
     capture('reader-return',1.5)
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
+    # Record the real signed overlay after the timed checks so video encoding cannot affect them.
+    if 'full' in __import__('sys').argv:
+        with subprocess.Popen(['adb','shell','screenrecord','--size','720x1440','--bit-rate','3500000',
+                               '--time-limit','14','/sdcard/follow.mp4']) as video:
+            time.sleep(1)
+            sh('input','tap',820,250)
+            time.sleep(1.45)
+            sh('input','swipe',265,559,265,559,760)
+            time.sleep(1.55)
+            sh('input','swipe',414,620,843,615,725)
+            time.sleep(1.4)
+            sh('input','keyevent','BACK')
+            time.sleep(.4)
+            sh('input','tap',250,1620)
+            time.sleep(1.35)
+            sh('input','swipe',775,1690,775,470,1350)
+            time.sleep(.65)
+            sh('input','swipe',775,470,775,1730,1350)
+            if video.wait(timeout=20) == 0: adb('pull','/sdcard/follow.mp4',out/'follow.mp4')
     if 'live' in __import__('sys').argv: raise SystemExit(0)
     sh('settings','put','secure','enabled_accessibility_services','null')
     sh('am','force-stop',pkg)
@@ -159,9 +181,15 @@ try:
     # Give the system file picker a single known image, without changing the device wallpaper.
     adb('push',out/'08-room.png','/sdcard/Download/Playroom.png')
     sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/Playroom.png')
-    time.sleep(1.2)
+    time.sleep(2)
     tap('Choose image or video')
-    tap('Playroom.png')
+    try:
+        tap('Playroom.png')
+    except AssertionError:
+        # The Recent provider can still be indexing. Browse the actual download directory.
+        tap('Show roots')
+        tap('Downloads')
+        tap('Playroom.png')
     tap('Crop wallpaper')
     capture('11-crop',.8)
     tap('Reset')

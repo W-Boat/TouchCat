@@ -1,0 +1,49 @@
+import java.io.File;
+import javax.imageio.ImageIO;
+
+/** Host-side assertions on screenshots of the fixed, grayscale API 35 fixture only. */
+class CheckMotion {
+    private static class Frame {
+        long catPixels, x, y, yarnPixels, ballX;
+        Frame(String label) throws Exception {
+            var image = ImageIO.read(new File("reports/reader-" + label + ".png"));
+            for (int v = 0; v < image.getHeight(); v++) {
+                for (int u = 0; u < image.getWidth(); u++) {
+                    int c = image.getRGB(u, v);
+                    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                    if (r > 175 && r - g > 54 && g - b > 45 && g > 90 && g < 188) {
+                        catPixels++;
+                        x += u;
+                        y += v;
+                    }
+                    if (r >= 165 && r - g > 31 && r - g < 51 && g - b > 76 && g > 105 && g < 211) {
+                        yarnPixels++;
+                        ballX += u;
+                    }
+                }
+            }
+            x /= Math.max(catPixels, 1);
+            y /= Math.max(catPixels, 1);
+            ballX /= Math.max(yarnPixels, 1);
+            System.out.printf("%s cat=(%d,%d) yarn=%d x=%d%n", label, x, y, yarnPixels, ballX);
+        }
+    }
+    private static void require(boolean test, String message) {
+        if (!test) throw new AssertionError(message);
+    }
+    public static void main(String[] args) throws Exception {
+        Frame high = new Frame("high"), low = new Frame("low");
+        Frame select = new Frame("selection"), range = new Frame("range"), release = new Frame("release");
+        Frame up = new Frame("up-during"), top = new Frame("up-end");
+        Frame down = new Frame("down-during"), bottom = new Frame("down-end");
+        for (Frame f : new Frame[]{high, low, up, top, down, bottom}) {
+            require(f.catPixels > 100, "No calico in reader");
+        }
+        require(Math.abs(high.x - 820) < 190 && Math.abs(high.y - 250) < 240, "Upper button missed");
+        require(Math.abs(low.x - 250) < 190 && Math.abs(low.y - 1620) < 240, "Lower button missed");
+        require(low.y - up.y > 100 && low.y - top.y > 500, "No upward follow");
+        require(down.y - top.y > 100 && bottom.y - top.y > 500, "No downward follow");
+        require(select.yarnPixels > 600 && release.yarnPixels < 400, "Selection yarn did not appear and release");
+        require(range.yarnPixels > 600 && range.ballX - select.ballX > 130, "Yarn did not follow the moving selection");
+    }
+}
