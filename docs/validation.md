@@ -1,5 +1,79 @@
 # TouchCat 验证记录
 
+## 0.7.1 · 壁纸保留、遮挡绘制和跨应用跟随 Beta
+
+[源码 e493c6d](https://github.com/W-Boat/TouchCat/commit/e493c6dc09d38a2ba64dbaef0a3403fc219cff0b) 由 [GitHub Actions](https://github.com/W-Boat/TouchCat/actions/runs/52244283602) 构建。[正式版 APK](https://github.com/W-Boat/TouchCat/releases/download/v0.7.1/TouchCat.apk) 与[签名构建产物](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/artifacts/18029372674)中的 APK 均为 13,533,516 字节。包名 `io.github.wboat.touchcat`，版本号 9，最低 API 26，目标 API 37，支持 `arm64-v8a` 和 `x86_64`。
+
+| 校验项 | SHA-256 |
+| --- | --- |
+| APK | `382b57d89565e59cf08aa104b1a5e00b66d9c10da0e890b838c32e324e48f6ff` |
+| 签名证书 | `db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa` |
+
+已复核 v2 和 v3 签名、两个架构的六个原生库、ZIP 和 ELF 的 16 KB 对齐，以及四份许可。七段 WAV 和两张场景 WebP 的内容摘要与源文件一致，清单未申请网络权限。
+
+### 自动检查
+
+[47 项 JVM 测试](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/job/161560620223)全部通过，0 项跳过。覆盖四种模式下的壁纸设置、遮挡、预览、熄屏和无有效画面尺寸的情况。Lint 有 0 个错误和 13 条警告。[原生动画测试](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/job/161560619822)通过。
+
+| 模拟器 | 设备测试通过次数 | 截图核对 |
+| --- | ---: | --- |
+| [Android 9](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/job/161561862734) | 11 | 圆形启动图标、10 种猫、3 个新动作、3 张壁纸帧 |
+| [Android 15](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/job/161561862733) | 12 | 方圆形启动图标、10 种猫、3 个新动作、3 张壁纸帧 |
+| [Android 17](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/job/161561862789) | 11 | 方圆形启动图标、10 种猫、3 个新动作、3 张壁纸帧 |
+
+设备测试使用调试包。每套系统都通过 [PixelCopy 实测](../app/src/androidTest/java/io/github/wboat/touchcat/WallpaperRenderTest.kt)，用不透明视图挡住 480 × 720 的绘图表面，开启持续绘制后连续读到两张不同的猫咪画面。模拟熄屏后再恢复，跟随模式从全屏改为跨应用，壁纸仍按自身 100% 不透明度绘制。另测了强制停止后持久化的开关。这些检查不测量真机功耗，也不能保证厂商回收壁纸表面后还能继续绘制。
+
+三套系统的[音效测试](../app/src/androidTest/java/io/github/wboat/touchcat/sound/CatSoundsTest.kt)以 45% 增益启动七种声音，并以 62% 增益试听三种猫叫和即时重播。检查了 SoundPool 返回的播放流及回调，未采集扬声器或蓝牙输出。
+
+### 签名包实测
+
+[首次操作](https://github.com/W-Boat/TouchCat/actions/runs/52244757586/job/161562159996)中，上下两个按钮都能跟随。长按首词后，系统选区右边缘已到横坐标 390，连续四张截图都没有出现毛线球，猫仍停在前一个按钮附近。跨应用跟随保留 Beta 标注。
+
+同一签名包在另一台 Android 15 模拟器上[完成全部交互检查](https://github.com/W-Boat/TouchCat/actions/runs/52245882101/job/161565725389)。两次使用相同的[测试脚本](https://github.com/W-Boat/TouchCat/blob/9f442e9375974ee4aa11217622bd798e2c8d8102/ci/follow.py)，分辨率均为 1080 × 2160、360 dpi。[截图和录屏归档](https://github.com/W-Boat/TouchCat/actions/runs/52245882101/artifacts/18030651665)需要登录 GitHub 下载。
+
+| 操作 | 观察结果 |
+| --- | --- |
+| 系统壁纸 | 通过系统文件选择器导入花园截图，裁切后点「设置动态壁纸」，在系统选择器中选「主屏幕」。切换到「拖动悬浮猫」再返回桌面，系统仍报告 TouchCat 壁纸组件，两次截图的相同区域分别有 518,122 和 518,473 个符合草坪颜色的像素 |
+| 遮挡设置 | 开启「遮挡时持续绘制」并截图，随后再次操作关闭。遮挡期间的帧变化由上面的设备测试单独验证 |
+| 预览及光标 | 猫咪大小从 100% 调至 142%，不透明度从 100% 调至 64%，切换到耄耋。全屏点击 (412, 720)，箭头深色区域的左上角为 (413, 722)，外圈为白色描边 |
+| 阅读器选区 | 选区右边缘横坐标从 390 移到 611，毛线球金色区域中心从 385 移到 613，释放后球消失 |
+| 控件与滚动 | 时钟、秒表和启动键跟随通过。右侧虚拟列表向上、向下滚动后，猫身橙色区域的中心分别位于 (830, 818) 和 (839, 1496) |
+
+位置统计只用于确认这一组控件的响应方向。选区末端和毛线球相隔几个像素，不能据此推断全局触点误差。
+
+三段录屏共 652 帧，已逐帧解码核对。跨应用跟随 213 帧，全屏逗猫 281 帧，调试标记 158 帧。模拟器使用英文界面，[首页](../README.md#安装与试玩)的三张截图均来自这次签名包复测。
+
+## 0.7.0 · 操作光标、预览调节、音效与闲时动作
+
+[源码 b7fb59d](https://github.com/W-Boat/TouchCat/commit/b7fb59d6f849eb58d374e9c4f0c03f7b314554e3) 在 [GitHub Actions](https://github.com/W-Boat/TouchCat/actions/runs/52236348618) 构建。[固定签名包](https://github.com/W-Boat/TouchCat/actions/runs/52236348618/artifacts/18025133788)内的 APK 为 13,528,916 字节，包名 `io.github.wboat.touchcat`，版本号 8，最低 API 26，目标 API 37。已核对 v2 与 v3 签名、两个架构的六个原生库的 ZIP 与 ELF 16 KB 对齐、四份许可、两张 WebP 和七段 WAV。清单未申请网络权限。
+
+| 校验项 | SHA-256 |
+| --- | --- |
+| 安装包 | `f04182140560f62edb2bf1c273edd9d9aa74d4ee416bae69609fe205362db9fe` |
+| 签名证书 | `db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa` |
+
+### 自动检查
+
+- [45 项 JVM 测试](https://github.com/W-Boat/TouchCat/actions/runs/52236348618/job/161535427087)全部通过，0 项跳过。Lint 有 0 个错误、13 条警告，涉及平台属性、资源访问、视图构造、点击无障碍、KTX 建议与共享声音对象的静态引用。声音对象只保存应用上下文，最后一个使用者关闭时会清空引用并释放音频池。
+- [原生引擎测试](https://github.com/W-Boat/TouchCat/actions/runs/52236348618/job/161535427110)覆盖 24 段姿态、连续五个休息周期、休息结束后入睡、点击中断、关闭闲时玩耍、弹力棒形变和直杆棒保持笔直。独立桌面测试另按 10 种花色、24 个动作、4 个角度渲染 960 帧，在 43% 进度检查动作编号、非空边界、预乘透明度和暂停定位时无声。
+- 调试包在 [Android 9](https://github.com/W-Boat/TouchCat/actions/runs/52236348618/job/161536418918)、[Android 15](https://github.com/W-Boat/TouchCat/actions/runs/52236348618/job/161536418870)、[Android 17](https://github.com/W-Boat/TouchCat/actions/runs/52236348618/job/161536418937) 模拟器上分别通过 9、10、9 项，共 28 次。每种系统都导出了 10 种不同造型和 3 个不同的新动作姿态。强制停止后重新启动，核对光标开关、四种模式各自的不透明度及既有选项。Root 和 Shizuku 用例只检查已有的权限操作，没有验证跨应用原始输入读取。
+- 音效测试使用 45% 增益解码并启动七种声音，要求每段都获得有效的 SoundPool 流编号。再通过 `CatSounds.preview()` 以 62% 增益试听普通猫、耄耋和熊喵喵，立即重复一次熊喵喵，逐次检查播放成功回调。另测异步加载期间切换静音、解码失败重试、主动试听优先级及超时。未采集真机扬声器或蓝牙输出。
+
+### 固定签名包的实测
+
+在 Android 15 模拟器上安装上面的签名 APK，以 1080 × 2160、360 dpi 运行。无障碍跟随期间仅用系统输入、截图和录屏，不调用会中断服务的控件树检查。下表中的猫位置取自三花身上的橙色像素，用来判断追逐方向。光标尖端和猫的身体不重合。
+
+[首轮完整交互](https://github.com/W-Boat/TouchCat/actions/runs/52237576802/job/161539353661)完成了场景操作和录屏，事后图像检查发现一处漏跟。点击系统时钟页签 1.5 秒后猫还留在 (320, 1623)，后续秒表和启动按钮正常。首轮的预览和全屏操作可查阅[原始截图与录屏](https://github.com/W-Boat/TouchCat/actions/runs/52237576802/artifacts/18027471244)。
+
+| 操作 | 观察结果 |
+| --- | --- |
+| 顶部预览 | 拖动大小滑杆，读数从 100% 变为 134%。切到不透明度，拖动后从 100% 变为 65%。收起后用左下角菜单选择耄耋 |
+| 全屏点按 | 扬声器在「开启」与「静音」间切换。点按 (412, 720)，在落点附近检出 913 个深色像素和 494 个白色像素 |
+| 选字与拖动 | 选区右端从横坐标 390 移到 851，毛球的横坐标从 385 移到 864，释放后不再显示 |
+| 列表滑动 | 猫的纵坐标依次为 1519、921、112、966、1539。上下两次滑动都在抬手前看到移动 |
+
+系统白点、控件中心与推算点的区别见[跨应用跟手评估](global-input.md#光标和系统触点)。模拟器仅覆盖所测应用与设备配置。真实手机的桌面转发、厂商省电机制、触点延迟和扬声器响度仍需实机验证。
+
 ## 0.6.0 · 造型、动作、场景和跨应用调试
 
 [源码 8f4d564](https://github.com/W-Boat/TouchCat/commit/8f4d56469c413a4868f59eb19164f1a7aa8b76f4) 由 [GitHub Actions](https://github.com/W-Boat/TouchCat/actions/runs/52211119833) 构建。[固定签名包](https://github.com/W-Boat/TouchCat/actions/runs/52211119833/artifacts/18016985842)解压后为 13,496,148 字节，包名 `io.github.wboat.touchcat`，版本号 7，支持 `arm64-v8a` 和 `x86_64`。已验证 APK v2 和 v3 签名、原生库 16 KB 对齐、四份许可和无网络权限。两张新增 WebP 与七段 WAV 的内容摘要均与源码相同。

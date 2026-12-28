@@ -1,81 +1,165 @@
-# TouchCat
+<p align="center">
+  <img src="docs/images/touchcat-cover.jpg" width="100%" alt="BoatyLab 的 TouchCat · 在 Android 桌面养一只猫。月夜池畔，三花打盹，烟灰猫抬爪，熊喵喵看着光标，橘猫拨弄毛线球。">
+</p>
+<p align="center">
+  <a href="https://github.com/W-Boat/TouchCat/releases/tag/v0.7.1"><img src="https://img.shields.io/badge/APK-0.7.1-B96932?style=flat" alt="TouchCat 0.7.1 发布说明"></a>
+  <a href="#安装与试玩"><img src="https://img.shields.io/badge/Android-8.0%2B-398766?style=flat&amp;logo=android&amp;logoColor=white" alt="支持 Android 8.0 及以上"></a>
+  <a href="https://github.com/W-Boat/TouchCat/actions/workflows/android.yml"><img src="https://github.com/W-Boat/TouchCat/actions/workflows/android.yml/badge.svg?branch=main" alt="主分支构建状态"></a>
+</p>
+<p align="center">
+  <strong><a href="https://github.com/W-Boat/TouchCat/releases/latest/download/TouchCat.apk">下载 APK</a></strong> · <a href="#跟随方式">四种玩法</a> · <a href="#光标与跨应用跟随">光标精度</a> · <a href="docs/validation.md">验证记录</a>
+</p>
 
-在 Android 上逗一只会追着手指跑的猫。TouchCat 移植了 [CatCursor Native](https://github.com/Nemo-TuTu/CatCursor-Native/tree/faf46fd4c7b3c43f50aeacb0a844e5ffaa9a92af) 的 C++ 动画与绘制引擎，设置界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix/tree/v0.9.4)。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/idle-actions-dark.gif">
+    <img src="docs/images/idle-actions.gif" width="720" alt="原生动画演示，三花踩奶，烟灰猫仰头扑虫，金渐层打哈欠">
+  </picture>
+</p>
 
-## 试用
+## 安装与试玩
 
-**[下载 0.6.0 固定签名版](https://github.com/W-Boat/TouchCat/actions/runs/52211119833/artifacts/18016985842)** · [签名记录](https://github.com/W-Boat/TouchCat/actions/runs/52211119833/job/161455943438) · [Android 15 跟随与全屏实测](https://github.com/W-Boat/TouchCat/actions/runs/52211641267) · [三系统设备测试](https://github.com/W-Boat/TouchCat/actions/runs/52211119833) · [验证记录](docs/validation.md)
+<img align="right" src="docs/images/touchcat.svg" width="76" height="76" alt="TouchCat 蜷睡三花图标">
 
-支持 Android 8.0 及以上的 64 位 ARM 手机和 x86_64 模拟器。登录 GitHub，在[主分支构建记录](https://github.com/W-Boat/TouchCat/actions/workflows/android.yml)下载名称以 `TouchCat-` 开头的成品包。解压后安装 `TouchCat.apk`。从 0.4.0 起主分支发布包使用固定签名。旧调试版与发布版签名不同，首次迁移需卸载旧版，设置和授权将清空。此后可使用同签名的更高版本覆盖安装。
+TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟器。下载并安装 [TouchCat.apk](https://github.com/W-Boat/TouchCat/releases/latest/download/TouchCat.apk)，打开应用就能在顶部预览区逗猫，无需授予特殊权限。
 
-打开应用即可在预览区试玩，无需特殊权限。可选黑猫、橘猫、三花、简州、耄耋、熊喵喵、金渐层、暹罗、奶牛猫和烟灰猫。大小可在 50% 到 180% 之间连续调整，回转图标恢复 100%。旧版三档会按原来的绘制比例换算。玩具包括弹性逗猫棒、静态逗猫棒、小红点和毛线球。
+- **左下角换猫**　从 10 种造型里挑一只。试试耄耋的仰头哈气，或熊喵喵的歪头吐舌。
+- **右下角调外观**　展开滑杆，在「大小」和「不透明度」之间切换。大小可调到 50%～180%，四种模式各自记住 10%～100% 的不透明度。
+- **点按和拖动**　轻点拍爪，三连点叫一声。快速绕圈或折返，猫会晕头转向。长按后拖动毛线球，松开手让它滚出去。
 
-在「动作预览」中选猫，从 21 个动作中挑一个。每次旋转 45 度，点猫或右上角暂停后可以拖动进度条逐段看。耄耋会收耳仰头哈气，熊喵喵会歪头吐舌。下方可单独关掉滚动翻身、三连点叫声、摇晃反应和闲时玩耍，手动预览仍可使用。
+<details>
+<summary>升级旧版与恢复默认大小</summary>
 
-「猫咪音效」默认关闭。开启后可调音量，拍爪、翻滚、毛线球、喵叫、呼噜、哈气和短啾按动作触发。音效使用本地合成的短音频，系统静音、振动、勿扰、通话或媒体音量为零时保持安静。前台自由互动时，TouchCat 收到音量键会触发猫叫动作，系统仍会调节音量。动作预览不会被按键打断。
+从 0.4.0 起，主分支的发布包使用同一张签名证书。安装较新版本可保留已有设置。旧调试版使用另一张证书，首次迁移需要先卸载，原设置和授权会清空。旧版三档大小会按原比例换算，点「外观」中大小旁的回转图标可恢复到 100%。
 
-| 手势 | 动作 |
-| --- | --- |
-| 轻点或快速三连点 | 拍爪，开启趣味动作后可触发喵叫气泡 |
-| 滑动 | 追着玩具跑，快速转圈或折返会晕头转向 |
-| 长按后拖动 | 推毛线球，松手后球会继续滚动。直接选「毛线球」可按下就推 |
-| 停下来 | 坐好、舔爪、打盹 |
+正式版及校验文件在 [Releases](https://github.com/W-Boat/TouchCat/releases)。想提前体验开发版，可登录 GitHub，打开[主分支构建记录](https://github.com/W-Boat/TouchCat/actions/workflows/android.yml)，在最新一次成功构建的 Artifacts 中选择以 `TouchCat-` 开头的压缩包。
+
+</details>
+
+<p align="center">
+  <a href="docs/images/preview.jpg"><img src="docs/images/preview.jpg" width="31%" alt="预览区展开不透明度滑杆"></a>
+  <a href="docs/images/garden.jpg"><img src="docs/images/garden.jpg" width="31%" alt="花园草坪中的光标和逗猫棒"></a>
+  <a href="docs/images/pond.jpg"><img src="docs/images/pond.jpg" width="31%" alt="月夜锦鲤池中的猫咪与动作菜单"></a>
+</p>
 
 ## 跟随方式
 
-在设置页选择「跟随方式」。切换模式会停止上一个悬浮会话。普通模式跟随系统显示节奏，仅省电模式保留每秒 30 帧的上限。实际刷新率由设备、系统策略和渲染负载决定。拖动悬浮猫和跨应用跟随分别保存「猫咪不透明度」，范围为 10% 到 100%。触摸穿透时系统仍会限制整个窗口的最高不透明度。
+| 模式 | 猫会做什么 | 如何开启 |
+| --- | --- | --- |
+| 拖动悬浮猫 | 从猫身上拖动，手指离开小窗后仍可继续逗猫 | 开启「悬浮猫」，允许在其他应用上层显示 |
+| 跨应用跟随（Beta） | 追向按钮，跟着列表翻滚，拖选文字时推球 | Android 9 起，在系统无障碍设置中启用「TouchCat 跨应用跟随（Beta）」，返回开启「悬浮猫」 |
+| 桌面动态壁纸 | 在桌面追着触点跑。部分桌面只转发翻页动作 | 点「设置动态壁纸」，在系统预览里确认应用 |
+| 全屏逗猫 | 在花园草坪、月夜锦鲤池或日光猫屋追逐玩具 | 选择「全屏逗猫」，触摸场地或按左上角播放键 |
 
-| 模式 | 如何使用 |
+### 桌面壁纸会一直保留吗？
+
+**应用后会保留。** 切换跟随方式会结束原来的悬浮会话，已设好的桌面壁纸仍由 Android 管理。可以去全屏逗猫，也可以开启悬浮猫。想停用壁纸时，在系统设置中换一张即可。
+
+在「桌面动态壁纸」里可以选择图片或视频，进入「裁切壁纸」双指缩放、拖动取景，点对勾保存。视频用静帧预览，在桌面静音循环播放。移动或删除原文件后可能需要重新选择。
+
+> 「遮挡时持续绘制」默认关闭。开启后，即使其他应用盖住桌面，猫和视频背景也会继续动，**会增加耗电量**。此时壁纸静音，不响应触摸。熄屏或系统收回绘图表面时暂停。
+
+### 全屏左下角的两根棒有什么区别？
+
+**弹力棒**会随拖动弯曲，松开后回弹。**直杆棒**始终笔直，指到哪里就跟到哪里。旁边还有激光点和毛线球，长按玩具图标可查看用法。选中毛线球后按下就能推。
+
+左上角可以自动逗猫、切换场景或开关音效。右下角的「动作」能切猫、调大小、点播或轮播动作。轻触场地即可接手，点右上角关闭键退出。
+
+<details>
+<summary>24 段动作、闲时互动和 7 种音效</summary>
+
+「动作预览」可以暂停、拖进度条，每次旋转 45 度。开启「趣味动作」中的「闲时自己玩」后，猫在远离边缘的地方坐定，会轮流踩奶、仰头扑虫、舔爪、追尾巴和打哈欠。每次休息选一段，随时可以用手指打断。滚动翻身、三连点叫声和摇晃反应也能单独关闭。
+
+「猫咪音效」默认关闭。打开音效、松开音量滑杆或点扬声器，都可以试听当前猫的叫声。拍爪、翻滚、毛线球、喵叫、呼噜、哈气和短啾均在本机播放。系统静音、振动、勿扰、通话或媒体音量为零时，主动试听会提示原因。
+
+在应用前台自由互动时，按音量键也能触发猫叫动作。系统照常调节音量，动作预览不会被打断。
+
+</details>
+
+## 光标与跨应用跟随
+
+打开「显示光标」后，箭头会在停止操作约 1.15 秒后消失。颜色表示位置的来源。
+
+| 箭头 | 位置依据 |
 | --- | --- |
-| 跨应用跟随 | Android 9 及以上。打开系统无障碍服务「TouchCat 跨应用跟随」，返回后开启「悬浮猫」。点击时追向控件，列表移动时跟随滚动。开启「趣味动作」可翻滚和响应进度条。开启「长按推毛线球」或选择「毛线球」后，选中文字或长按可触发毛线球 |
-| 桌面动态壁纸 | 选择图片或视频后点「裁切壁纸」，双指缩放、拖动取景。右上角的回转箭头重置取景，对勾保存。视频以静帧预览、静音循环播放。首次使用还需点「设置动态壁纸」并在系统预览中确认。部分桌面只转发翻页偏移 |
-| 全屏逗猫 | 左上角播放键开始自动逗猫。旁边的图片键切换花园草坪、月夜锦鲤池、日光猫屋，扬声器键开关音效。底部四个玩具旁边的播放列表键打开「猫咪与动作」，可切猫、调大小、点播或轮播。播放时可暂停和旋转。触碰场地随时接手，右上角关闭键退出 |
-| 拖动悬浮猫 | 开启悬浮后从猫身上拖动，窗口外的操作交给下层应用 |
+| <img src="docs/images/cursor-touch.png" width="16" alt="黑箭头"> 触点 | 预览、全屏或窗口直接收到的触点，也包括桌面转发的触摸 |
+| <img src="docs/images/cursor-control.png" width="16" alt="白箭头"> 控件 | 联动应用上报的控件中心，或选区移动端的字符中心 |
+| <img src="docs/images/cursor-estimate.png" width="16" alt="黄箭头"> 估算 | 根据滑块进度、列表位移或选区范围估算的位置 |
 
-跨应用悬浮猫在 TouchCat 内默认跟随真实触点。打开「在本页测试跨应用跟随」后，直接坐标输入会关闭。外部应用中，猫根据控件边界、选区端点和列表位移行动。拖动选区手柄时，毛球会跟着移动的一端走，停下约一秒后猫会放开球。
+跨应用跟随仍处于 **Beta**。手指点在按钮边缘，猫可能跑向按钮中心。列表松手后还有惯性，猫也可能继续跑。自绘页面或没有上报事件的控件可能没有反应，选中文字时偶尔也会漏跟。
 
-「跟随调试悬浮窗」默认关闭。开启后，另一扇穿透窗口每秒更新猫咪实际出帧数，并显示当前动画、最近处理的操作和位置。绿框表示控件或字符边界，绿圈表示已知目标，黄色虚线圈表示估算的跟随位置。坐标按屏幕像素显示，滚动还显示位移。没有有效位置时显示「无坐标」。操作标记约 2.3 秒后消失。Android 12 起限制多扇窗口的叠加不透明度，因此开调试时猫会变淡。
+想对照真实触点，可从「系统显示点按位置」进入开发者选项，手动打开「显示点按操作」。这个系统开关在退出 TouchCat 后仍会生效。[为什么录屏里的白点更准](docs/global-input.md#光标和系统触点)
 
-「空白处拍爪」默认关闭。开启后，仅在外部联动应用中使用系统的窗口外按下通知，收到点击、选字或滚动等事件后会取消等待。没有控件事件时，猫可在原地拍爪。通知只表示按下过，无法得知手指在哪里或是否已经抬起。自绘页面、输入框、键盘、未上报事件的应用及限制悬浮窗的系统页面可能无响应。惯性滑动也会让猫继续移动。应用不启用触摸探索，不会接管或重放手势。
+<details>
+<summary>选择联动应用、测试跟随和查看调试标记</summary>
 
-在「联动应用」中按名称或包名搜索，可多选、全选或全不选。全不选会停止订阅外部应用，仍可在 TouchCat 内测试。长按裁切页和联动应用页的图标可查看操作名称。关于页提供当前版本、项目主页和开源许可。
+- 「联动应用」支持按名称或包名搜索。全不选会停止订阅外部应用，仍可在本页测试。
+- 在 TouchCat 内，悬浮猫默认跟随手指。开启「在本页测试跨应用跟随」后，改为只响应无障碍事件。
+- 「空白处拍爪」默认关闭。系统只发来窗口外按下通知时，猫可以原地拍爪。通知里没有手指位置。
+- 「跟随调试悬浮窗」显示实际帧率、动作、位置和滚动位移。绿框标出控件或字符边界，绿圈标出目标，黄色虚线圈表示估算。操作标记约 2.3 秒后消失。Android 12 起限制穿透窗口的叠加不透明度，开启调试时猫会变淡。
 
-设置底部的「从最近任务中隐藏 TouchCat」默认关闭。开启后，切到后台时系统最近任务列表会排除本应用的设置页。桌面图标和运行通知仍可打开设置，关闭开关即可恢复。此选项不会停止悬浮猫，也不会阻止系统回收进程。
-
-无障碍服务会请求访问窗口和控件信息，用于识别前台窗口、控件边界及状态。应用不读取文本、注入手势、保存或上传交互事件。停止悬浮后取消订阅。系统文件选择器只授予所选壁纸的读取权限，文件被移动、删除或权限失效时请重新选择。Root 和 Shizuku 不会开启无障碍服务。
-
-## 在其他应用上方玩
-
-打开「悬浮猫」，在系统设置里找到 TouchCat 并允许在其他应用上层显示，返回 TouchCat 后再回到桌面。拖动模式下，手指移出猫窗后仍可继续逗猫，返回设置会暂时收起悬浮猫，离开时恢复。通知里可暂停、继续或停止。暂停会收起猫和调试窗，并停止跨应用事件订阅。也可回到设置关闭悬浮猫。
-
-- Android 13 及以上若拒绝通知权限，通知栏里可能看不到停止按钮，仍可从设置关闭。
-- 系统和部分应用可能禁止悬浮显示。厂商后台限制也可能停止服务，重新打开应用后可手动开启。进程被终止或手机重启后不会自动启动。
-- 应用不申请网络权限。只有跨应用跟随需要用户启用无障碍服务。关于精确指尖跟踪的限制见[跨应用跟手评估](docs/global-input.md)。
+</details>
 
 ## 权限管理
 
-从「悬浮猫」下方打开「权限管理」。如果只想显示猫，直接在「系统设置」中打开悬浮窗即可。Android 13 及以上如需从通知栏停止，再开启通知。授权本身不会启动悬浮猫。
+应用不申请网络权限。只有跨应用跟随需要无障碍服务。它使用控件边界和状态，按需核对前台窗口与焦点，不提取文字，不接管或重放手势，不保存或上传交互事件。壁纸通过系统文件选择器读取选中的文件。
 
-| 入口 | 适用条件 | 操作 |
+<details>
+<summary>悬浮窗、通知、最近任务与省电</summary>
+
+在「权限管理 → 系统设置」中分别开启或撤销权限。Android 13 及以上拒绝通知后，通知栏可能看不到暂停、继续和停止按钮，仍能从设置页关闭悬浮猫。撤销悬浮窗权限会停止悬浮猫。暂停时会收起猫与调试窗，并取消跨应用事件订阅。
+
+「从最近任务中隐藏 TouchCat」只隐藏设置页，仍可从桌面图标或运行通知返回。部分系统页面禁止悬浮。厂商后台限制可能停止服务，重启或进程被回收后要手动开启悬浮猫。
+
+普通模式跟随屏幕刷新节奏。「省电模式」将动画上限设为每秒 30 帧，实际帧率随设备负载变化。
+
+</details>
+
+<details>
+<summary>可选的 Root 和 Shizuku 快捷授权</summary>
+
+| 入口 | 使用条件 | 操作范围 |
 | --- | --- | --- |
-| Root | 设备已有可供应用调用的 `su` 和授权管理器 | 选择「仅验证授权」检查 UID 0，或选择一项权限并确认。每次操作单独调用，执行后退出 |
-| Shizuku | 已启动 [Shizuku 13 或更高版本](https://shizuku.rikka.app/zh-hans/guide/setup/) | 选择一项操作，在 Shizuku 中确认 TouchCat 的请求。支持识别 ADB 和 Root 两种服务身份 |
-| 系统设置 | 不要求 Root 或 Shizuku | 分别检查、开启或撤销悬浮窗与通知权限。Android 12 及以下通过系统页管理通知 |
+| Root | 已有可用的 `su` 和授权管理器 | 验证 UID 0，或单独申请悬浮窗、通知权限，每次操作后退出 |
+| Shizuku | 已启动 [Shizuku 13 或更高版本](https://shizuku.rikka.app/zh-hans/guide/setup/) | 识别 ADB 或 Root 身份，在 Shizuku 中确认单项操作 |
 
-两种快捷方式都会申请高权限，管理器可能记住选择。TouchCat 只对当前用户下的自身应用执行所选操作，并通过系统重新检查是否生效。身份验证不会修改悬浮窗或通知设置。拒绝、超时或服务离线时仍可以使用系统设置，应用不会自行切换到另一种提权方式。
+两种方式只为当前用户的 TouchCat 执行选中的操作。仅验证身份不会修改权限。应用不会自动切换授权方式，也不会借此开启无障碍服务或读取全局触点。Android 12 及以下通过系统页面管理通知。
 
-如需停止授权，请在 Root 管理器或 Shizuku 里撤销 TouchCat 的访问。**撤销快捷授权不会自动撤销之前已生效的 Android 权限**，可在「权限管理 → 系统设置」分别关闭。撤销悬浮窗会停止悬浮猫。
+管理器可能记住授权。撤销 Root 或 Shizuku 访问后，已经生效的 Android 权限仍需在系统设置里单独关闭。
 
-<img src="docs/images/root-options.png" width="260" alt="TouchCat 的 Root 操作选择框"> <img src="docs/images/shizuku-allowed.png" width="260" alt="使用 Shizuku 后，系统确认悬浮窗和通知均已允许">
+<p align="center">
+  <img src="docs/images/root-options.png" width="38%" alt="Root 操作选择框">
+  <img src="docs/images/shizuku-allowed.png" width="38%" alt="Shizuku 授权后实际权限状态">
+</p>
 
-## 工程与验证
+</details>
 
-APK 只由 [GitHub Actions](.github/workflows/android.yml) 构建。主分支单独在 `touchcat-distribution` 环境签名，发布前比对证书 SHA-256。证书指纹为 `db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa`。带 `[apk only]` 的推送只打包和核对签名。常规构建另含测试和 Lint，调试测试包无法覆盖安装到发布版。历史数据见[验证记录](docs/validation.md)。
+## 工程与开源声明
 
-原版的姿态、动作、骨骼、毛线球和光栅化代码保留在 [catcursor](app/src/main/cpp/catcursor)。移植改动包括 Clang 兼容性、透明像素转换、移动端边界与玩具交互。Kotlin 负责触摸、渲染调度、前台服务和设置。详见[初始移植方案](docs/android-port-plan.md)。
+TouchCat 是独立的 Android 移植项目。[C++ 引擎](app/src/main/cpp/catcursor)负责骨骼动画、毛线球和光栅化，Kotlin 负责触摸、渲染调度和系统服务，设置界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix/tree/v0.9.4)。[移植方案](docs/android-port-plan.md) · [构建工作流](.github/workflows/android.yml) · [测试与签名记录](docs/validation.md)
 
-## 开源声明
+<details>
+<summary>构建与证书校验</summary>
 
-[PetCursor](https://github.com/DivXPro/PetCursor/tree/main) 和 [Bitan 的 Cat Cursor 2.0](https://www.catcursor.space/) 提供了宠物选择、动作预览、声音和暂停等功能参考。官网标明作者为 [@bitan_builds](https://x.com/bitan_builds)，列出的平台为 Windows、macOS 和 Linux。TouchCat 是独立的 Android 项目。六款新猫在当前骨架上绘制，耄耋参考真实橘猫，熊喵喵采用原创的瓜帽黑白家猫造型。花园与池塘为原创场景，未打包上述项目的美术、动画文件或录音。七段拟音可用 [Python 脚本](tools/cat_sounds.py) 复现。
+APK 仅由 GitHub Actions 构建。主分支在 `touchcat-distribution` 环境签名，发布前核对证书。常规构建包含原生测试、单元测试、Lint 和设备测试。标记为 `[apk only]` 的推送仅打包并核对签名。
 
-应用内「开源许可」包含 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可和 [Miuix](app/src/main/assets/licenses/Miuix.txt) 的 Apache 2.0 许可。
+下载[最新版校验文件](https://github.com/W-Boat/TouchCat/releases/latest/download/TouchCat.apk.sha256)，与 APK 放在同一目录，运行 `sha256sum -c TouchCat.apk.sha256`。Windows 可运行 `Get-FileHash .\TouchCat.apk` 对照文件中的摘要。
+
+固定签名证书的 SHA-256 为 `db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa`。
+
+0.7.1 的[签名日志](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/job/161561862827)、[三系统设备测试](https://github.com/W-Boat/TouchCat/actions/runs/52244283602)和[签名版操作录屏](https://github.com/W-Boat/TouchCat/actions/runs/52245882101/artifacts/18030651665)均可在 GitHub Actions 查看。
+
+</details>
+
+<details>
+<summary>动作来源、参考项目与许可</summary>
+
+[CatCursor Native 动作表](https://github.com/Nemo-TuTu/CatCursor-Native/blob/faf46fd4c7b3c43f50aeacb0a844e5ffaa9a92af/src/cat_clips.h)包含 21 段独立动作，哈欠在伸懒腰中出现。[cat-cursor-win](https://github.com/zmf678/cat-cursor-win/blob/528457ba4320c003514db91b69f29705c68cfbe7/README.md#L105-L107) 还列出了踩奶、扑蝶等玩法。TouchCat 保留原动作编号，在现有骨架上独立实现了踩奶、仰头扑虫和打哈欠。
+
+[PetCursor](https://github.com/DivXPro/PetCursor/tree/main) 和 [Bitan 的 Cat Cursor 2.0](https://www.catcursor.space/) 提供了宠物选择、动作预览、声音和暂停等功能参考。Cat Cursor 官网标明作者为 [@bitan_builds](https://x.com/bitan_builds)，列出的平台为 Windows、macOS 和 Linux。官网的 16 指可选动物数，未公布完整的动作总数。
+
+新增六款猫在原骨架上绘制。耄耋参考真实橘猫，熊喵喵采用原创的瓜帽黑白猫造型。花园与池塘为原创场景。海报和动作演示采用[舟汐体 Boaty Tide](https://github.com/W-Boat/BoatyTideFont)。海报合绘了四种造型，应用内每次选择一只猫。应用未引入 PetCursor 或 Cat Cursor 2.0 的美术文件、动画文件或录音，七段拟音可用 [Python 脚本](tools/cat_sounds.py) 复现。
+
+应用内「开源许可」收录 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可，以及 [Miuix](app/src/main/assets/licenses/Miuix.txt) 的 Apache 2.0 许可。
+
+</details>
