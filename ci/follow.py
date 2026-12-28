@@ -341,9 +341,14 @@ def upgrade():
     capture('editor-body',1.2)
 
 if 'upgrade' in sys.argv:
+    with (out/'rendering.txt').open('wb') as destination:
+        log = subprocess.Popen(['adb','logcat','-v','threadtime','AndroidRuntime:E','DEBUG:E','libc:F',
+                                'HWUI:W','OpenGLRenderer:W','*:S'],stdout=destination)
     try:
         upgrade()
     finally:
+        log.terminate()
+        log.wait(timeout=8)
         if b'\tdevice' in adb('devices'):
             capture('upgrade-last',.1)
             print(sh('logcat','-d','-s','AndroidRuntime:E')[-1800:])
