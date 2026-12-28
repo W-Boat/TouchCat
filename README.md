@@ -47,9 +47,15 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
 
 「小伙伴」里可以关闭召唤、只保留手动召唤，或让宠物在叫唤和空闲时主动邀请。最多可同时来 4 位伙伴，默认 2 位。每位来宾只接力一次。满员时再次手动召唤，已有伙伴会回应。通常最后一位伙伴获邀约 32 秒后一起离开，打开「让伙伴一直留下」可以延长停留，也可以随时送它们回家。各个画面独立管理来宾，退出后不保存到角色库。
 
-打开「外观 → 外观编辑器」即可边改边看。服饰分 8 个部位，共 29 件。身形页可以改毛色、花纹、眼睛、耳朵、尾巴和头部比例。特效页有雷、火、冰、大地、暗影和星辰，支持调节颜色、强度、轨迹、冷却和减闪。
+点预览区的换装图标可以看图选宠。按物种切换会保留穿戴，选预设会套用整套外观。打开「外观 → 外观编辑器」即可边改边看。8 个部位共 35 件配饰，含四顶新帽子、克苏鲁猫和喵喵虫。身形页可调毛色、花纹、眼色和身体比例。特效页有雷、火、冰、大地、暗影和星辰，可调颜色、强度、轨迹、冷却和减闪。
 
-角色库提供 12 套预设。用加号另存当前外观，点对勾应用已存角色，点星形收藏。更多菜单可以改名、更新和删除。用系统文件选择器导入或导出 JSON，也可以下载[中文预设包](packs/TouchCat-Pets.json)。角色库最多保存 32 个角色，单个导入文件上限为 256 KiB。重复导入会新增副本。文件仅包含角色名称、编号、物种、外观和收藏关系，不包含应用列表、权限、壁纸或访问命令。
+角色库提供 [18 套预设](packs/TouchCat-Pets.json)。用加号另存当前外观，点对勾应用已存角色，点星形收藏。更多菜单可以改名、更新和删除。最多保存 32 个角色，重复导入会新增副本。普通角色包用 JSON，清单上限 256 KiB。
+
+### 用自己的猫
+
+1. 用 [Solstica 的照片贴图工坊](https://github.com/Solstica/CatCursorNew#照片贴图工坊)在本地制作并导出 `.cattex`，也可以试用[公开样例](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254/examples)。
+2. 在 TouchCat 预览区打开选宠，选「导入照片猫贴图 (.cattex)」。支持 CATUV101 的六区贴图和左右独立眼色。选内置物种即可恢复普通毛色。换肤前可先在角色库用加号保存照片猫。
+3. 含照片猫的角色库会导出 ZIP，内含角色清单和去重后的贴图，换手机后可直接导入。分享前请确认愿意公开贴图中的猫咪花纹。应用不会索取制作贴图时的原始照片。
 
 ## 跟随方式
 
@@ -64,7 +70,7 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
 
 切换到全屏或壁纸模式会结束原来的悬浮会话。已设好的桌面壁纸仍由 Android 管理，可以和悬浮宠物一起使用。想停用壁纸时，在系统设置中换一张即可。
 
-在「桌面动态壁纸」里可以选择图片或视频，进入「裁切壁纸」双指缩放、拖动取景，点对勾保存。视频用静帧预览，在桌面静音循环播放。移动或删除原文件后可能需要重新选择。
+在「桌面动态壁纸」里可以直接选日光猫屋、花园草坪或月夜锦鲤池，也可以选图片或视频。选完先进入模式和裁剪页，选择固定或随桌面滚动，双指缩放、拖动取景，点对勾保存。返回会放弃草稿。滚动依赖桌面的翻页回调，图片没有横向余量时可以先放大。视频用静帧预览，在桌面静音循环播放。移动或删除原文件后可能需要重新选择。
 
 > 「遮挡时持续绘制」默认关闭。开启后，即使其他应用盖住桌面，猫和视频背景也会继续动，**会增加耗电量**。此时壁纸静音，不响应触摸。熄屏或系统收回绘图表面时暂停。
 
@@ -177,6 +183,8 @@ APK 仅由 GitHub Actions 构建。主分支在 `touchcat-distribution` 环境�
 
 耄耋参考真实橘猫，熊喵喵采用原创的瓜帽黑白猫造型。花园与池塘为原创场景。海报和动作演示采用[舟汐体 Boaty Tide](https://github.com/W-Boat/BoatyTideFont)。新增动物在现有骨架上绘制。[服饰和特效](app/src/main/cpp/catcursor/dress.h)与[玩具](app/src/main/cpp/catcursor/play/play.cpp)均由程序绘制。应用未引入 PetCursor 或 Cat Cursor 2.0 的美术文件、动画文件或录音。23 条拟音可用 `python tools/cat_sounds.py --check` 逐字节复验。
 
-应用内「开源许可」收录 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可，以及 [Miuix 0.9.4](app/src/main/assets/licenses/Miuix.txt) 和 [kotlinx.serialization 1.9.0](app/src/main/assets/licenses/Kotlinx-Serialization.txt) 的 Apache 2.0 许可。后者附带[上游署名](https://github.com/Kotlin/kotlinx.serialization/blob/v1.9.0/license/NOTICE.txt)。
+感谢 [Solstica/CatCursorNew](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254) 的照片猫格式、体表贴图采样、异瞳和耳尾衔接实现。TouchCat 将贴图拆分为每个绘制实例独立持有，保留访客自己的外观。详见[原项目及上游 MIT 许可](app/src/main/assets/licenses/CatCursorNew.txt)。
+
+应用内「关于 TouchCat → 开源致谢」提供各项目链接。「开源许可」同时收录 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可，以及 [Miuix 0.9.4](app/src/main/assets/licenses/Miuix.txt) 和 [kotlinx.serialization 1.9.0](app/src/main/assets/licenses/Kotlinx-Serialization.txt) 的 Apache 2.0 许可。后者附带[上游署名](https://github.com/Kotlin/kotlinx.serialization/blob/v1.9.0/license/NOTICE.txt)。
 
 </details>

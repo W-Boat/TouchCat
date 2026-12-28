@@ -1,5 +1,11 @@
 # TouchCat 验证记录
 
+## 1.0.0 · 照片猫、选角和配饰复核
+
+[最新编译和签名流水线](https://github.com/W-Boat/TouchCat/actions/runs/52311350271)对应 `377b74e`。宿主 C++ 测试覆盖照片猫贴图颜色、访客和第二引擎隔离、损坏回退、恢复内置毛色。中英文各 10 项 JVM 测试通过，含 ZIP 跨目录导入、共用贴图去重和拒绝不匹配的数据。三个公开样例来自 [Solstica/CatCursorNew](https://github.com/Solstica/CatCursorNew/blob/6b128be449723220a96ed974f61ab233466b6254/examples/README.txt)，未随安装包分发。宿主渲染耗时不能代表手机表现。
+
+[前一轮七任务](https://github.com/W-Boat/TouchCat/actions/runs/52308728976)和[签名版图鉴](https://github.com/W-Boat/TouchCat/actions/runs/52309438380)通过。[壁纸演练](https://github.com/W-Boat/TouchCat/actions/runs/52309427277)在点应用后立即强停，未找到已保存场景。[升级演练](https://github.com/W-Boat/TouchCat/actions/runs/52309450809)在取消导入时仍停留在系统选择器。脚本改为先确认界面已切换，再强停或返回，保留原断言。早期通过记录按提交分别列出。
+
 ## 1.0.0 · 动物接力、角色库和互动玩具
 
 [集成构建](https://github.com/W-Boat/TouchCat/actions/runs/52291345000)对应提交 `56b912c`。GitHub Actions 已通过 Clang 原生回归、88 项 JVM 测试、Lint 及调试包构建。三种系统合计 40 次设备用例执行通过，分别为 Android 9 的 13 项、Android 15 的 14 项、Android 17 的 13 项。三张接力截图都能看到赤狐与灰兔，第二位伙伴分别是金丝熊、小熊、金毛。调试包供测试使用，正式签名验收单列。
