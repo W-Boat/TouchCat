@@ -1306,12 +1306,14 @@ private:
             }
             L_ = {x, y, t};
 
-            // Maintain a lightweight rolling window for fast circle-spin dizziness detection (Issue #8)
-            ring_.push_back({x, y, t});
-            while (ring_.size() > 64 || (ring_.size() > 2 && t - ring_.front().t > 1050.0)) {
-                ring_.pop_front();
+            // Keep a full second of turns even with unbuffered 240+ Hz input.
+            // Only the circle scan is sampled. Reversals below still see every stroke.
+            bool circleHit = false;
+            if (t - ring_.back().t >= 8.0) {
+                ring_.push_back({x, y, t});
+                while (t - ring_.front().t > 1050.0) ring_.pop_front();
+                circleHit = checkCircleFast(t);
             }
-            bool circleHit = checkCircleFast(t);
 
             k_.path += GA;
             double PA = k_.ex - k_.px, Uq = k_.ey - k_.py;

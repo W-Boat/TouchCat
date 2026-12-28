@@ -128,6 +128,31 @@ void checkContinuousDrag() {
             check(stalled == 0, "Continuous drag fell behind its target");
         }
     }
+
+    // A touch panel may send several samples per display frame. A tight circle
+    // must still trigger a spin, and leaving it should resume the chase immediately.
+    for (int hz : {30, 45, 60, 90, 120, 144, 165, 240, 360, 480}) {
+        cat::CatController pet(200, 400, .78);
+        pet.setBounds(400, 800);
+        const int batch = hz > 165 ? hz / 120 : 1;
+        const double dt = double(batch) / hz;
+        bool spun = false;
+        for (int i = 0; i < hz; ++i) {
+            const double angle = cat::TAU * 4 * i / hz;
+            const double now = 1000 + 1000 * i / hz;
+            pet.dragTo(200 + 43 * std::cos(angle), 400 + 43 * std::sin(angle), now);
+            if ((i + 1) % batch) continue;
+            const auto frame = pet.update(dt, now);
+            if (std::string_view(frame.state) != "spinFall") continue;
+            spun = true;
+            const double next = now + dt * 1000;
+            pet.dragTo(330, 100, next);
+            const auto& moved = pet.update(dt, next);
+            check(std::hypot(moved.x - frame.x, moved.y - frame.y) > 5, "Spin held a departing drag");
+            break;
+        }
+        check(spun, "Fast circle lost at high touch sample rate");
+    }
 }
 
 void checkEngine() {
