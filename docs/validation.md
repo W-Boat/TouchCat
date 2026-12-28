@@ -4,9 +4,39 @@
 
 [集成构建](https://github.com/W-Boat/TouchCat/actions/runs/52291345000)对应提交 `56b912c`。GitHub Actions 已通过 Clang 原生回归、88 项 JVM 测试、Lint 及调试包构建。三种系统合计 40 次设备用例执行通过，分别为 Android 9 的 13 项、Android 15 的 14 项、Android 17 的 13 项。三张接力截图都能看到赤狐与灰兔，第二位伙伴分别是金丝熊、小熊、金毛。调试包供测试使用，正式签名验收单列。
 
+### 签名包校验
+
+| 核验项 | 结果 |
+| --- | --- |
+| 构建来源 | [主线 `32115e1`](https://github.com/W-Boat/TouchCat/actions/runs/52294246978) · [Actions 签名产物](https://github.com/W-Boat/TouchCat/actions/runs/52294246978/artifacts/18049622192) |
+| 应用标识 | `io.github.wboat.touchcat` · 1.0.0（10） · 14,079,267 字节 |
+| 安装包 SHA-256 | `e5af02ae6c80bf7a51be0003aff2c72faaddb16a0ab5f54cb2cd2c8d6e99631a` |
+| 证书 SHA-256 | `db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa`，与 0.7.1 一致 |
+| 原生库与资源 | arm64-v8a、x86_64 共 6 个原生库，均满足 16 KB ZIP 和 ELF 对齐。23 条 WAV 和 5 份许可逐一对照仓库内容通过。 |
+
+### 主线回归
+
+主线共 7 个任务通过。首次获取依赖时 Maven Central 返回 HTTP 429，[单元测试和 Lint 重跑](https://github.com/W-Boat/TouchCat/actions/runs/52294246978/job/161732338009)通过。[报告](https://github.com/W-Boat/TouchCat/actions/runs/52294246978/artifacts/18051051822)记录 88 项单元测试、0 失败、0 跳过，Lint 0 错误、16 条警告。
+
+主线 `32115e1` 的模拟器也完成 40 次设备用例，新增通知召唤检查。下表为每台机器的一次短测，原生帧与 Android 窗口统计口径不同。共享云端模拟器使用软件绘制，窗口耗时不可换算成实机触控延迟。PSS 为运行中单次进程内存快照，无法判断长期趋势。
+
+| 系统 | 设备用例 | 原生帧中位数 / P95（毫秒） | 非节电窗口帧中位数 / P95（毫秒） | 悬浮测试 PSS（KiB） |
+| --- | ---: | ---: | ---: | ---: |
+| [Android 9](https://github.com/W-Boat/TouchCat/actions/runs/52294246978/artifacts/18050327807) | 13 | 2.18 / 2.99 | 116.06 / 155.10 | 148,112 |
+| [Android 15](https://github.com/W-Boat/TouchCat/actions/runs/52294246978/artifacts/18048858663) | 14 | 1.74 / 2.68 | 107.21 / 133.74 | 157,923 |
+| [Android 17](https://github.com/W-Boat/TouchCat/actions/runs/52294246978/artifacts/18050365993) | 13 | 2.00 / 7.86 | 123.62 / 151.86 | 144,832 |
+
 原生检查包括 18 种造型、24 个动作和 8 个方向各抽取一帧，逐件穿戴 29 件配饰，比较 6 种特效和减闪输出。玩具在 30、60、120 Hz 回放，修复泡泡消失早于扑抓的问题。声音脚本逐字节核对 23 条 WAV。上述检查不评价听感或实体设备的触控延迟。
 
-旧偏好测试按 0.7.1 的存储键名构造样本，经 AndroidX Preferences 读写。真实覆盖安装使用旧签名包与同证书的 1.0.0 签名包。[验收清单](1.0.0-checklist.md)区分已通过的测试和待实测场景。
+### Android 15 签名包操作记录
+
+旧偏好测试按 0.7.1 的存储键名构造样本，经 AndroidX Preferences 读写。[签名包覆盖安装](https://github.com/W-Boat/TouchCat/actions/runs/52294859545/job/161727096617)从已发布的 0.7.1 选择橘猫，再安装 1.0.0，保留橘猫设置和悬浮窗授权。
+
+[系统文件选择器实测](https://github.com/W-Boat/TouchCat/actions/runs/52296212750/artifacts/18049208992)先取消导入，确认原角色仍可管理。随后导入 12 套预设，应用并收藏「夜航」，重新导出。比较格式标识、角色数组全部字段及收藏列表，均符合预期。重新打开编辑器时模拟器断线，本轮未验证重启后收藏。
+
+[跨应用实测](https://github.com/W-Boat/TouchCat/actions/runs/52296212750/artifacts/18048974675)设为手动召唤，避免其他动物影响三花猫的橙色像素定位。原生选区右缘由 x=390 移到 611，毛线球中心由 x=431 移到 613，释放后金色像素由 4,151 降至 0。上下滚动结束时三花猫中心分别为 y=202 和 1,685。预览大小从 100% 调至 142%，透明度从 100% 调至 66%。返回关联应用列表后，跟随方式一行被顶栏遮住，流程在进入全屏前中断。下载原始截图后单独运行 [CheckMotion](../ci/follow-fixture/CheckMotion.java)，全部位置断言通过。自动来访开启时首次采样未捕捉到毛线球，仍需单独确认。
+
+### 验证边界
 
 [长测采集器](../tools/soak/README.md)通过 18 项离线测试。当前未连接实体设备，未取得 8、24、72 小时观测记录，无法据此判断厂商后台保活、发热、耗电或实际续航。
 
