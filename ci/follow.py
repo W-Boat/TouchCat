@@ -107,7 +107,12 @@ def find(label, scroll=False, description_only=False):
             sh('input','tap',(x+r)//2,(y+b)//2)
             continue
         for node in tree.iter('node'):
-            if node.get('content-desc') == label or (not description_only and node.get('text','').casefold() == label.casefold()):
+            desc = node.get('content-desc', '')
+            # DocumentsUI's grid uses a single description with the name, size and
+            # date. Never select the separate preview action or a partial filename.
+            file_tile = (node.get('package', '').endswith('.documentsui') and
+                         label.endswith(('.png', '.json')) and desc.startswith(label + ', '))
+            if file_tile or desc == label or (not description_only and node.get('text','').casefold() == label.casefold()):
                 x,y,r,b = map(int, re.findall(r'\d+',node.get('bounds')))
                 if r > x and b-y > 18 and b < 2110:
                     return (x+r)//2, (y+b)//2
@@ -753,7 +758,8 @@ def follow():
 
 def studio():
     import base64, io
-    # Use the public-domain sample through DocumentsUI as a real content URI.
+    from PIL import ImageChops, ImageStat
+    # Use the CC0 sample through DocumentsUI as a real content URI.
     html = pathlib.Path('app/src/main/assets/PhotoCoatStudio.html').read_text()
     photos = json.loads(re.search(r'<script[^>]+id="payload"[^>]*>(.*?)</script>', html, re.S).group(1))['photos']
     with Image.open(io.BytesIO(base64.b64decode(photos[1].split(',',1)[1]))) as img:
@@ -764,24 +770,48 @@ def studio():
     tap('Choose a pet')
     tap('Photo coat studio')
     find('Apply coat',description_only=True)
-    capture('studio-selection',.6)
+    def panel(name):
+        capture('studio-'+name,.65)
+        with Image.open(out/('studio-'+name+'.png')) as pic:
+            # On this fixed 1080x2160 AVD the crop excludes the app bar, tabs and card edges.
+            roi = pic.convert('RGB').crop((160,245,920,865))
+        print('Canvas', name, 'contrast', round(ImageStat.Stat(roi.convert('L')).stddev[0],2),flush=True)
+        return roi
+    initial = panel('selection')
     tap('Choose photo',description_only=True)
     try: tap('Chelsea.png')
     except AssertionError:
         tap('Show roots')
         tap('Downloads')
         tap('Chelsea.png')
-    find('My photo')
     find('Apply coat',description_only=True)
+    selected = panel('photo')
+    find('My photo')
     tap('Subtract')
     sh('input','swipe',450,610,540,675,450)
-    capture('studio-stroke',.8)
+    stroke = panel('stroke')
     tap('Undo',description_only=True)
     tap('Color')
+    find('Apply coat',description_only=True)
+    original = panel('original-color')
     tap('Color levels')
     tap('3 levels')
     find('Apply coat',description_only=True)
-    capture('studio-color',.5)
+    toned = panel('color')
+    tap('Texture map')
+    atlas = panel('atlas')
+    tap('Texture map')
+    tap('Select')
+    restored = panel('restored')
+    for name, pic in [('sample',initial),('photo',selected),('color',toned),('atlas',atlas),('return',restored)]:
+        assert ImageStat.Stat(pic.convert('L')).stddev[0] > 14, 'Empty studio canvas: '+name
+    def difference(a,b):
+        return ImageStat.Stat(ImageChops.difference(a,b).convert('L')).mean[0]
+    assert difference(initial,selected) > 12, 'Picker did not change the photo'
+    assert difference(selected,stroke) > .1, 'Brush did not update the visible mask'
+    assert difference(selected,restored) < 4, 'Selection did not survive the tab change and undo'
+    assert difference(selected,toned) > 6 and difference(original,toned) > .25, 'Color preview did not update'
+    print('Selected photo, stroke, adjusted image and atlas pixels verified',flush=True)
     tap('Preview')
     find('Brighten eye colors')
     capture('studio-preview',1)
@@ -814,10 +844,18 @@ def wardrobe():
         find('Call a friend')
         tree = ET.fromstring(sh('cat','/sdcard/ui.xml'))
         assert not any(n.get('content-desc') == 'Send one friend home' for n in tree.iter('node'))
+    # The automated UI dumps can outlast the normal 32-second visit on a loaded AVD.
+    tap('Let friends stay',True)
+    time.sleep(1)
+    restart_settings()
     tap('Choose a pet')
     tap('Presets')
     find('No preset')
     capture('wardrobe-presets',.6)
+    tap('Show hand-drawn presets')
+    find('Night Flight')
+    tap('Hide hand-drawn presets')
+    find('Show hand-drawn presets')
     tap('Thunderstep')
     find('Choose a pet')
     capture('wardrobe-thunder',.5)
@@ -843,6 +881,16 @@ def wardrobe():
     tap('Full screen')
     visits('fullscreen')
     print('Hero, try-on, no preset and both guest dismissal controls verified',flush=True)
+    restart_settings()
+    tap('Always match display refresh rate',True)
+    capture('refresh-synced',.7)
+    tap('Always match display refresh rate',True)
+    tap('Frame limit for this mode',True)
+    capture('refresh-options',.7)
+    tap('90 fps')
+    find('90 fps')
+    capture('refresh-capped',.7)
+    print('Display sync and explicit frame limit verified',flush=True)
 
 def gallery():
     tap('Choose a pet')
@@ -852,6 +900,7 @@ def gallery():
     find('Choose a pet')
     tap('Choose a pet')
     tap('Presets')
+    tap('Show hand-drawn presets')
     find('Night Flight')
     capture('presets',.8)
     for name, tag in [('Cthulhu Cat','cthulhu'), ('Meowbug','meowbug'), ('Midnight Host','host')]:
@@ -863,6 +912,7 @@ def gallery():
         if tag != 'host':
             tap('Choose a pet')
             tap('Presets')
+            tap('Show hand-drawn presets')
     restart_settings()
     tap('Appearance editor',True)
     tap('Library')
