@@ -28,7 +28,11 @@ def capture_selection():
     # A single PNG encode can outlast the entire ball animation on a busy runner.
     # Capture raw frames on-device after one gesture, before transferring any data.
     samples = [f'/data/local/tmp/selection-{i}.raw' for i in range(7)]
-    elapsed = sh('input swipe 265 559 265 559 760; ' + '; sleep .13; '.join('cat /proc/uptime; screencap ' + f for f in samples))
+    # A stationary long press has no MOVE stream. Keep the reader free to answer
+    # the character-location query while Android opens its text selection toolbar.
+    elapsed = sh('input touchscreen motionevent DOWN 265 559; sleep .76; '
+                 'input touchscreen motionevent UP 265 559; ' +
+                 '; sleep .13; '.join('cat /proc/uptime; screencap ' + f for f in samples))
     print('Selection capture times', elapsed.splitlines(), flush=True)
     used = False
     for frame, path in enumerate(samples):
@@ -36,10 +40,14 @@ def capture_selection():
         screen.save(out / f'selection-frame-{frame}.png')
         area = screen.crop((0,680,1080,985))
         gold = sum(1 for r,g,b in area.getdata() if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211)
-        print('Selection sample', frame, gold, flush=True)
-        if not used and gold > 600 and 350 <= selection_edge(f'selection-frame-{frame}') <= 450:
+        edge = selection_edge(f'selection-frame-{frame}')
+        print('Selection sample', frame, 'edge', edge, 'yarn', gold, flush=True)
+        if not used and gold > 600 and 350 <= edge <= 450:
             screen.save(out / 'reader-selection.png')
             used = True
+    if not used:
+        print(sh('logcat','-d','-t','350','-s','Choreographer:I','InputDispatcher:W',
+                 'AccessibilityInteractionClient:W','TextClassifier:W')[-1600:], flush=True)
     assert used, 'No yarn in any first-word selection frame'
 
 def ball(name):
