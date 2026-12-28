@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
+import io.github.wboat.touchcat.ui.worldResource
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -35,12 +36,12 @@ internal class WallpaperMedia(
     private var pending = false
     private val timeout = Runnable { fail() }
 
-    fun open(value: String, movie: Boolean, width: Int, height: Int) {
+    fun open(value: String, movie: Boolean, width: Int, height: Int, scene: Int) {
         source = value
         val uri = Uri.parse(value)
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return fail()
+        if (scene < 0 && uri.scheme != ContentResolver.SCHEME_CONTENT) return fail()
         render.postDelayed(timeout, 20_000L)
-        if (movie) {
+        if (movie && scene < 0) {
             try {
                 val texture = SurfaceTexture(gl.startVideo())
                 video = texture
@@ -56,7 +57,13 @@ internal class WallpaperMedia(
             val maxSide = gl.maxTextureSide.coerceAtMost(8192)
             io.post {
                 try {
-                    val bitmap = decodeWallpaper(context, uri, width, height, maxSide)
+                    val bitmap = if (scene < 0) decodeWallpaper(context, uri, width, height, maxSide) else {
+                        val options = BitmapFactory.Options().apply {
+                            inScaled = false
+                            inSampleSize = if (maxOf(width, height) <= 1440 || maxSide < 2880) 2 else 1
+                        }
+                        requireNotNull(BitmapFactory.decodeResource(context.resources, worldResource(scene), options))
+                    }
                     if (closed || !render.post { show(bitmap) }) bitmap.recycle()
                 } catch (_: Exception) {
                     render.post { fail() }

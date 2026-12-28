@@ -15,7 +15,7 @@ class PetLibraryTest {
     private val id = saved.characters.single().id
 
     @Test fun validGearAndStyleUseTheSameWireFormatOnDiskAndInAPack() {
-        assertEquals(29, gearBySlot.flatten().toSet().size)
+        assertEquals(35, gearBySlot.flatten().toSet().size)
         assertEquals(style, PetStyle.decode(style.encode()))
         val text = PetLibraryCodec.encode(saved)
         assertTrue(text.contains("\"style\":" + style.encode()))
@@ -35,6 +35,7 @@ class PetLibraryTest {
         val good = PetLibraryCodec.encode(saved)
         for (bad in listOf("[".repeat(10000), "x".repeat(PetLibraryCodec.MAX_BYTES+1),
             good.replace("\"coat\":16", "\"coat\":18"), good.replace("\"hero\":6", "\"hero\":7"),
+            good.replace("[100,", "[110,"),
             good.replace("\"gear\":", "\"extra\":true,\"gear\":"), good.replace("touchcat.characters/1", "other"),
             good.replace("0.74", "false"), good.replace(id, "invalid"))) {
             assertTrue(runCatching { PetLibraryCodec.read(bad.byteInputStream()) }.isFailure)
@@ -54,10 +55,14 @@ class PetLibraryTest {
 
     @Test fun capacityAndUnknownIdsAreAtomic() {
         val pack = PetLibraryData(petPresets)
-        var lib = pack.append(pack)
-        repeat(8) { lib = lib.save("Pet $it", 0, style) }
+        assertTrue(runCatching { pack.append(pack) }.isFailure)
+        var lib = pack
+        repeat(PetLibraryCodec.MAX_CHARACTERS - lib.characters.size) {
+            lib = lib.save("Pet $it", 0, style)
+        }
         assertTrue(runCatching { lib.append(saved) }.isFailure)
         assertTrue(runCatching { lib.save("X", 0, style, id) }.isFailure)
+        assertTrue(runCatching { lib.save("X", 0, style) }.isFailure)
         assertEquals(32, lib.characters.size)
     }
 }

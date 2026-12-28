@@ -254,13 +254,24 @@ void checkWardrobe() {
         w.draw(c, rig, p, {82,111,1.,CatCoat::Black,true,{0,0,side,side}},d,1320,1,burst,false);
         return std::vector<uint32_t>(c.pixels(), c.pixels() + side * side);
     };
-    constexpr int count[] = {6,4,3,3,4,3,3,3};
+    constexpr int count[] = {10,4,3,3,4,3,5,3};
     auto front = render({},0.), sideView = render({},-80.*DEG);
     for (int slot = 0; slot < 8; ++slot) for (int variant = 0; variant < count[slot]; ++variant) {
         Dress d;
         d.gear[slot] = 100 + 10 * slot + variant;
         if (render(d,0.) == front && render(d,-80.*DEG) == sideView)
             throw std::runtime_error("Invisible accessory " + std::to_string(d.gear[slot]));
+    }
+    std::vector<std::vector<uint32_t>> portraits;
+    for (int id : {106, 107, 108, 109, 163, 164}) {
+        const int slot = id / 10 - 10;
+        Dress d;
+        d.gear[slot] = id;
+        auto original = render(d,0.);
+        check(std::find(portraits.begin(), portraits.end(), original) == portraits.end(), "Duplicate outfit");
+        portraits.push_back(original);
+        d.colors[slot] = 0xe87f36;
+        check(render(d,0.) != original, "Outfit ignores custom color");
     }
     std::vector<std::vector<uint32_t>> effects;
     for (int id = 1; id <= 6; ++id) {

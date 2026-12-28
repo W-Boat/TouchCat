@@ -18,11 +18,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
@@ -45,30 +40,6 @@ class MainActivity : ComponentActivity() {
     private val access by viewModels<AccessModel>()
     private val service get() = Intent(this, CatService::class.java)
 
-    private val media = registerForActivityResult(OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val isVideo = withContext(Dispatchers.IO) {
-                runCatching {
-                    require(uri.scheme == "content")
-                    val mime = requireNotNull(contentResolver.getType(uri))
-                    require(mime.startsWith("image/") || mime.startsWith("video/"))
-                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    mime.startsWith("video/")
-                }.getOrNull()
-            }
-            if (isVideo == null) showMediaError()
-            else app.settings.value?.let { app.change(it.copy(wallpaperUri = uri.toString(), wallpaperVideo = isVideo,
-                cropX = .5f, cropY = .5f, cropZoom = 1f)) }
-        }
-    }
-
-    private fun selectMedia() {
-        runCatching { media.launch(arrayOf("image/*", "video/*")) }.onFailure { showMediaError() }
-    }
-
-    private fun showMediaError() = Toast.makeText(this, R.string.wallpaper_media_error, Toast.LENGTH_LONG).show()
-
     private val overlayGrant = registerForActivityResult(StartActivityForResult()) {
         if (!canStartSelectedMode()) return@registerForActivityResult
         if (Settings.canDrawOverlays(this)) startCat()
@@ -90,7 +61,7 @@ class MainActivity : ComponentActivity() {
             val current = settings ?: return@setContent
             LaunchedEffect(current.hideFromRecents) { updateRecents(current.hideFromRecents) }
             SettingsScreen(current, active, ::setOverlay, ::applySettings, access, ::managePermission,
-                connected, ::openAccessibility, ::applyWallpaper, ::selectMedia, testing,
+                connected, ::openAccessibility, ::applyWallpaper, testing,
                 { app.eventTest.value = it }) { modifier ->
                 AndroidView(
                     factory = { PreviewView(it) },

@@ -38,6 +38,12 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
+internal fun worldResource(scene: Int) = when (scene) {
+    1 -> R.drawable.play_world_garden
+    2 -> R.drawable.play_world_pond
+    else -> R.drawable.play_mat
+}
+
 private class Artwork(val scene: Int, val image: ImageBitmap)
 
 @Composable
@@ -47,11 +53,7 @@ internal fun PlayWorld(scene: Int, saving: Boolean) {
     // Retain the last complete scene until its replacement is ready. Rapid switches
     // can cancel the wait without starting several full-resolution decodes at once.
     val loaded by produceState<Artwork?>(null, resources, scene) {
-        val id = when (scene) {
-            1 -> R.drawable.play_world_garden
-            2 -> R.drawable.play_world_pond
-            else -> R.drawable.play_mat
-        }
+        val id = worldResource(scene)
         val metrics = resources.displayMetrics
         val options = BitmapFactory.Options().apply {
             inScaled = false
@@ -67,13 +69,27 @@ internal fun PlayWorld(scene: Int, saving: Boolean) {
         } ?: value
     }
     val art = loaded ?: return
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val elapsed = remember(art) { mutableFloatStateOf(0f) }
+    val elapsed = worldClock(art.scene, saving)
     val details = remember { WorldDetails() }
-    LaunchedEffect(art, lifecycle, saving) {
-        if (saving) return@LaunchedEffect
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            inWorld(art.scene) { drawImage(art.image, dstSize = IntSize(1440, 2880)) }
+        }
+        // Only this display list depends on time. No recomposition or texture upload per tick.
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+            inWorld(art.scene) { details.draw(this, art.scene, elapsed.floatValue) }
+        }
+    }
+}
+
+@Composable
+internal fun worldClock(scene: Int, saving: Boolean): androidx.compose.runtime.FloatState {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val elapsed = remember(scene) { mutableFloatStateOf(0f) }
+    LaunchedEffect(scene, lifecycle, saving) {
+        if (saving || scene < 0) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val interval = when (art.scene) {
+            val interval = when (scene) {
                 1 -> 40L
                 2 -> 50L
                 else -> 100L
@@ -87,24 +103,7 @@ internal fun PlayWorld(scene: Int, saving: Boolean) {
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize()) {
-            inWorld(art.scene) { drawImage(art.image, dstSize = IntSize(1440, 2880)) }
-        }
-        // Only this display list depends on time. No recomposition or texture upload per tick.
-        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-            inWorld(art.scene) {
-                val t = elapsed.floatValue
-                with(details) {
-                    when (art.scene) {
-                        1 -> garden(t)
-                        2 -> pond(t)
-                        else -> starlight(t)
-                    }
-                }
-            }
-        }
-    }
+    return elapsed
 }
 
 // Both passes share the illustrated coordinate system. Turn the whole top-down world
@@ -124,7 +123,15 @@ private inline fun DrawScope.inWorld(scene: Int, draw: DrawScope.() -> Unit) {
     }, draw)
 }
 
-private class WorldDetails {
+internal class WorldDetails {
+    fun draw(scope: DrawScope, scene: Int, time: Float) = with(scope) {
+        when (scene) {
+            1 -> garden(time)
+            2 -> pond(time)
+            else -> starlight(time)
+        }
+    }
+
     private val star = Path().apply {
         moveTo(0f, -1f)
         lineTo(.16f, -.16f)

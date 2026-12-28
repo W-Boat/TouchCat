@@ -26,7 +26,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
 import top.yukonga.miuix.kmp.icon.extended.*
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -82,11 +82,12 @@ internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit)
     }
     fun applyLook(look: PetLook) = change(value.copy(coat = look.coat, style = look.style))
     fun edit(next: Edit, look: PetLook? = null) { current = look; action = next }
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    if (gallery) PetGallery(value, change, presets = true) { gallery = false }
     Card {
-        val matched = petPresets.indexOfFirst { it.coat == value.coat && it.style == value.style }
-        OverlayDropdownPreference(title = stringResource(R.string.pet_templates),
-            items = listOf(stringResource(R.string.pet_customize)) + petPresets.map { it.name }, selectedIndex = matched + 1,
-            onSelectedIndexChange = { if (it > 0) applyLook(petPresets[it - 1]) })
+        val matched = petPresets.firstOrNull { it.coat == value.coat && it.style == value.style }
+        ArrowPreference(title = stringResource(R.string.pet_templates),
+            summary = matched?.name ?: stringResource(R.string.pet_customize), onClick = { gallery = true })
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(if (favorites) R.string.pet_library_favorites else R.string.pet_library_all),
@@ -109,6 +110,7 @@ internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit)
             val starred = look.id in library.favorites
             val applied = look.coat == value.coat && look.style == value.style
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PetPortrait(look.coat, look.style, Modifier.padding(end = 8.dp).size(44.dp))
                 Text(look.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconAction(MiuixIcons.Ok, R.string.pet_library_apply, primary = applied) { applyLook(look) }
                 IconAction(if (starred) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,

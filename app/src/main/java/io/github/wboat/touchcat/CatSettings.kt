@@ -61,6 +61,8 @@ internal data class CatSettings(
     val wallpaperOpacity: Int = 100,
     val wallpaperUri: String = "",
     val wallpaperVideo: Boolean = false,
+    val wallpaperScroll: Boolean = false,
+    val wallpaperScene: Int = -1,
     val drawWhenCovered: Boolean = false,
     val cropX: Float = .5f,
     val cropY: Float = .5f,
@@ -133,6 +135,8 @@ internal object CatPreferences {
     private val wallpaperOpacity = intPreferencesKey("wallpaper_opacity")
     private val wallpaperUri = stringPreferencesKey("wallpaper_uri")
     private val wallpaperVideo = booleanPreferencesKey("wallpaper_video")
+    private val wallpaperScroll = booleanPreferencesKey("wallpaper_scroll")
+    private val wallpaperScene = intPreferencesKey("wallpaper_scene")
     private val drawWhenCovered = booleanPreferencesKey("wallpaper_draw_when_covered")
     private val cropX = floatPreferencesKey("crop_x")
     private val cropY = floatPreferencesKey("crop_y")
@@ -183,6 +187,8 @@ internal object CatPreferences {
             wallpaperOpacity = (p[wallpaperOpacity] ?: defaults.wallpaperOpacity).coerceIn(10, 100),
             wallpaperUri = p[wallpaperUri].orEmpty(),
             wallpaperVideo = p[wallpaperVideo] ?: defaults.wallpaperVideo,
+            wallpaperScroll = p[wallpaperScroll] ?: defaults.wallpaperScroll,
+            wallpaperScene = p[wallpaperScene]?.takeIf { it in 0..2 && p[wallpaperUri].isNullOrBlank() } ?: -1,
             drawWhenCovered = p[drawWhenCovered] ?: defaults.drawWhenCovered,
             cropX = p[cropX]?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: defaults.cropX,
             cropY = p[cropY]?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: defaults.cropY,
@@ -227,6 +233,8 @@ internal object CatPreferences {
         p[wallpaperOpacity] = value.wallpaperOpacity
         p[wallpaperUri] = value.wallpaperUri
         p[wallpaperVideo] = value.wallpaperVideo
+        p[wallpaperScroll] = value.wallpaperScroll
+        p[wallpaperScene] = value.wallpaperScene
         p[drawWhenCovered] = value.drawWhenCovered
         p[cropX] = value.cropX
         p[cropY] = value.cropY

@@ -1,6 +1,8 @@
 package io.github.wboat.touchcat.engine
 
 import android.graphics.Bitmap
+import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.FollowMode
 
 /** Calls for one handle are serialized by its owner. All coordinates are in dp. */
 internal object NativeCat {
@@ -16,6 +18,16 @@ internal object NativeCat {
     external fun call(handle: Long)
     external fun guest(handle: Long, coat: Int, clip: Int, phase: Float, yaw: Float, target: Bitmap)
     external fun preview(handle: Long, clip: Int, angle: Float, playing: Boolean, seek: Float)
+
+    fun applySettings(handle: Long, s: CatSettings, restricted: Boolean) {
+        configure(handle, s.coat, s.size, s.toy, s.funEnabled, s.reactions)
+        with(s.style) {
+            val options = (gear + colors + listOf(hero, strength, cooldownMs, if (reduceFlash) 1 else 0,
+                heroColor, eyeColor, furColor, accentColor, pattern)).toIntArray()
+            customize(handle, options, floatArrayOf(eyeScale, earScale, tailScale, headScale, trail),
+                s.motion.encode(), s.play.encode(), s.powerSaving || restricted, s.follow == FollowMode.SCROLL)
+        }
+    }
 
     /** Gesture constants match the native Action enum. All timestamps use uptime. */
     external fun input(handle: Long, action: Int, x: Float, y: Float, timeMs: Long)

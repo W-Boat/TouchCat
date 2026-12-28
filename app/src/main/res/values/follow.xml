@@ -19,7 +19,12 @@
     <string name="select_none">Deselect all</string>
     <string name="about_title">About TouchCat</string>
     <string name="repository">Project home</string>
-    <string name="crop_title">Crop wallpaper</string>
+    <string name="crop_title">Wallpaper crop</string>
+    <string name="wallpaper_worlds">Play scenes</string>
+    <string name="crop_fixed">Fixed</string>
+    <string name="crop_scroll">Scroll with home</string>
+    <string name="crop_preview">Preview scrolling</string>
+    <string name="crop_no_range">Pinch to zoom in for horizontal scrolling</string>
     <string name="crop_reset">Reset</string>
     <string name="crop_apply">Apply</string>
     <string name="crop_hint">Drag to reposition and pinch to zoom</string>

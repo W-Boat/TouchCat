@@ -44,6 +44,10 @@
     <string name="pet_gear_103">Scholar cap</string>
     <string name="pet_gear_104">Pod beret</string>
     <string name="pet_gear_105">Honey crown</string>
+    <string name="pet_gear_106">Midnight top hat</string>
+    <string name="pet_gear_107">Plaid newsboy cap</string>
+    <string name="pet_gear_108">Sailor cap</string>
+    <string name="pet_gear_109">Feathered wide-brim hat</string>
     <string name="pet_gear_110">Amber round glasses</string>
     <string name="pet_gear_111">Tide goggles</string>
     <string name="pet_gear_112">Berry shades</string>
@@ -64,6 +68,8 @@
     <string name="pet_gear_160">Quill cape</string>
     <string name="pet_gear_161">Dusk cape</string>
     <string name="pet_gear_162">Coral cape</string>
+    <string name="pet_gear_163">Tendril cape</string>
+    <string name="pet_gear_164">Tender leaf cape</string>
     <string name="pet_gear_170">Tassel knot</string>
     <string name="pet_gear_171">Pearl loop</string>
     <string name="pet_gear_172">Leaf pennant</string>

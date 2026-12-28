@@ -7,7 +7,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,7 +20,6 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.wboat.touchcat.CatSettings
@@ -30,41 +28,25 @@ import io.github.wboat.touchcat.MIN_CAT_SIZE
 import io.github.wboat.touchcat.R
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit, preview: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val coats = stringArrayResource(R.array.settings_coats)
-    val coatLabel = stringResource(R.string.preview_choose_cat)
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    if (gallery) PetGallery(settings, change) { gallery = false }
     Card {
         preview()
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TooltipBox(text = coatLabel) {
-                OverlayIconDropdownMenu(
-                    entry = DropdownEntry(coats.mapIndexed { index, coat ->
-                        DropdownItem(text = coat, selected = index == settings.coat,
-                            onClick = { if (index in coats.indices) change(settings.copy(coat = index)) })
-                    }),
-                    minWidth = 48.dp, minHeight = 48.dp,
-                ) {
-                    Icon(MiuixIcons.Theme, contentDescription = coatLabel,
-                        modifier = Modifier.size(26.dp).semantics { stateDescription = coats.getOrElse(settings.coat) { coats.firstOrNull() ?: "" } })
-                }
-            }
+            IconAction(MiuixIcons.Theme, R.string.preview_choose_cat) { gallery = true }
             if (expanded) {
                 TabRowWithContour(
                     tabs = listOf(stringResource(R.string.preview_size), stringResource(R.string.preview_opacity)),

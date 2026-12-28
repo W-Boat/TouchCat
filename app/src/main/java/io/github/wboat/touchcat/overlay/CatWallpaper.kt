@@ -93,7 +93,7 @@ class CatWallpaper : WallpaperService() {
             height = visibleHeight
             surfaceWidth = w
             surfaceHeight = h
-            left = left.coerceIn(0, w - width)
+            left = left.coerceIn(0, (w - width).coerceAtLeast(0))
             top = top.coerceIn(0, h - height)
             if (renderer == null) {
                 renderer = WallpaperRenderer(applicationContext, holder) { uri ->
@@ -110,11 +110,11 @@ class CatWallpaper : WallpaperService() {
 
         override fun onOffsetsChanged(xOffset: Float, yOffset: Float, xOffsetStep: Float,
             yOffsetStep: Float, xPixelOffset: Int, yPixelOffset: Int) {
-            left = (-xPixelOffset).coerceIn(0, surfaceWidth - width)
+            left = (-xPixelOffset).coerceIn(0, (surfaceWidth - width).coerceAtLeast(0))
             top = (-yPixelOffset).coerceIn(0, surfaceHeight - height)
-            renderer?.offset(left, top)
+            renderer?.offset(left, top, xOffset)
             // Some launchers provide only page offsets. Follow a page turn even there.
-            if (interactive && page.isFinite() && page != xOffset && input.pointer < 0) {
+            if (interactive && page.isFinite() && xOffset.isFinite() && page != xOffset && input.pointer < 0) {
                 val x = if (xOffset > page) 0.18f else 0.82f
                 renderer?.input(Gesture.TRACK, x * width / density, .64f * height / density,
                     SystemClock.uptimeMillis(), fromTouch = false)
@@ -164,7 +164,7 @@ class CatWallpaper : WallpaperService() {
             val value = settings?.forWallpaper(visible, width, height, screenOn, isPreview)
             interactive = visible && renderer != null && value != null
             if (!interactive) cancelInput()
-            renderer?.configure(surfaceWidth, surfaceHeight, width, height, density, left, top, value, surfaceChanged)
+            renderer?.configure(surfaceWidth, surfaceHeight, width, height, density, left, top, value, surfaceChanged, page)
         }
 
         private fun cancelInput() {

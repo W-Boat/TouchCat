@@ -1,7 +1,10 @@
 package io.github.wboat.touchcat.ui
 
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -77,13 +81,33 @@ internal fun SettingsScreen(
     scrollConnected: Boolean,
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
-    selectMedia: () -> Unit,
     testing: Boolean,
     testEvents: (Boolean) -> Unit,
     preview: @Composable (Modifier) -> Unit,
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    val context = LocalContext.current
+    var draft by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftScene by rememberSaveable { mutableStateOf(-1) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            // The document grant is temporary until the user approves the crop.
+            draft = uri.toString()
+            draftScene = -1
+            page = Page.CROP
+        }
+    }
+    fun selectMedia() {
+        runCatching { picker.launch(arrayOf("image/*", "video/*")) }.onFailure {
+            Toast.makeText(context, R.string.wallpaper_media_error, Toast.LENGTH_LONG).show()
+        }
+    }
+    fun closeCrop() {
+        draft = null
+        draftScene = -1
+        page = Page.HOME
+    }
     val listState = rememberLazyListState()
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     MiuixTheme(controller = theme) {
@@ -108,7 +132,12 @@ internal fun SettingsScreen(
                 Page.LICENSES -> LicenseReader { page = Page.ABOUT }
                 Page.ABOUT -> About({ page = Page.LICENSES }) { page = Page.HOME }
                 Page.APPS -> AppList(settings.apps, { onSettingsChange(settings.copy(apps = it)) }) { page = Page.HOME }
-                Page.CROP -> WallpaperCrop(settings, { onSettingsChange(it); page = Page.HOME }) { page = Page.HOME }
+                Page.CROP -> {
+                    // Keep the outgoing preview stable during the back animation.
+                    val source = remember { draft }
+                    val scene = remember { draftScene }
+                    WallpaperCrop(settings, source, scene, { onSettingsChange(it); closeCrop() }, ::closeCrop)
+                }
                 Page.STUDIO -> CatStudio(settings, onSettingsChange) { page = Page.HOME }
                 Page.EDITOR -> PetEditorPage(settings, onSettingsChange, preview) { page = Page.HOME }
                 Page.PLAY -> {
@@ -118,7 +147,10 @@ internal fun SettingsScreen(
                     Scaffold { _ -> PlayScene(settings, onSettingsChange) { page = Page.HOME } }
                 }
                 Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
-                    scrollConnected, openAccessibility, applyWallpaper, selectMedia, testing, testEvents, listState, { next ->
+                    scrollConnected, openAccessibility, applyWallpaper, ::selectMedia, {
+                        draftScene = settings.wallpaperScene.takeIf { it >= 0 } ?: settings.scene
+                        page = Page.CROP
+                    }, testing, testEvents, listState, { next ->
                         if (next == Page.PERMISSIONS) access.refresh()
                         page = next
                     }, preview)
@@ -137,6 +169,7 @@ private fun SettingsHome(
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
     selectMedia: () -> Unit,
+    selectWorld: () -> Unit,
     testing: Boolean,
     testEvents: (Boolean) -> Unit,
     listState: LazyListState,
@@ -269,9 +302,16 @@ private fun SettingsHome(
                                             onCheckedChange = { onSettingsChange(settings.copy(followDebug = it)) },
                                         )
                                     } else if (settings.follow == FollowMode.WALLPAPER) {
+                                        val worlds = stringArrayResource(R.array.play_worlds)
+                                        val mode = stringResource(if (settings.wallpaperScroll) R.string.crop_scroll else R.string.crop_fixed)
+                                        ArrowPreference(
+                                            title = stringResource(R.string.wallpaper_worlds),
+                                            summary = worlds.getOrNull(settings.wallpaperScene)?.let { "$it · $mode" },
+                                            onClick = selectWorld,
+                                        )
                                         ArrowPreference(
                                             title = stringResource(R.string.wallpaper_media),
-                                            summary = stringResource(when {
+                                            summary = if (settings.wallpaperScene >= 0) null else stringResource(when {
                                                 settings.wallpaperUri.isEmpty() -> R.string.wallpaper_default
                                                 settings.wallpaperVideo -> R.string.wallpaper_video
                                                 else -> R.string.wallpaper_image
@@ -279,11 +319,14 @@ private fun SettingsHome(
                                             onClick = selectMedia,
                                         )
                                         if (settings.wallpaperUri.isNotEmpty()) ArrowPreference(
-                                            title = stringResource(R.string.crop_title), onClick = { navigate(Page.CROP) },
+                                            title = stringResource(R.string.crop_title),
+                                            summary = mode,
+                                            onClick = { navigate(Page.CROP) },
                                         )
-                                        if (settings.wallpaperUri.isNotEmpty()) ArrowPreference(
+                                        if (settings.wallpaperUri.isNotEmpty() || settings.wallpaperScene >= 0) ArrowPreference(
                                             title = stringResource(R.string.wallpaper_reset),
-                                            onClick = { onSettingsChange(settings.copy(wallpaperUri = "", wallpaperVideo = false)) },
+                                            onClick = { onSettingsChange(settings.copy(wallpaperUri = "", wallpaperVideo = false,
+                                                wallpaperScene = -1, wallpaperScroll = false, cropX = .5f, cropY = .5f, cropZoom = 1f)) },
                                         )
                                         ArrowPreference(
                                             title = stringResource(R.string.desktop_open),

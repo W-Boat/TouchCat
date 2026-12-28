@@ -32,6 +32,15 @@ class WallpaperRenderTest {
         File(output, "$name.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
+    private fun captureOrNull(surface: SurfaceView): Bitmap? {
+        val image = Bitmap.createBitmap(480, 720, Bitmap.Config.ARGB_8888)
+        val result = LinkedBlockingQueue<Int>()
+        PixelCopy.request(surface, image, { result.offer(it) }, Handler(Looper.getMainLooper()))
+        if (result.poll(2, TimeUnit.SECONDS) == PixelCopy.SUCCESS) return image
+        image.recycle()
+        return null
+    }
+
     @Test fun launcherRendersWithTheDeviceMask() {
         val icon = context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
         val bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888)
@@ -70,13 +79,9 @@ class WallpaperRenderTest {
             }
             fun readFrame(name: String, previous: Bitmap? = null): Bitmap {
                 val deadline = SystemClock.uptimeMillis() + 9000
-                val handler = Handler(Looper.getMainLooper())
                 do {
                     SystemClock.sleep(175)
-                    val image = Bitmap.createBitmap(480, 720, Bitmap.Config.ARGB_8888)
-                    val result = LinkedBlockingQueue<Int>()
-                    PixelCopy.request(surface, image, { result.offer(it) }, handler)
-                    if (result.poll(2, TimeUnit.SECONDS) != PixelCopy.SUCCESS) continue
+                    val image = captureOrNull(surface) ?: continue
                     val pixels = IntArray(480 * 720)
                     image.getPixels(pixels, 0, 480, 0, 0, 480, 720)
                     val orange = pixels.count { Color.red(it) - Color.green(it) > 55 && Color.green(it) in 90..190 }
@@ -98,6 +103,74 @@ class WallpaperRenderTest {
                 configure(other.forWallpaper(true, 480, 720, true, false))
                 readFrame("wallpaper-resumed")
             } finally {
+                renderer.close()
+            }
+        }
+    }
+
+    @Test fun scrollingMovesOnlyTheBackgroundAndRetainsTheCropWithoutOffsets() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var surface: SurfaceView
+            scenario.onActivity { activity ->
+                surface = SurfaceView(activity)
+                val layers = FrameLayout(activity)
+                layers.addView(surface)
+                activity.addContentView(layers, FrameLayout.LayoutParams(480, 720, Gravity.CENTER))
+            }
+            val until = SystemClock.uptimeMillis() + 8000
+            while (!surface.holder.surface.isValid && SystemClock.uptimeMillis() < until) SystemClock.sleep(50)
+            assertTrue(surface.holder.surface.isValid)
+            val selected = CatSettings(wallpaperOpacity = 0, powerSaving = true, wallpaperScene = 1,
+                wallpaperScroll = true, cropX = .75f, cropZoom = 2f, funEnabled = false)
+            val renderer = WallpaperRenderer(context, surface.holder) { error("Unexpected media failure") }
+            fun configure(scroll: Boolean, page: Float, resized: Boolean = false) {
+                val value = selected.copy(wallpaperScroll = scroll).forWallpaper(true, 480, 720, true, false)
+                renderer.configure(480, 720, 480, 720, 2f, 0, 0, value, resized, page)
+            }
+            // A 720 x 1440 garden at 2x covers 960 x 1920. Verify the visible
+            // rectangle against the actual asset, independently of the GL crop function.
+            val art = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.play_world_garden,
+                android.graphics.BitmapFactory.Options().apply { inScaled = false; inSampleSize = 2 })!!
+            fun expect(name: String, left: Int) {
+                val deadline = SystemClock.uptimeMillis() + 8000
+                var matches = 0
+                do {
+                    SystemClock.sleep(160)
+                    val image = captureOrNull(surface) ?: continue
+                    matches = 0
+                    for (row in 0..13) for (col in 0..9) {
+                        val x = 20 + col * 47
+                        val y = 24 + row * 50
+                        val actual = image.getPixel(x, y)
+                        val expected = art.getPixel((x + left) * 3 / 4, (y + 600) * 3 / 4)
+                        if (kotlin.math.abs(Color.red(actual) - Color.red(expected)) <= 12 &&
+                            kotlin.math.abs(Color.green(actual) - Color.green(expected)) <= 12 &&
+                            kotlin.math.abs(Color.blue(actual) - Color.blue(expected)) <= 12) matches++
+                    }
+                    if (matches >= 119) {
+                        save("wallpaper-$name", image)
+                        image.recycle()
+                        return
+                    }
+                    image.recycle()
+                } while (SystemClock.uptimeMillis() < deadline)
+                error("$name matched only $matches/140 samples")
+            }
+            try {
+                configure(true, Float.NaN, resized = true)
+                expect("no-offset", 360)
+                renderer.offset(0, 0, 0f)
+                expect("left", 0)
+                renderer.offset(0, 0, .5f)
+                expect("center", 360)
+                renderer.offset(0, 0, 1f)
+                expect("right", 480)
+                configure(true, 1f, resized = true)
+                expect("resized", 480)
+                configure(false, 0f)
+                expect("fixed", 360)
+            } finally {
+                art.recycle()
                 renderer.close()
             }
         }

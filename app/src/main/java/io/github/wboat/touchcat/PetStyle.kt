@@ -3,7 +3,7 @@ package io.github.wboat.touchcat
 import io.github.wboat.touchcat.profiles.PetLibraryCodec
 
 // Stable native IDs, ordered from head to tail. Zero means use the animal's own color or no gear.
-internal val gearBySlot = listOf(100..105, 110..113, 120..122, 130..132, 140..143, 150..152, 160..162, 170..172)
+internal val gearBySlot = listOf(100..109, 110..113, 120..122, 130..132, 140..143, 150..152, 160..164, 170..172)
 
 internal data class PetStyle(
     val gear: List<Int> = List(8) { 0 },

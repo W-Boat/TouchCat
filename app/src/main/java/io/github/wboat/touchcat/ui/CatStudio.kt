@@ -33,18 +33,17 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Reset
 import top.yukonga.miuix.kmp.icon.extended.RotateLeft
 import top.yukonga.miuix.kmp.icon.extended.VolumeUp
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun CoatPreference(settings: CatSettings, change: (CatSettings) -> Unit) {
-    OverlayDropdownPreference(
-        title = stringResource(R.string.settings_coat),
-        items = stringArrayResource(R.array.settings_coats).asList(),
-        selectedIndex = settings.coat,
-        onSelectedIndexChange = { change(settings.copy(coat = it)) },
-    )
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    if (gallery) PetGallery(settings, change) { gallery = false }
+    ArrowPreference(title = stringResource(R.string.settings_coat),
+        summary = stringArrayResource(R.array.settings_coats)[settings.coat], onClick = { gallery = true })
 }
 
 @Composable

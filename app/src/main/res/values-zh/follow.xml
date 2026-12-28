@@ -19,7 +19,12 @@
     <string name="select_none">全不选</string>
     <string name="about_title">关于 TouchCat</string>
     <string name="repository">项目主页</string>
-    <string name="crop_title">裁切壁纸</string>
+    <string name="crop_title">壁纸模式与裁剪</string>
+    <string name="wallpaper_worlds">逗猫场景</string>
+    <string name="crop_fixed">固定</string>
+    <string name="crop_scroll">随桌面滚动</string>
+    <string name="crop_preview">预览滚动</string>
+    <string name="crop_no_range">双指放大画面后可左右滚动</string>
     <string name="crop_reset">重置</string>
     <string name="crop_apply">应用</string>
     <string name="crop_hint">拖动调整位置，双指缩放</string>

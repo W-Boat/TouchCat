@@ -62,8 +62,10 @@ class SettingsPersistenceTest {
             cropX = .25f, cropY = .875f, cropZoom = 5f, apps = setOf("com.example.one", "com.example.two"))
         val initial = CatPreferences.read(reopen(p))
         assertEquals(old, initial)
-        val edited = initial.copy(voiceVolume = 0)
+        assertEquals(false, initial.wallpaperScroll)
+        val edited = initial.copy(voiceVolume = 0, wallpaperScroll = true)
         CatPreferences.write(p, edited)
+        assertEquals(true, p[booleanPreferencesKey("wallpaper_scroll")])
         assertNull(p[intPreferencesKey("size")])
         assertNull(p[stringSetPreferencesKey("touch_apps")])
         assertEquals("unrelated", p[stringPreferencesKey("other")])
@@ -74,6 +76,21 @@ class SettingsPersistenceTest {
             CatPreferences.write(p, reopened)
             assertEquals(first, p.toPreferences())
         }
+    }
+
+    @Test fun wallpaperSceneDoesNotChangePlaySceneOrOverrideAnExternalSource() {
+        val p = mutablePreferencesOf()
+        for (index in 0..2) {
+            val setting = CatSettings(wallpaperScene = index, scene = (index + 1) % 3,
+                cropX = .15f, cropZoom = 1.4f, wallpaperScroll = true)
+            CatPreferences.write(p, setting)
+            assertEquals(setting, CatPreferences.read(reopen(p)))
+        }
+        p[intPreferencesKey("wallpaper_scene")] = 19
+        assertEquals(-1, CatPreferences.read(reopen(p)).wallpaperScene)
+        p[intPreferencesKey("wallpaper_scene")] = 1
+        p[stringPreferencesKey("wallpaper_uri")] = "content://test/panorama"
+        assertEquals(-1, CatPreferences.read(reopen(p)).wallpaperScene)
     }
 
     @Test fun oldPresetsAndAppSelectionsMigrateWithoutRevivingStaleApps() {

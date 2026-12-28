@@ -9,6 +9,14 @@ import android.opengl.GLES20 as GL
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.view.Surface
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import io.github.wboat.touchcat.ui.WorldDetails
 import io.github.wboat.touchcat.engine.Sprites
 import io.github.wboat.touchcat.engine.TouchPointer
 import io.github.wboat.touchcat.CatSettings
@@ -26,6 +34,8 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
     private var width = 0
     private var height = 0
     private val picture = Texture(GL.GL_TEXTURE_2D)
+    private val accents = Texture(GL.GL_TEXTURE_2D)
+    private var world: WorldLayer? = null
     private val movie = Texture(GL_TEXTURE_EXTERNAL_OES)
     private val cat = Texture(GL.GL_TEXTURE_2D)
     private val toy = Texture(GL.GL_TEXTURE_2D)
@@ -87,12 +97,16 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
 
     fun resetBackground() {
         picture.delete()
+        accents.delete()
+        world?.bitmap?.recycle()
+        world = null
         movie.delete()
         movieReady = false
     }
 
     fun draw(w: Int, h: Int, x: Int, y: Int, frame: Sprites?, changed: Boolean,
-        viewportWidth: Int, viewportHeight: Int, settings: CatSettings?, pointer: TouchPointer?) {
+        viewportWidth: Int, viewportHeight: Int, settings: CatSettings?, pointer: TouchPointer?,
+        page: Float, now: Long, reduced: Boolean) {
         width = w
         height = h
         GL.glViewport(0, 0, w, h)
@@ -103,8 +117,16 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
             val sw = background.width * scale
             val sh = background.height * scale
             val shader = if (movieReady) video else sprites
-            shader.blit(background, x + (viewportWidth - sw) * (settings?.cropX ?: .5f),
-                y + (viewportHeight - sh) * (settings?.cropY ?: .5f), sw, sh, 1f)
+            val crop = wallpaperPosition(settings?.cropX ?: .5f, page, settings?.wallpaperScroll == true)
+            val bx = x + (viewportWidth - sw) * crop
+            val by = y + (viewportHeight - sh) * (settings?.cropY ?: .5f)
+            shader.blit(background, bx, by, sw, sh, 1f)
+            val scene = settings?.wallpaperScene ?: -1
+            if (scene >= 0) {
+                val layer = world ?: WorldLayer().also { world = it }
+                if (layer.update(scene, now, reduced)) accents.upload(layer.bitmap)
+                sprites.blit(accents, bx, by, sw, sh, 1f)
+            }
         }
         if (frame != null) {
             val alpha = frame.info[4].coerceIn(0f, 1f)
@@ -134,6 +156,31 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
             sprites.blit(arrow, x + pointer.left, y + pointer.top, arrow.width.toFloat(), arrow.height.toFloat(), 1f)
         }
         check(EGL.eglSwapBuffers(display, window))
+    }
+
+    // Keep the high-resolution artwork on the GPU. Only the transparent scene
+    // details change, and only when the pet renderer is already presenting a frame.
+    private class WorldLayer {
+        val bitmap = Bitmap.createBitmap(432, 864, Bitmap.Config.ARGB_8888)
+        private val surface = Canvas(android.graphics.Canvas(bitmap))
+        private val scope = CanvasDrawScope()
+        private val density = Density(1f)
+        private val details = WorldDetails()
+        private var last = -1L
+        private var elapsed = 0f
+
+        fun update(scene: Int, now: Long, reduced: Boolean): Boolean {
+            if (last >= 0) {
+                if (reduced || now - last < (if (scene == 0) 100L else 50L)) return false
+                elapsed += (now - last).coerceAtMost(150L) * .001f
+            }
+            last = now
+            bitmap.eraseColor(0)
+            scope.draw(density, LayoutDirection.Ltr, surface, Size(432f, 864f)) {
+                withTransform({ scale(.3f, .3f, Offset.Zero) }) { details.draw(this, scene, elapsed) }
+            }
+            return true
+        }
     }
 
     private class Texture(val target: Int) {

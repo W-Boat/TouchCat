@@ -44,11 +44,12 @@ internal class WallpaperRenderer(
     private var density = 1f
     private var left = 0
     private var top = 0
+    private var page = Float.NaN
     private var nextFrame = 0L
     private var requestedRate = 0f
 
     fun configure(sw: Int, sh: Int, w: Int, h: Int, dpi: Float, x: Int, y: Int,
-        value: CatSettings?, surfaceChanged: Boolean) {
+        value: CatSettings?, surfaceChanged: Boolean, page: Float = Float.NaN) {
         queue.post {
             if (closed) return@post
             val resized = surfaceWidth != sw || surfaceHeight != sh || surfaceChanged
@@ -63,18 +64,20 @@ internal class WallpaperRenderer(
             density = dpi
             left = x
             top = y
+            this.page = page
             if (canvas == null) {
                 canvas = try { WallpaperCanvas(holder.surface) } catch (_: RuntimeException) { null }
             }
             val gl = canvas
+            val hasSource = value.wallpaperUri.isNotBlank() || value.wallpaperScene >= 0
             if (settings?.wallpaperUri != value.wallpaperUri || settings?.wallpaperVideo != value.wallpaperVideo ||
-                (gl != null && media == null && value.wallpaperUri.isNotBlank())) {
+                settings?.wallpaperScene != value.wallpaperScene || (gl != null && media == null && hasSource)) {
                 media?.close()
                 media = null
-                if (value.wallpaperUri.isNotBlank()) {
+                if (hasSource) {
                     if (gl == null) reportFailure(value.wallpaperUri) else {
                         media = WallpaperMedia(context, queue, gl, ::schedule, reportFailure).also {
-                            it.open(value.wallpaperUri, value.wallpaperVideo, sw, sh)
+                            it.open(value.wallpaperUri, value.wallpaperVideo, sw, sh, value.wallpaperScene)
                         }
                     }
                 }
@@ -112,11 +115,12 @@ internal class WallpaperRenderer(
         }
     }
 
-    fun offset(x: Int, y: Int) {
+    fun offset(x: Int, y: Int, page: Float = Float.NaN) {
         queue.post {
-            if (left == x && top == y) return@post
+            if (left == x && top == y && this.page == page) return@post
             left = x
             top = y
+            this.page = page
             schedule()
         }
     }
@@ -163,7 +167,8 @@ internal class WallpaperRenderer(
         } else {
             media?.latchVideoFrame()
             try {
-                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings, pointer)
+                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings, pointer,
+                    page, time / 1_000_000L, cap <= 30)
                 changed = false
             } catch (_: RuntimeException) {
                 // A launcher may invalidate its surface before the destroy callback reaches us.

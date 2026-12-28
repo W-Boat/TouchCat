@@ -26,13 +26,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val slots = listOf(R.string.pet_slot_hat, R.string.pet_slot_eyes, R.string.pet_slot_bell,
     R.string.pet_slot_scarf, R.string.pet_slot_neck, R.string.pet_slot_costume, R.string.pet_slot_cape, R.string.pet_slot_tail)
 private val pieces = listOf(
-    listOf(R.string.pet_gear_100,R.string.pet_gear_101,R.string.pet_gear_102,R.string.pet_gear_103,R.string.pet_gear_104,R.string.pet_gear_105),
+    listOf(R.string.pet_gear_100, R.string.pet_gear_101, R.string.pet_gear_102, R.string.pet_gear_103,
+        R.string.pet_gear_104, R.string.pet_gear_105, R.string.pet_gear_106, R.string.pet_gear_107,
+        R.string.pet_gear_108, R.string.pet_gear_109),
     listOf(R.string.pet_gear_110,R.string.pet_gear_111,R.string.pet_gear_112,R.string.pet_gear_113),
     listOf(R.string.pet_gear_120,R.string.pet_gear_121,R.string.pet_gear_122),
     listOf(R.string.pet_gear_130,R.string.pet_gear_131,R.string.pet_gear_132),
     listOf(R.string.pet_gear_140,R.string.pet_gear_141,R.string.pet_gear_142,R.string.pet_gear_143),
     listOf(R.string.pet_gear_150,R.string.pet_gear_151,R.string.pet_gear_152),
-    listOf(R.string.pet_gear_160,R.string.pet_gear_161,R.string.pet_gear_162),
+    listOf(R.string.pet_gear_160,R.string.pet_gear_161,R.string.pet_gear_162,R.string.pet_gear_163,R.string.pet_gear_164),
     listOf(R.string.pet_gear_170,R.string.pet_gear_171,R.string.pet_gear_172),
 )
 

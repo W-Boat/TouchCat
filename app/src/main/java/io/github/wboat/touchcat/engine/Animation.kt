@@ -11,7 +11,6 @@ import android.os.Process
 import android.view.Choreographer
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
-import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.sound.CatSounds
 import kotlin.math.roundToInt
 
@@ -156,13 +155,7 @@ internal class Animation(
     }
 
     private fun configure(s: CatSettings) {
-        NativeCat.configure(handle, s.coat, s.size, s.toy, s.funEnabled, s.reactions)
-        with(s.style) {
-            val options = (gear + colors + listOf(hero, strength, cooldownMs, if (reduceFlash) 1 else 0,
-                heroColor, eyeColor, furColor, accentColor, pattern)).toIntArray()
-            NativeCat.customize(handle, options, floatArrayOf(eyeScale, earScale, tailScale, headScale, trail),
-                s.motion.encode(), s.play.encode(), s.powerSaving || restricted, s.follow == FollowMode.SCROLL)
-        }
+        NativeCat.applySettings(handle, s, restricted)
     }
 
     private fun wake() {
