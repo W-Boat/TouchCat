@@ -46,6 +46,14 @@ def find(label, scroll=False):
         time.sleep(.7)
         sh('uiautomator', 'dump', '/sdcard/ui.xml')
         tree = ET.fromstring(sh('cat', '/sdcard/ui.xml'))
+        # The emulator launcher can time out while the AVD is resized. Only acknowledge
+        # Quickstep's own wait prompt. Any dialog belonging to TouchCat must fail the run.
+        if any(n.get('text') == "Quickstep isn't responding" for n in tree.iter('node')):
+            wait = next(n for n in tree.iter('node') if n.get('text') == 'Wait')
+            x,y,r,b = map(int, re.findall(r'\d+',wait.get('bounds')))
+            sh('input','tap',(x+r)//2,(y+b)//2)
+            time.sleep(2)
+            continue
         if any(n.get('text') == 'Viewing full screen' for n in tree.iter('node')):
             got = next(n for n in tree.iter('node') if n.get('text') == 'Got it')
             x,y,r,b = map(int, re.findall(r'\d+',got.get('bounds')))
@@ -70,6 +78,28 @@ def restart_settings():
     sh('am','force-stop',pkg)
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     time.sleep(2)
+
+def adjust_preview(name, end):
+    # The expanded slider is the first slider on this screen. Verify the displayed
+    # percentage changes, even if the regular appearance section is also visible.
+    def slider():
+        time.sleep(.8)
+        sh('uiautomator', 'dump', '/sdcard/ui.xml')
+        nodes = list(ET.fromstring(sh('cat','/sdcard/ui.xml')).iter('node'))
+        items = [n for n in nodes if n.get('content-desc','').startswith(name) and
+                 '%' in n.get('content-desc','') and n.get('bounds')]
+        if not items:
+            items = [n for n in nodes if n.get('class') == 'android.widget.SeekBar']
+        assert items, [(n.get('text'),n.get('content-desc')) for n in nodes]
+        x,y,r,b = map(int, re.findall(r'\d+', items[0].get('bounds')))
+        assert y < 1150 and r-x > 420, (name, x,y,r,b)
+        pct = next(n.get('text') for n in nodes if re.fullmatch(r'\d+%',n.get('text','')))
+        return x,(y+b)//2,r,pct
+    left,y,right,before = slider()
+    sh('input','swipe',(left+right)//2,y,round(left+(right-left)*end),y,370)
+    after = slider()[3]
+    print('Preview',name,before,after,flush=True)
+    assert after != before and 10 <= int(after[:-1]) <= 180
 
 def diagnostics():
     restart_settings()
@@ -260,8 +290,10 @@ try:
     if 'live' in __import__('sys').argv: raise SystemExit(0)
     restart_settings()
     tap('Adjust size and opacity')
+    adjust_preview('Cat size',.70)
     capture('preview-size',.7)
     tap('Opacity')
+    adjust_preview('Cat opacity',.61)
     capture('preview-opacity',.7)
     tap('Close')
     tap('Choose a cat')
@@ -279,6 +311,8 @@ try:
     find('Project home')
     capture('04-about')
     sh('input','keyevent','BACK')
+    time.sleep(1)
+    sh('input','swipe',760,430,760,1960,240)
     time.sleep(1)
     sh('input','swipe',760,430,760,1960,240)
     tap('Linked apps')
