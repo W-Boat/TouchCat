@@ -7,7 +7,7 @@ on:
         required: true
       scope:
         type: choice
-        options: [full, live, upgrade, follow]
+        options: [full, live, upgrade, follow, play, visits]
 permissions:
   actions: read
   contents: read
@@ -77,6 +77,10 @@ jobs:
           path: reports
   follow:
     if: ${{ inputs.scope != 'upgrade' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(inputs.scope == 'full' && '["follow","play","visits"]' || format('["{0}"]', inputs.scope)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     steps:
@@ -95,12 +99,15 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs TouchCat.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa'
           sudo chmod 666 /dev/kvm
       - name: Build isolated reader fixture and check native gestures
+        if: ${{ matrix.scenario != 'play' }}
         run: |
           bash ci/follow-fixture/build.sh
           sudo apt-get install -y libpng-dev python3-pil
           cmake -S native-tests -B build/native -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native --parallel
           ctest --test-dir build/native --output-on-failure --no-tests=error
+      - if: ${{ matrix.scenario == 'play' }}
+        run: sudo apt-get install -y python3-pil
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -108,11 +115,12 @@ jobs:
           profile: pixel_4
           ram-size: 3072M
           disable-animations: true
-          script: /usr/bin/python3 ci/follow.py ${{ inputs.scope == 'live' && 'live' || 'full' }}
+          script: /usr/bin/python3 ci/follow.py ${{ matrix.scenario }}
       - name: Verify external tap, selection and scroll positions
+        if: ${{ matrix.scenario == 'follow' || matrix.scenario == 'live' }}
         run: java -Djava.awt.headless=true ci/follow-fixture/CheckMotion.java
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Follow-API35
+          name: ${{ matrix.scenario }}-API35
           path: reports

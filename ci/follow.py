@@ -41,10 +41,26 @@ def capture_selection():
             used = True
     assert used, 'No yarn in any first-word selection frame'
 
+def guest_selection():
+    # Only the ball can be tracked by colour with multiple orange pets on screen.
+    # Use CheckMotion's exact colour bounds, movement and release thresholds.
+    def ball(name):
+        with Image.open(out/('reader-'+name+'.png')) as image:
+            xs = [i % image.width for i,(r,g,b) in enumerate(image.convert('RGB').getdata())
+                  if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211]
+        return len(xs), sum(xs)//max(1,len(xs))
+    start, end, release = map(ball, ('selection','range','release'))
+    print('Selection with visitors',start,end,release,flush=True)
+    assert start[0] > 600 and end[0] > 600 and end[1] - start[1] > 130 and release[0] < 400
+
 def find(label, scroll=False, description_only=False):
-    for attempt in range(11 if scroll else 4):
+    tree = ET.Element('hierarchy')
+    for attempt in range(11 if scroll else 6):
         time.sleep(.7)
-        sh('uiautomator', 'dump', '/sdcard/ui.xml')
+        # A null root can leave the previous screen's XML in place, e.g. while
+        # the IME is opening. Never tap a control from the stale hierarchy.
+        if '/sdcard/ui.xml' not in sh('uiautomator', 'dump', '/sdcard/ui.xml'):
+            continue
         tree = ET.fromstring(sh('cat', '/sdcard/ui.xml'))
         # Do not dismiss an ANR from the app under test. The AVD's launcher can
         # stall on first boot when changing the display density. 'Wait' opens
@@ -148,7 +164,7 @@ def diagnostics():
         print('Debug target marker pixels', green, flush=True)
     assert green > 850, 'No accessibility target at upper control'
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
-    if 'full' in __import__('sys').argv:
+    if 'follow' in sys.argv:
         sh('am','force-stop','io.github.wboat.followfixture')
         sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
         time.sleep(1.2)
@@ -246,18 +262,24 @@ def installed_wallpaper():
             assert lawn>120000, 'Missing custom wallpaper after returning home'
 
 def name_character(title, name, erase=0):
+    field = None
     for _ in range(4):
         time.sleep(.7)
-        sh('uiautomator','dump','/sdcard/ui.xml')
+        if '/sdcard/ui.xml' not in sh('uiautomator','dump','/sdcard/ui.xml'):
+            continue
         tree = ET.fromstring(sh('cat','/sdcard/ui.xml'))
         field = next((n for n in tree.iter('node') if n.get('class') == 'android.widget.EditText'),None)
         if field is not None: break
     assert field is not None, 'No character name field'
     x,y,r,b = map(int,re.findall(r'\d+',field.get('bounds')))
     sh('input','tap',(x+r)//2,(y+b)//2)
-    time.sleep(.8)
+    time.sleep(1.5)
     if erase: sh('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*erase))
     sh('input','text',name)
+    time.sleep(.8)
+    if 'mInputShown=true' in sh('dumpsys','input_method'):
+        sh('input','keyevent','BACK')
+        time.sleep(1)
     tap(title,description_only=True)
     find('Manage '+name)
 
@@ -272,14 +294,25 @@ def upgrade():
     tap('Choose a cat')
     tap('Ginger',True)
     find('Ginger',True)
+    tap('Follow mode')
+    tap('Live wallpaper')
+    find('Choose image or video',True)
     capture('old-ginger')
+    tap('Toy',True)
+    tap('Red dot')
+    find('Red dot')
+    capture('old-toy',.5)
     sh('am','force-stop',pkg)
     adb('install','-r','artifacts/TouchCat.apk')
     assert 'versionName=1.0.0' in sh('dumpsys','package',pkg)
     assert 'allow' in sh('appops','get',pkg,'SYSTEM_ALERT_WINDOW').lower()
     sh('am','start','-W','-n',pkg+'/.MainActivity')
+    find('Live wallpaper')
     find('Ginger',True)
     capture('upgraded-ginger')
+    find('Red dot',True)
+    capture('upgraded-toy',.5)
+    restart_settings()
     tap('Appearance editor',True)
     find('Category')
     capture('editor-outfit',.5)
@@ -356,7 +389,8 @@ if 'upgrade' in sys.argv:
             adb('pull','/sdcard/upgrade-ui.xml',out/'upgrade-ui.xml')
     raise SystemExit(0)
 
-adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
+if 'play' not in sys.argv:
+    adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
 adb('install','-r','-g','artifacts/TouchCat.apk')
 sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
 # Avoid triggering a launcher restart during the first home-screen animation.
@@ -365,15 +399,16 @@ sh('wm','size','1080x2160')
 sh('wm','density','360')
 time.sleep(4)
 sh('am','start','-W','-n',pkg+'/.MainActivity')
-try:
-    time.sleep(3)
+
+def follow():
     # The position check tracks the calico's orange pixels. Keep other pets out of
-    # this part of the run. Full-screen mode explicitly invites guests below.
-    tap('Invitations',True)
-    tap('Manual')
-    sh('input','swipe',790,450,790,1960,240)
-    time.sleep(1)
-    sh('input','swipe',790,450,790,1960,240)
+    # the centroid measurement. A separate run exercises selections with guests.
+    if 'visits' in sys.argv:
+        tap('Let friends stay',True)
+    else:
+        tap('Invitations',True)
+        tap('Manual')
+    restart_settings()
     tap('Follow mode')
     tap('Follow across apps (Beta)')
     tap('Close')
@@ -397,6 +432,8 @@ try:
                               if 'mResumedActivity' in line or 'state=' in line and 'STOPPED' in line][:5], flush=True)
     print('Reader services', [line.strip()[:650] for line in sh('dumpsys','accessibility').splitlines()
                                if 'Bound services' in line or 'followfixture' in line][:5], flush=True)
+    if 'visits' in sys.argv:
+        capture('automatic-relay',26)
     sh('input','tap',820,250)
     capture('reader-wake',.45)
     capture('reader-high',1.15)
@@ -416,6 +453,9 @@ try:
         if edge-first>150: break
     assert edge-first>150, 'Reader did not extend its native selection'
     capture('reader-release',2.25)
+    if 'visits' in sys.argv:
+        guest_selection()
+        return
     sh('input','keyevent','BACK')
     time.sleep(.65)
     sh('input','tap',250,1620)
@@ -453,7 +493,7 @@ try:
     capture('reader-indices-down',1.25)
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
     # Record the real signed overlay after the timed checks so video encoding cannot affect them.
-    if 'full' in __import__('sys').argv:
+    if 'follow' in sys.argv:
         with subprocess.Popen(['adb','shell','screenrecord','--size','720x1440','--bit-rate','3500000',
                                '--time-limit','17','/sdcard/follow.mp4']) as video:
             time.sleep(1)
@@ -507,6 +547,14 @@ try:
     capture('06-all',.6)
     sh('input','keyevent','BACK')
     time.sleep(1)
+    sh('input','swipe',760,430,760,1960,240)
+    find('Follow mode')
+
+def play():
+    tap('Show pointer',True)
+    tap('Invitations',True)
+    tap('Manual')
+    restart_settings()
     tap('Follow mode')
     tap('Full screen')
     capture('08-room')
@@ -597,6 +645,11 @@ try:
     tap('Apply')
     find('Choose image or video')
     installed_wallpaper()
+
+try:
+    time.sleep(3)
+    if 'play' in sys.argv: play()
+    else: follow()
 finally:
     capture('last',.2)
     print(sh('logcat','-d','-s','AndroidRuntime:E','ActivityManager:E')[-2500:])
