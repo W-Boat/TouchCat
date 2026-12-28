@@ -36,6 +36,7 @@ private enum class Edit { New, Rename, Update, Remove }
 internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit) {
     val context = LocalContext.current.applicationContext
     val resolver = context.contentResolver
+    val textures = remember(context) { PhotoTextures(context.filesDir) }
     val scope = rememberCoroutineScope()
     fun feedback(id: Int) = Toast.makeText(context, id, Toast.LENGTH_SHORT).show()
     val source = remember(context) { context.characters().catch { feedback(R.string.pet_library_io_error) } }
@@ -59,7 +60,8 @@ internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit)
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runIo(R.string.pet_library_bad_import) {
             val pack = withContext(Dispatchers.IO) {
-                requireNotNull(resolver.openInputStream(uri)).use(PetLibraryCodec::read)
+                requireNotNull(resolver.openInputStream(uri)).use { textures.readPack(it,
+                    PetLibraryCodec.MAX_CHARACTERS - library.characters.size) }
             }
             if (pack.characters.size + library.characters.size > PetLibraryCodec.MAX_CHARACTERS) {
                 feedback(R.string.pet_library_full)
@@ -73,9 +75,18 @@ internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runIo {
             val snapshot = library
-            require(snapshot.characters.isNotEmpty())
+            require(snapshot.characters.isNotEmpty() && snapshot.textures.isEmpty())
             withContext(Dispatchers.IO) {
                 requireNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(PetLibraryCodec.encode(snapshot)) }
+            }
+            Toast.makeText(context, context.getString(R.string.pet_library_exported, snapshot.characters.size), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val archive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) runIo {
+            val snapshot = library
+            withContext(Dispatchers.IO) {
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { textures.writePack(snapshot, it) }
             }
             Toast.makeText(context, context.getString(R.string.pet_library_exported, snapshot.characters.size), Toast.LENGTH_SHORT).show()
         }
@@ -94,9 +105,14 @@ internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit)
             modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body1)
         IconAction(if (favorites) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
             if (favorites) R.string.pet_library_all else R.string.pet_library_favorites, primary = favorites) { favorites = !favorites }
-        IconAction(MiuixIcons.Import, R.string.pet_library_import) { load.launch(arrayOf("application/json", "text/plain")) }
-        IconAction(MiuixIcons.Download, R.string.pet_library_export) {
-            if (library.characters.isEmpty()) feedback(R.string.pet_library_empty_export) else save.launch("TouchCat.json")
+        IconAction(MiuixIcons.Import, R.string.pet_library_import) {
+            if (library.characters.size >= PetLibraryCodec.MAX_CHARACTERS) feedback(R.string.pet_library_full)
+            else load.launch(arrayOf("application/json", "text/plain", "application/zip", "application/x-zip-compressed"))
+        }
+        IconAction(MiuixIcons.Download, if (library.textures.isEmpty()) R.string.pet_library_export else R.string.pet_export_photos) {
+            if (library.characters.isEmpty()) feedback(R.string.pet_library_empty_export)
+            else if (library.textures.isEmpty()) save.launch("TouchCat.json")
+            else archive.launch("TouchCat.zip")
         }
         IconAction(MiuixIcons.Add, R.string.pet_library_save, primary = true) {
             if (library.characters.size >= PetLibraryCodec.MAX_CHARACTERS) feedback(R.string.pet_library_full) else edit(Edit.New)

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Nemo (CatCursor Native rewrite & customizations)
 // Copyright (c) 2026 CatCursor contributors (upstream SpaceX-Vision/CatCursor)
 // Source: https://github.com/Nemo-TuTu/CatCursor-Native/tree/faf46fd/src
+// Texture fills adapted from https://github.com/Solstica/CatCursorNew/blob/6b128be449723220a96ed974f61ab233466b6254/src/canvas2d.h (MIT)
 
 #pragma once
 
@@ -320,17 +321,20 @@ public:
     }
 
     void fill() {
-        if (!pixels_ || width_ <= 0 || height_ <= 0) return;
-        double effAlpha = (state_.fillStyle.a / 255.0) * state_.globalAlpha;
-        if (effAlpha <= 1e-4) return;
-        scratch().ensureCover(stride_, height_);
-        int minY = height_, maxY = -1, minX = width_, maxX = -1;
-        for (size_t si = 0; si < subpathCount_; ++si) {
-            rasterizePolygonEdges(subpaths_[si].pts, minX, minY, maxX, maxY);
-        }
-        if (minY <= maxY) {
-            compositeCoverage(minY, maxY, maxX, state_.fillStyle, effAlpha);
-        }
+        fillPath<false>((state_.fillStyle.a / 255.0) * state_.globalAlpha, nullptr);
+    }
+
+    // Sample straight RGB at the pixel center in local coordinates. Solid and
+    // textured fills share analytic coverage, clip masks and premultiplication.
+    template<class Sampler> void fillTexture(Sampler&& getRgb) {
+        const auto m = state_.mat;
+        const double det = m.a * m.d - m.b * m.c;
+        if (std::abs(det) < 1e-12) return fill();
+        const double ia = m.d / det, ib = -m.b / det, ic = -m.c / det, id = m.a / det;
+        fillPath<true>(state_.globalAlpha, [&](int x, int y) {
+            const double dx = x + .5 - m.e, dy = y + .5 - m.f;
+            return getRgb(dx * ia + dy * ic, dx * ib + dy * id);
+        });
     }
 
     void stroke() {
@@ -370,7 +374,7 @@ public:
             }
         }
         if (minY <= maxY) {
-            compositeCoverage(minY, maxY, maxX, state_.strokeStyle, effAlpha);
+            compositeCoverage<false>(minY, maxY, maxX, state_.strokeStyle, effAlpha, nullptr);
         }
     }
 
@@ -538,13 +542,26 @@ private:
         return (x + 128 + ((x + 128) >> 8)) >> 8;
     }
 
-    void compositeCoverage(int minY, int maxY, int maxX, RGBA color, double effAlpha) {
+    template<bool Textured, class Sampler>
+    void fillPath(double effAlpha, Sampler sample) {
+        if (!pixels_ || width_ <= 0 || height_ <= 0 || effAlpha <= 1e-4) return;
+        scratch().ensureCover(stride_, height_);
+        int minY = height_, maxY = -1, minX = width_, maxX = -1;
+        for (size_t si = 0; si < subpathCount_; ++si) {
+            rasterizePolygonEdges(subpaths_[si].pts, minX, minY, maxX, maxY);
+        }
+        if (minY <= maxY) {
+            compositeCoverage<Textured>(minY, maxY, maxX, state_.fillStyle, effAlpha, sample);
+        }
+    }
+
+    template<bool Textured, class Sampler>
+    void compositeCoverage(int minY, int maxY, int maxX, RGBA color, double effAlpha, Sampler sample) {
         if (minY < dirtyMinY_) dirtyMinY_ = minY;
         if (maxY > dirtyMaxY_) dirtyMaxY_ = maxY;
 
         auto& sc = scratch();
         const float alphaScale = static_cast<float>(effAlpha * 255.0);
-        const uint32_t sr = color.r, sg = color.g, sb = color.b;
         const bool clipped = state_.clipActive;
         const int xEnd = std::min(width_ - 1, std::max(0, maxX + 1));
 
@@ -564,6 +581,17 @@ private:
                 if (clipped) sa = div255(sa * maskRow[x]);
                 if (sa == 0) continue;
 
+                uint32_t sr = color.r, sg = color.g, sb = color.b;
+                if constexpr (Textured) {
+                    const uint32_t rgb = sample(x, y);
+                    if (sa >= 255) {
+                        dstRow[x] = 0xff000000u | rgb;
+                        continue;
+                    }
+                    sr = (rgb >> 16) & 255u;
+                    sg = (rgb >> 8) & 255u;
+                    sb = rgb & 255u;
+                }
                 uint32_t psb = div255(sb * sa);
                 uint32_t psg = div255(sg * sa);
                 uint32_t psr = div255(sr * sa);

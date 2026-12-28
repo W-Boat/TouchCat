@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import io.github.wboat.touchcat.overlay.CatSignal
+import io.github.wboat.touchcat.profiles.restoreTexture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class FollowMode { WINDOW, SCROLL, WALLPAPER, FULLSCREEN }
 
@@ -275,13 +277,15 @@ class TouchCatApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
-            val p = try {
-                store.data.first()
+            val initial = try {
+                val saved = CatPreferences.read(store.data.first())
+                try { withContext(Dispatchers.IO) { restoreTexture(saved) } }
+                catch (_: IllegalArgumentException) { saved }
+                catch (_: IOException) { saved }
             } catch (_: IOException) {
                 storageError()
-                emptyPreferences()
+                CatSettings()
             }
-            val initial = CatPreferences.read(p)
             liveSettings.value = initial
             var retained = initial.wallpaperUri
             for (value in pending) {

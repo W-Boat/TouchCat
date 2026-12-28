@@ -86,6 +86,20 @@ Java_io_github_wboat_touchcat_engine_NativeCat_configure(JNIEnv* env, jobject, j
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_io_github_wboat_touchcat_engine_NativeCat_setPhoto(JNIEnv* env, jobject, jlong handle, jbyteArray bytes) {
+    checked(env, [&] {
+        auto& renderer = engine(handle);
+        if (!bytes) { renderer.setPhoto(nullptr, 0); return; }
+        constexpr jsize length = static_cast<jsize>(cat::PhotoCoat::Bytes);
+        if (env->GetArrayLength(bytes) != length) throw std::invalid_argument("Invalid coat size");
+        std::vector<uint8_t> input(length);
+        env->GetByteArrayRegion(bytes, 0, length, reinterpret_cast<jbyte*>(input.data()));
+        if (!env->ExceptionCheck() && !renderer.setPhoto(input.data(), input.size()))
+            throw std::invalid_argument("Invalid CATUV101 atlas");
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_customize(JNIEnv* env, jobject, jlong handle,
     jintArray style, jfloatArray proportions, jfloatArray motion, jintArray play, jboolean lowPower, jboolean indirect) {
     checked(env, [&] {

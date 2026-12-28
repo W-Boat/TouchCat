@@ -11,6 +11,17 @@
     <string name="pet_manage">Manage %1$s</string>
     <string name="pet_hero">Hero effect</string>
     <string name="pet_presets">Library</string>
+    <string name="pet_photo">Photo cat</string>
+    <string name="pet_credits">Open source credits</string>
+    <string name="pet_credits_cursor">SpaceX-Vision · Desktop cat interactions</string>
+    <string name="pet_credits_native">Nemo-TuTu · Native rig, animation and rendering</string>
+    <string name="pet_credits_new">Solstica · Photo coats, eye colors and ear and tail joints</string>
+    <string name="pet_credits_miuix">Compose Multiplatform UI components</string>
+    <string name="pet_credits_shizuku">RikkaApps · Optional system authorization</string>
+    <string name="pet_credits_kotlin">JetBrains · Character and style serialization</string>
+    <string name="pet_photo_import">Import photo coat (.cattex)</string>
+    <string name="pet_photo_error">Select a valid .cattex file from CatCursorNew Photo Coat Studio</string>
+    <string name="pet_export_photos">Export with photo coats (.zip)</string>
     <string name="pet_body">Body</string>
     <string name="pet_effects">Effects</string>
     <string name="pet_pattern">Pattern</string>
@@ -103,7 +114,7 @@
     <string name="pet_library_saved">Character saved</string>
     <string name="pet_library_updated">Character updated</string>
     <string name="pet_library_removed">Character deleted</string>
-    <string name="pet_library_bad_import">Could not import: check the JSON, coat and style ranges, and file size</string>
+    <string name="pet_library_bad_import">Check the character pack, included textures and remaining library space</string>
     <string name="pet_library_imported">Characters imported</string>
     <string name="pet_library_empty_export">Nothing to export yet</string>
     <string name="pet_library_exported">Characters exported · %1$d</string>

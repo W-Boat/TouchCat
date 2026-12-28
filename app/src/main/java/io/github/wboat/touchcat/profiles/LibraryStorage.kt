@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.wboat.touchcat.CatSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 // Keep the library independent of the high frequency settings updates during a slider drag.
@@ -15,6 +17,23 @@ private val Context.libraryStore by preferencesDataStore("characters",
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
 private val libraryKey = stringPreferencesKey("looks")
 private val previousKey = stringPreferencesKey("previous_looks")
+
+internal suspend fun Context.restoreTexture(value: CatSettings): CatSettings {
+    val storage = PhotoTextures(filesDir)
+    val active = value.style.texture
+    // Do not prune on a failed read. A backup library may still need its original coats.
+    if (java.io.File(filesDir, "cattex").exists()) {
+        val prefs = libraryStore.data.first()
+        val keep = mutableSetOf(active)
+        for (key in listOf(libraryKey, previousKey)) {
+            val text = prefs.asMap()[key] as? String ?: continue
+            keep += PetLibraryCodec.decode(text).textures
+        }
+        storage.prune(keep)
+    }
+    return if (active.isNotEmpty() && (value.coat != 2 || storage.load(active) == null))
+        value.copy(style = value.style.copy(texture = "")) else value
+}
 
 private fun Preferences.savedLooks(): PetLibraryData {
     val values = asMap()

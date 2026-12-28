@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Nemo (CatCursor Native rewrite & customizations)
 // Copyright (c) 2026 CatCursor contributors (upstream SpaceX-Vision/CatCursor)
 // Source: https://github.com/Nemo-TuTu/CatCursor-Native/tree/faf46fd/src
+// Photo rendering adapted from https://github.com/Solstica/CatCursorNew/blob/6b128be449723220a96ed974f61ab233466b6254/src/cat_rig.h (MIT)
 
 #pragma once
 
 #include "canvas2d.h"
 #include "cat_pose.h"
 #include "coats.h"
+#include "photo_coat.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -42,6 +44,7 @@ public:
         bool replaceHat = false;
         int transformation = 0;
         uint32_t costumeColor = 0;
+        const PhotoCoat* photo = nullptr;
     };
 
     CatRig() {
@@ -54,14 +57,38 @@ public:
     }
 
     void draw(Canvas2D& ctx, const CatPose& pose, const DrawOpts& opts) {
-        const CoatStyle* style = coatStyle(opts.coat);
-        if (style) drawPose(ctx, coatPose(pose, opts.coat), opts, style);
-        else drawPose(ctx, pose, opts, nullptr);
+        const PhotoCoat* photo = opts.photo && opts.photo->active() ? opts.photo : nullptr;
+        if (!photo) {
+            if (const CoatStyle* style = coatStyle(opts.coat)) {
+                return drawPose(ctx, coatPose(pose, opts.coat), opts, style);
+            }
+        }
+        CatPose catPose = pose;
+        const double awake = (1.0 - clamp(pose.fx.zzz, 0.0, 1.0)) * smooth(pose.head.y, 18.0, 34.0);
+        avoidUprightTail(catPose, awake);
+        DrawOpts catOpts = opts;
+        if (photo) catOpts.coat = CatCoat::Calico;
+        drawPose(ctx, catPose, catOpts, nullptr, photo);
     }
 
 private:
     friend class Wardrobe;
-    void drawPose(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts, const CoatStyle* style) {
+    // Arc an upright tail sideways in the cat's own frame. A straight tail
+    // seen head-on would otherwise appear to grow out of the forehead.
+    static void avoidUprightTail(CatPose& p, double awake) {
+        const double upright = awake * smooth(p.tail.lift, 12 * DEG, 45 * DEG)
+                             * smooth(std::abs(std::cos(p.root.yaw)), .55, .98);
+        // Sweep across behind the pelvis while the tail is low. Steer toward
+        // the visible flank before lifting again on the other side of a turn.
+        const double flank = 1.0 - 2.0 * smooth(std::sin(2.0 * p.root.yaw), .02, .65);
+        p.tail.lift = mix(p.tail.lift, p.tail.lift * .15 - 78 * DEG, upright);
+        p.tail.side = mix(p.tail.side, p.tail.side * .45 + flank * 90 * DEG, upright);
+        p.tail.curlSide = mix(p.tail.curlSide, p.tail.curlSide * .35 + flank * 54 * DEG, upright);
+        p.tail.curlUp = mix(p.tail.curlUp, p.tail.curlUp * .48 + 60 * DEG, upright);
+    }
+
+    void drawPose(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts, const CoatStyle* style,
+                  const PhotoCoat* photo = nullptr) {
         CoatPalette pal = style ? style->palette
                                : (opts.coat == CatCoat::Orange) ? ORANGE_PAL
                                : (opts.coat == CatCoat::Calico) ? CALICO_PAL
@@ -99,6 +126,7 @@ private:
         if (hi) buildEllipsoids(rig, Q, true);
         precomputeSupport(angStep);
         buildSDF(G, angStep, rig, Q);
+        if (photo) buildPhotoGrid(rig, G, *photo);
 
         if (opts.outline) {
             ctx.setFillStyle(COL_STICKER);
@@ -110,8 +138,35 @@ private:
         ctx.setFillStyle(pal.fur);
         marchingSquares(xA_.data(), 0.0, 1, nullptr);
         traceContours(ctx);
-        ctx.fill();
+        if (photo) {
+            ctx.fillTexture([this](double x, double y) { return samplePhotoGrid(x, y); });
+        } else {
+            ctx.fill();
+            drawMarkings(ctx, Q, opts, style, pal, rig, G, hi);
+        }
 
+        if (!style || Q.eyes.dizzy > .5) drawFace(ctx, rig, Q, pal, G, hi, photo, opts.eyeColor);
+        drawSpinner(ctx, rig, Q, pal);
+        if (opts.rim) drawRim(ctx, G, rig, pal, photo != nullptr);
+        if (opts.clipNoteAlpha > 0.01) drawClipNote(ctx, rig, Q, opts.clipNoteAlpha, opts.clipNoteToss);
+
+        if (opts.fx) {
+            double localView[4];
+            if (opts.hasView) {
+                localView[0] = (opts.view[0] - opts.x) / J;
+                localView[1] = (opts.view[1] - opts.y) / J;
+                localView[2] = (opts.view[2] - opts.x) / J;
+                localView[3] = (opts.view[3] - opts.y) / J;
+            }
+            drawFx(ctx, Q, rig, +1, opts.hasView, opts.hasView ? localView : nullptr);
+        }
+
+        ctx.restore();
+    }
+
+    struct SolvedRig;
+    void drawMarkings(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts, const CoatStyle* style,
+                      const CoatPalette& pal, const SolvedRig& rig, double G, bool hi) {
         if (style || opts.pattern != 0 || opts.accentColor) {
             ctx.save();
             ctx.clip();
@@ -132,24 +187,6 @@ private:
             drawPatchedCoat(ctx, rig, pal, hi);
             ctx.restore();
         }
-
-        if (!style || Q.eyes.dizzy > .5) drawFace(ctx, rig, Q, pal, G, hi);
-        drawSpinner(ctx, rig, Q, pal);
-        if (opts.rim) drawRim(ctx, G, rig, pal);
-        if (opts.clipNoteAlpha > 0.01) drawClipNote(ctx, rig, Q, opts.clipNoteAlpha, opts.clipNoteToss);
-
-        if (opts.fx) {
-            double localView[4];
-            if (opts.hasView) {
-                localView[0] = (opts.view[0] - opts.x) / J;
-                localView[1] = (opts.view[1] - opts.y) / J;
-                localView[2] = (opts.view[2] - opts.x) / J;
-                localView[3] = (opts.view[3] - opts.y) / J;
-            }
-            drawFx(ctx, Q, rig, +1, opts.hasView, opts.hasView ? localView : nullptr);
-        }
-
-        ctx.restore();
     }
 
     struct Vec3 {
@@ -1198,7 +1235,7 @@ private:
         }
     }
 
-    void drawRim(Canvas2D& ctx, double Q, const SolvedRig& rig, const CoatPalette& pal) {
+    void drawRim(Canvas2D& ctx, double Q, const SolvedRig& rig, const CoatPalette& pal, bool photo) {
         double F = std::max(0.85, 1.0 / Q);
         ctx.setFillStyle(pal.rim);
         ctx.beginPath();
@@ -1307,7 +1344,11 @@ private:
                 }
             }
         }
-        ctx.fill();
+        if (photo) {
+            ctx.fillTexture([this](double x, double y) {
+                return PhotoCoat::mix256(samplePhotoGrid(x, y), 0x192021u, 40);
+            });
+        } else ctx.fill();
     }
 
     struct BandPt {
@@ -2040,7 +2081,28 @@ private:
     void drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& pose, const CoatStyle& style, double scale, bool hi) const;
     static void drawHiss(Canvas2D& ctx, const SolvedRig& rig, double intensity, double alpha);
 
-    void drawFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& y, const CoatPalette& pal, double scale, bool hi) const {
+    // Project the entire small feature onto the skull. A paw in front of the
+    // center hides it, even if the far edge would still be visible.
+    static void faceSpot(Canvas2D& ctx, const DecalProjector& d, double x, double y,
+                         double rx, double ry, RGBA color, double taper = 0) {
+        if (!d.eval(x, y).ok) return;
+        ctx.beginPath();
+        int points = 0;
+        for (int j = 0; j < 16; ++j) {
+            const double angle = j * (TAU / 16), s = std::sin(angle);
+            const auto pt = d.eval(x + rx * std::cos(angle) * (1. + taper * s), y + ry * s);
+            if (!pt.ok) continue;
+            if (points++) ctx.lineTo(pt.u, pt.v);
+            else ctx.moveTo(pt.u, pt.v);
+        }
+        if (points < 3) return;
+        ctx.closePath();
+        ctx.setFillStyle(color);
+        ctx.fill();
+    }
+
+    void drawFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& y, const CoatPalette& pal,
+                  double scale, bool hi, const PhotoCoat* photo, uint32_t eyeColor) const {
         const auto& G = y.eyes;
         double minW = 0.95 / scale;
         double baseAlpha = ctx.globalAlpha();
@@ -2056,7 +2118,8 @@ private:
             ctx.setGlobalAlpha(baseAlpha * b);
             std::vector<DecalPt> qA;
             double i = std::max(c, 1.0 - smooth(a, 0.3, 0.55));
-            ctx.setStrokeStyle((h > 0.5 || i > 0.5) ? pal.lid : pal.eye);
+            const RGBA iris = photo && !eyeColor ? photo->iris(side < 0 ? 0 : 1) : pal.eye;
+            ctx.setStrokeStyle((h > 0.5 || i > 0.5) ? pal.lid : iris);
 
             if (h > 0.5) {
                 int k = hi ? 44 : 30;
@@ -2108,18 +2171,60 @@ private:
                 }
             }
             strokeDecal(ctx, qA, true, EYE_W * mix(1.0, 1.12, c), minW);
-            if (pal.hasPupil && (rig.segmentedTail || rig.coat == CatCoat::Black) && i < .22) {
+            if (rig.segmentedTail && i < .22) {
                 auto light = W.eval(-.34*I,.31*I);
                 if (light.ok) {
                     ctx.setFillStyle(RGBA::fromHex(0xffffff)); ctx.beginPath();
                     ctx.arc(light.u,light.v,1.3*rig.eyeScale,0,TAU); ctx.fill();
                 }
+            } else if (!rig.segmentedTail && i < .32 && S > .47 && h < .5) {
+                const double shine = smooth(S, .47, .83) * (1 - smooth(i, .1, .32));
+                ctx.setGlobalAlpha(baseAlpha * b * shine);
+                faceSpot(ctx, W, -.32*I, u + .32*I*U, .29*I, .29*I*U, RGBA::fromHex(0xfffdf5));
+                faceSpot(ctx, W, .34*I, u - .26*I, .114*I, .114*I, RGBA::fromHex(0xd9e9ef));
             }
         }
         ctx.setGlobalAlpha(baseAlpha);
 
         // Mouth (open during meow)
         double p = clamp(y.mouth.open, 0.0, 1.15);
+        if (!rig.segmentedTail && !coatStyle(rig.coat)) {
+            const auto muzzle = makeDecal(rig, 0., -.255, .45);
+            const auto center = muzzle.eval(0, 0);
+            const double visible = smooth(center.f, .07, .36);
+            if (visible > 0.) {
+                // Use a fixed point on the face chart so a passing paw or a
+                // change in zoom cannot switch the lip color during a gesture.
+                const RGBA fur = photo ? RGBA::fromHex(photo->sample(0, .5, .615, 2)) : pal.fur;
+                const bool dark = 3*fur.r + 6*fur.g + fur.b < 990;
+                const RGBA line = dark ? RGBA::fromHex(0xf1c9bc) : RGBA::fromHex(0x42232a);
+                const RGBA nose = dark ? RGBA::fromHex(0xffaca5) : RGBA::fromHex(0x9b4946);
+                // Fade the closed lips as the existing animated tongue and teeth appear.
+                const double opening = smooth(p, 0., .19);
+                if (opening < 1.) {
+                    ctx.setGlobalAlpha(baseAlpha * visible * (1. - opening));
+                    ctx.setStrokeStyle(line);
+                    ctx.setLineWidth(std::max(minW, 1.16 * vlen(rig.hx) / HEAD_SCALE * visible));
+                    ctx.beginPath();
+                    for (double side : {-1., 1.}) {
+                        bool pen = false;
+                        for (int j = 0; j <= 10; ++j) {
+                            const double t = j / 10.;
+                            const auto pt = muzzle.eval(side * 4.65 * t, -.46 - 6.8*t*(1.-t) + .3*t);
+                            if (pt.ok) {
+                                if (pen) ctx.lineTo(pt.u, pt.v);
+                                else ctx.moveTo(pt.u, pt.v);
+                            }
+                            pen = pt.ok;
+                        }
+                    }
+                    ctx.stroke();
+                }
+                ctx.setGlobalAlpha(baseAlpha * visible);
+                faceSpot(ctx, muzzle, 0, 1.05 + 1.65*opening, 2.55, 1.83, nose, .49);
+                ctx.setGlobalAlpha(baseAlpha);
+            }
+        }
         if (p > 0.03 && !coatStyle(rig.coat)) {
             auto iA = makeDecal(rig, 0.0, -0.3, 0.6);
             double W = smooth(iA.eval(0, 0).f, 0.06, 0.24);
@@ -2652,6 +2757,8 @@ private:
 
         ctx.restore();
     }
+
+    #include "photo_coat_rig.inc"
 
     // Ellipsoid AoS/SoA scratch buffers (fixed size, zero heap allocations per frame)
     int ellCount_ = 0;

@@ -256,10 +256,14 @@ void checkWardrobe() {
     };
     constexpr int count[] = {10,4,3,3,4,3,5,3};
     auto front = render({},0.), sideView = render({},-80.*DEG);
+    auto rear = render({},145.*DEG);
     for (int slot = 0; slot < 8; ++slot) for (int variant = 0; variant < count[slot]; ++variant) {
         Dress d;
         d.gear[slot] = 100 + 10 * slot + variant;
-        if (render(d,0.) == front && render(d,-80.*DEG) == sideView)
+        // A cape on the far shoulder may be fully occluded. Require a visible
+        // back panel on every cape and keep the original front/side checks elsewhere.
+        const bool cape = d.gear[slot] >= 160 && d.gear[slot] <= 162;
+        if (cape ? render(d,145.*DEG) == rear : (render(d,0.) == front && render(d,-80.*DEG) == sideView))
             throw std::runtime_error("Invisible accessory " + std::to_string(d.gear[slot]));
     }
     std::vector<std::vector<uint32_t>> portraits;
@@ -287,6 +291,35 @@ void checkWardrobe() {
         d.strength = 0;
         check(render(d,0.,true) == front, "Zero intensity still draws effects");
     }
+}
+
+void checkPhotoCoats() {
+    constexpr int side = 280;
+    std::vector<uint8_t> pixels(side*side*4), guest(pixels.size()), toy(pixels.size());
+    Sprite out{pixels.data(),side,4*side}, other{guest.data(),side,4*side}, toyOut{toy.data(),side,4*side};
+    Engine host(400,600), second(400,600);
+    for (auto* e : {&host, &second}) { e->configure(2,100,0,true); e->preview(3,0,false,.38); }
+    auto frame = [&](Engine& e){ e.frame(1500,.016,out,toyOut); return pixels; };
+    const auto base = frame(host);
+    host.guest(2,3,.38f,0,other);
+    const auto visitor = guest;
+    std::vector<uint8_t> file(cat::PhotoCoat::Bytes);
+    constexpr uint8_t header[] = {'C','A','T','U','V','1','0','1',128,1,0,1,44,219,186,251,187,52};
+    std::copy(std::begin(header), std::end(header), file.begin());
+    for(size_t i=32;i<file.size();i+=3) {file[i]=42;file[i+1]=165;file[i+2]=184;}
+    check(host.setPhoto(file.data(),file.size()),"Valid atlas rejected");
+    const auto custom = frame(host);
+    check(custom != base && frame(second) == base,"Photo leaked across surfaces or was ignored");
+    int teal=0;
+    for (size_t i=0;i<pixels.size();i+=4) teal += custom[i]==42 && custom[i+1]==165 && custom[i+2]==184;
+    check(teal > 180, "Atlas did not color the cat");
+    host.guest(2,3,.38f,0,other);
+    check(guest == visitor, "Visitor inherited the host atlas");
+    file[31]=99;
+    check(!host.setPhoto(file.data(),file.size()) && !host.setPhoto(file.data(),file.size()-1),"Bad header accepted");
+    check(frame(host)==custom,"Failed import discarded previous cat");
+    host.setPhoto(nullptr,0);
+    check(frame(host)==base,"Stock coat was not restored");
 }
 
 void checkVisitorsAndStyle() {
@@ -411,6 +444,7 @@ int main() {
 #endif
         checkStudio();
         checkWardrobe();
+        checkPhotoCoats();
         checkVisitorsAndStyle();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

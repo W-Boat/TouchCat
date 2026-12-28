@@ -12,6 +12,7 @@ internal object NativeCat {
 
     external fun create(width: Float, height: Float): Long
     external fun destroy(handle: Long)
+    external fun setPhoto(handle: Long, bytes: ByteArray?)
     external fun configure(handle: Long, coat: Int, size: Float, toy: Int, funEnabled: Boolean, reactions: Int)
     external fun customize(handle: Long, style: IntArray, proportions: FloatArray, motion: FloatArray,
         play: IntArray, lowPower: Boolean, indirect: Boolean)

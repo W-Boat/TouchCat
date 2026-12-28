@@ -22,8 +22,10 @@ internal data class PetStyle(
     val furColor: Int = 0,
     val accentColor: Int = 0,
     val pattern: Int = 0,
+    val texture: String = "",
 ) {
     init {
+        require(texture.isEmpty() || (texture.length == 64 && texture.all { it in 'a'..'f' || it in '0'..'9' }))
         require(gear.size == gearBySlot.size && colors.size == gear.size)
         require(gear.indices.all { gear[it] == 0 || gear[it] in gearBySlot[it] })
         require(colors.all { it in 0..0xffffff } && heroColor in 0..0xffffff && eyeColor in 0..0xffffff &&

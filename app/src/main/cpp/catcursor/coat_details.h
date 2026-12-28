@@ -18,14 +18,7 @@ inline CatPose CatRig::coatPose(CatPose p, CatCoat coat) {
     double reaction = awake * std::max(call, paw);
     p.mouth.open = awake * std::max(call, paw * .45);
 
-    // Arc an upright tail sideways in the cat's own frame. A straight tail
-    // seen head-on would otherwise appear to grow out of the forehead.
-    double upright = awake * smooth(p.tail.lift, 12 * DEG, 45 * DEG)
-                   * smooth(std::abs(std::cos(p.root.yaw)), .55, .98);
-    p.tail.lift = mix(p.tail.lift, p.tail.lift * .15 - 78 * DEG, upright);
-    p.tail.side = mix(p.tail.side, p.tail.side * .45 + 90 * DEG, upright);
-    p.tail.curlSide = mix(p.tail.curlSide, p.tail.curlSide * .35 + 54 * DEG, upright);
-    p.tail.curlUp = mix(p.tail.curlUp, p.tail.curlUp * .48 + 60 * DEG, upright);
+    avoidUprightTail(p, awake);
 
     if (coat >= CatCoat::BrownDog) {
         const auto a = anatomy(coat);
@@ -254,7 +247,7 @@ inline void CatRig::drawCoatDetails(Canvas2D& ctx, const SolvedRig& rig, const C
                     } else if (pug) {
                         dark = std::min(z - 5., std::max(snout + 2., 8.7 - std::hypot(a-12., b-2.)));
                         light = -2;
-                        dark = std::max(dark, std::min(10.-a, 1.4 - std::abs(b - 11. + .22*a)));
+                        dark = std::max(dark, std::min({z - 5., 10. - a, 1.4 - std::abs(b - 11. + .22*a)}));
                     } else if (dach || bear) {
                         light = std::min(z - 9., 8.3 - std::hypot(a*.71, b + 6.));
                         if (dach) light = std::max(light, std::min(z-6., 2.7-std::hypot((a-11)*.72,b-10.)));
@@ -269,8 +262,16 @@ inline void CatRig::drawCoatDetails(Canvas2D& ctx, const SolvedRig& rig, const C
                     pink = canine(coat) ? -2 : std::min((.46-r)*12., (project(rig.hz).depth-.06)*18.);
                 } else if (part == PART_TAIL && (fox || rabbit)) light = rabbit ? 2 : (i-rig.tailStart)*(hi ? 1. : 2.)-15;
                 else if (part > 0 && part < PART_TAIL && (fox || bear || pug)) {
-                    dark = fox ? 10. - dot(sub(world, rig.legs[part-1].foot),legAxis[part-1]) : -2;
+                    const auto& leg = rig.legs[part - 1];
+                    const double h = dot(sub(world, leg.foot), legAxis[part - 1]);
+                    dark = (fox ? 10. : 3.) - h;
                     light = -2;
+                    if (!fox && leg.front) {
+                        // Keep the two forepaws distinct across the smoothed join in a sit.
+                        const double inward = dot(sub(world, leg.foot), right) * (part == 1 ? -1. : 1.);
+                        light = std::min((bear ? 5.5 : 4.) - h, 5. - inward);
+                        dark = -2;
+                    }
                 } else if (part == PART_BODY && (bear || dach || pug)) light = -2;
             }
             if (rig.pattern > 0 || coat < CatCoat::MaoDie) {
@@ -315,13 +316,13 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
 
     // All outlines are in local tangent coordinates. Map every point back to
     // the skull, rejecting the back face and any nearer paw, tail or ear.
-    auto path = [&](const DecalProjector& d, int n, auto sample, RGBA color, double stroke = 0.0) {
+    auto path = [&](const auto& d, int n, auto sample, RGBA color, double stroke = 0.0) {
         int count = 0;
         bool pen = false;
         ctx.beginPath();
         for (int i = 0; i <= n; ++i) {
             auto [x, y] = sample(static_cast<double>(i) / n);
-            auto pt = d.eval(x, y);
+            auto pt = d(x, y);
             if (!pt.ok) {
                 if (stroke > 0) pen = false;
                 continue;
@@ -341,7 +342,7 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
             ctx.fill();
         }
     };
-    auto oval = [&](const DecalProjector& d, double x, double y, double w, double h, RGBA color) {
+    auto oval = [&](const auto& d, double x, double y, double w, double h, RGBA color) {
         path(d, w < 2 ? 10 : steps, [=](double t) {
             return std::pair{x + w * std::cos(t * TAU), y + h * std::sin(t * TAU)};
         }, color);
@@ -349,8 +350,9 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
 
     for (double side : {-1.0, 1.0}) {
         if (p.eyes.dizzy > .5) break; // The original spiral animation is shared by all coats.
-        auto eye = makeDecal(rig, side * .51, .174);
-        auto center = eye.eval(0, 0);
+        auto skull = makeDecal(rig, side * .51, .174);
+        auto eye = [&](double x, double y) { return skull.eval(x, y); };
+        auto center = eye(0, 0);
         double vis = smooth(center.f, .035, .29);
         if (vis <= 0.0) continue;
         ctx.setGlobalAlpha(alpha * vis);
@@ -389,15 +391,26 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
         }
     }
 
-    auto face = makeDecal(rig, 0, -.245, .45);
-    auto nose = face.eval(0, 2.65);
-    double visible = smooth(nose.f, .045, .29);
     const double snout = anatomy(rig.coat).muzzle;
-    if (snout > 0 && visible < 1) {
+    auto skull = makeDecal(rig, 0, -.245, .45);
+    const double facing = project(rig.hz).depth / vlen(rig.hz);
+    auto face = [&](double x, double y) -> DecalPt {
+        if (snout <= 0) return skull.eval(x, y);
+        // Follow the muzzle ellipsoid, keeping the nose and lips on one continuous
+        // surface when the head tilts. The skull decal's depth ramp shears the nose.
+        const double u = x / (rig.coat == CatCoat::RedFox ? 9. : 12.6), v = y / 8.6;
+        const double r = 1. / std::sqrt(1. + u*u + v*v);
+        auto pt = project(rig.hp(x*r, -6.3 + y*r, 17. + .55*snout + (6. + .5*snout)*r));
+        return {pt.x, pt.y, facing, depthAt(pt.x, pt.y, 1 << PART_SKULL) < pt.depth + .45};
+    };
+    auto nose = face(0, 2.65);
+    double visible = snout > 0 ? smooth(facing, .05, .38) : smooth(nose.f, .045, .29);
+    const double noseFront = snout > 0 ? smooth(facing, .38, .85) : 1.;
+    if (noseFront < 1) {
         auto tip = project(rig.hp(0, -3.6, 22.3 + snout));
         double side = smooth(project(rig.hz).depth, -.45, -.02);
         if (side > 0 && depthAt(tip.x, tip.y, 0) < tip.depth + 6.5) {
-            ctx.setGlobalAlpha(alpha * side * (1-visible));
+            ctx.setGlobalAlpha(alpha * side * (1-noseFront));
             ctx.beginPath(); ctx.arc(tip.x, tip.y, vlen(rig.hy)*3.65, 0, TAU);
             ctx.setFillStyle(style.nose); ctx.fill();
             ctx.setGlobalAlpha(alpha);
@@ -444,6 +457,7 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
             }
         }
         const double noseSize = canine(rig.coat) || rig.coat == CatCoat::BrownBear ? 1.57 : 1.;
+        ctx.setGlobalAlpha(alpha * visible * noseFront);
         path(face, 16, [noseSize](double t) {
             double sn = std::sin(TAU * t);
             return std::pair{noseSize * 2.85 * std::cos(TAU * t) * (1.0 + (noseSize > 1 ? .36 : .47) * sn),

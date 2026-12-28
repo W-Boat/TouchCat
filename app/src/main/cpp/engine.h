@@ -4,6 +4,7 @@
 #include "catcursor/wand.h"
 #include "catcursor/yarn.h"
 #include "catcursor/dress.h"
+#include "catcursor/photo_coat.h"
 #include "catcursor/play/play.h"
 #include "sprite.h"
 
@@ -18,6 +19,11 @@ using FrameInfo = std::array<float, 15>;
 class Engine {
 public:
     Engine(double width, double height);
+    bool setPhoto(const uint8_t* data, size_t length) {
+        if (data) return photo_.decode(data,length);
+        photo_.clear();
+        return true;
+    }
     void configure(int coat, float sizePercent, int toy, bool funEnabled, int reactions = 15);
     void customize(const int* style, const float* proportions, const float* motion, size_t motionCount,
                    const int* play, size_t playCount, bool lowPower, bool indirect);
@@ -55,6 +61,7 @@ private:
     Mode mode_ = Mode::Hidden;
     std::optional<cat::CatController> controller_;
     cat::CatRig rig_;
+    cat::PhotoCoat photo_;
     cat::CatRig::DrawOpts appearance_{};
     cat::Wardrobe wardrobe_;
     cat::Dress dress_;

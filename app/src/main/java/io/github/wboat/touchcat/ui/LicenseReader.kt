@@ -47,6 +47,7 @@ private val projects = listOf(
     "Miuix" to "Miuix.txt",
     "kotlinx.serialization" to "Kotlinx-Serialization.txt",
     "Shizuku API" to "Shizuku-API.txt",
+    "CatCursorNew" to "CatCursorNew.txt",
 )
 
 @Composable

@@ -121,15 +121,19 @@ private fun ShapeSlider(label: Int, ratio: Float, set: (Float) -> Unit) {
 @Composable
 private fun Body(s: PetStyle, apply: (PetStyle) -> Unit) {
     var target by rememberSaveable { mutableIntStateOf(0) }
-    OverlayDropdownPreference(title = stringResource(R.string.pet_pattern), selectedIndex = s.pattern,
-        items = labels(listOf(R.string.pet_default_color, R.string.pet_pattern_1, R.string.pet_pattern_2, R.string.pet_pattern_3)),
-        onSelectedIndexChange = { apply(s.copy(pattern = it)) })
-    val parts = listOf(R.string.pet_fur, R.string.pet_accent, R.string.pet_eye_color)
-    OverlayDropdownPreference(title = stringResource(R.string.pet_color_part), items = labels(parts),
-        selectedIndex = target, onSelectedIndexChange = { target = it })
-    key(target) {
-        Palette(R.string.pet_color, listOf(s.furColor, s.accentColor, s.eyeColor)[target]) {
-            apply(when (target) { 0 -> s.copy(furColor = it); 1 -> s.copy(accentColor = it); else -> s.copy(eyeColor = it) })
+    if (s.texture.isNotEmpty()) {
+        Palette(R.string.pet_eye_color, s.eyeColor) { apply(s.copy(eyeColor = it)) }
+    } else {
+        OverlayDropdownPreference(title = stringResource(R.string.pet_pattern), selectedIndex = s.pattern,
+            items = labels(listOf(R.string.pet_default_color, R.string.pet_pattern_1, R.string.pet_pattern_2, R.string.pet_pattern_3)),
+            onSelectedIndexChange = { apply(s.copy(pattern = it)) })
+        val parts = listOf(R.string.pet_fur, R.string.pet_accent, R.string.pet_eye_color)
+        OverlayDropdownPreference(title = stringResource(R.string.pet_color_part), items = labels(parts),
+            selectedIndex = target, onSelectedIndexChange = { target = it })
+        key(target) {
+            Palette(R.string.pet_color, listOf(s.furColor, s.accentColor, s.eyeColor)[target]) {
+                apply(when (target) { 0 -> s.copy(furColor = it); 1 -> s.copy(accentColor = it); else -> s.copy(eyeColor = it) })
+            }
         }
     }
     ShapeSlider(R.string.pet_head, s.headScale) { apply(s.copy(headScale = it)) }

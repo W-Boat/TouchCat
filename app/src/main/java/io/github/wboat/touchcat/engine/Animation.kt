@@ -129,6 +129,8 @@ internal class Animation(
     // displayed extent and hit bounds travel together in the published frame.
     private val rasterSide = (270 * density).roundToInt().coerceIn(1, 900)
     private val audio = AnimationAudio(context.applicationContext)
+    private val textures = io.github.wboat.touchcat.profiles.PhotoTextures(context.filesDir)
+    private var texture = ""
     private var paused = false
     private var dirty = true
     private var busy = false
@@ -155,6 +157,10 @@ internal class Animation(
     }
 
     private fun configure(s: CatSettings) {
+        if (texture != s.style.texture) {
+            texture = s.style.texture
+            NativeCat.setPhoto(handle, textures.load(texture))
+        }
         NativeCat.applySettings(handle, s, restricted)
     }
 

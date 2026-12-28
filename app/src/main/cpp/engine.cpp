@@ -329,6 +329,7 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     opts.y = anchorY;
     opts.scale = scale;
     opts.coat = coat_;
+    if (photo_.active() && coat_ == cat::CatCoat::Calico) opts.photo = &photo_;
     opts.hasView = true;
     opts.view[0] = -info[0];
     opts.view[1] = -info[1];

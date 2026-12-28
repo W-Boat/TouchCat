@@ -14,6 +14,7 @@ internal data class PetLook(val id: String, val name: String, val coat: Int, val
         require(name.isNotBlank() && name.length <= 48 && name.none { it.isISOControl() })
         name.encodeToByteArray(throwOnInvalidSequence = true)
         require(coat in 0 until COAT_COUNT)
+        require(style.texture.isEmpty() || coat == 2)
     }
 }
 
@@ -97,6 +98,7 @@ internal object PetLibraryCodec {
         put("eyeScale", s.eyeScale); put("earScale", s.earScale); put("tailScale", s.tailScale)
         put("headScale", s.headScale); put("eyeColor", s.eyeColor); put("furColor", s.furColor)
         put("accentColor", s.accentColor); put("pattern", s.pattern)
+        if (s.texture.isNotEmpty()) put("texture", s.texture)
     }
 
     private val styleKeys by lazy { style(PetStyle()).keys }
@@ -106,11 +108,12 @@ internal object PetLibraryCodec {
     private fun JsonObject.real(key: String) = getValue(key).value().float
     private fun JsonObject.slots(key: String) = getValue(key).jsonArray.also { require(it.size == 8) }.map { it.value().int }
     private fun unpack(o: JsonObject): PetStyle {
-        require(o.keys == styleKeys && o.text("format") == STYLE)
+        require(o.keys - "texture" == styleKeys && o.text("format") == STYLE)
         return PetStyle(o.slots("gear"), o.slots("colors"), o.number("hero"), o.number("strength"),
             o.number("cooldownMs"), o.getValue("reduceFlash").value().boolean, o.number("heroColor"),
             o.real("trail"), o.real("eyeScale"), o.real("earScale"), o.real("tailScale"), o.real("headScale"),
-            o.number("eyeColor"), o.number("furColor"), o.number("accentColor"), o.number("pattern"))
+            o.number("eyeColor"), o.number("furColor"), o.number("accentColor"), o.number("pattern"),
+            if ("texture" in o) o.text("texture").also { require(it.isNotEmpty()) } else "")
     }
     fun decodeStyle(text: String) = unpack(parse(text, 4096))
 

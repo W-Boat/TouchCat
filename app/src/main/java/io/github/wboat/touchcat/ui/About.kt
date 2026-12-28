@@ -36,10 +36,16 @@ internal fun About(openLicenses: () -> Unit, close: () -> Unit) {
                 ArrowPreference(title = stringResource(R.string.repository), summary = "W-Boat/TouchCat", onClick = { link("W-Boat/TouchCat") })
                 ArrowPreference(title = stringResource(R.string.settings_licenses), onClick = openLicenses)
             }
-            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.pet_credits), style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 24.dp, bottom = 8.dp))
             Card {
-                ArrowPreference(title = "CatCursor Native", summary = "Nemo-TuTu", onClick = { link("Nemo-TuTu/CatCursor-Native") })
-                ArrowPreference(title = "Miuix", summary = "Compose Multiplatform", onClick = { link("compose-miuix-ui/miuix") })
+                ArrowPreference(title = "CatCursor", summary = stringResource(R.string.pet_credits_cursor), onClick = { link("SpaceX-Vision/CatCursor") })
+                ArrowPreference(title = "CatCursor Native", summary = stringResource(R.string.pet_credits_native), onClick = { link("Nemo-TuTu/CatCursor-Native") })
+                ArrowPreference(title = "CatCursorNew", summary = stringResource(R.string.pet_credits_new), onClick = { link("Solstica/CatCursorNew") })
+                ArrowPreference(title = "Miuix", summary = stringResource(R.string.pet_credits_miuix), onClick = { link("compose-miuix-ui/miuix") })
+                ArrowPreference(title = "Shizuku API", summary = stringResource(R.string.pet_credits_shizuku), onClick = { link("RikkaApps/Shizuku-API") })
+                ArrowPreference(title = "kotlinx.serialization", summary = stringResource(R.string.pet_credits_kotlin), onClick = { link("Kotlin/kotlinx.serialization") })
             }
         }
     }

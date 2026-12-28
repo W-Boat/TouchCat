@@ -31,6 +31,7 @@ import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.engine.NativeCat
 import io.github.wboat.touchcat.petPresets
 import io.github.wboat.touchcat.profiles.PetLibraryData
+import io.github.wboat.touchcat.profiles.PhotoTextures
 import io.github.wboat.touchcat.profiles.characters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
@@ -51,7 +52,7 @@ private object Portraits {
     private val mutex = Mutex()
     fun cached(look: Appearance): ImageBitmap? = frames.get(look)
 
-    suspend fun render(look: Appearance) = withContext(Dispatchers.Default) {
+    suspend fun render(look: Appearance, root: java.io.File) = withContext(Dispatchers.Default) {
         mutex.withLock {
             cached(look)?.let { return@withLock it }
             val handle = NativeCat.create(320f, 320f)
@@ -59,6 +60,7 @@ private object Portraits {
                 val pet = createBitmap(480, 480)
                 val toy = createBitmap(480, 480)
                 val info = FloatArray(15)
+                if (look.style.texture.isNotEmpty()) NativeCat.setPhoto(handle, PhotoTextures(root).load(look.style.texture))
                 // Long trails and shadows should not determine the scale of a portrait.
                 NativeCat.applySettings(handle, CatSettings(coat = look.coat, style = look.style.copy(hero = 0)), false)
                 NativeCat.preview(handle, 3, 2f, false, .38f)
@@ -81,10 +83,11 @@ private object Portraits {
 
 @Composable
 internal fun PetPortrait(coat: Int, style: PetStyle, modifier: Modifier) {
+    val root = LocalContext.current.filesDir
     val look = remember(coat, style) { Appearance(coat, style) }
     key(look) {
         val image by produceState(Portraits.cached(look), look) {
-            if (value == null) value = Portraits.render(look)
+            if (value == null) value = Portraits.render(look, root)
         }
         val frame = image
         if (frame != null) Image(frame, contentDescription = null, modifier = modifier) else Spacer(modifier)
@@ -100,7 +103,7 @@ internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, pr
     val library by source.collectAsStateWithLifecycle(PetLibraryData())
     val names = stringArrayResource(R.array.settings_coats)
     val choices = when (tab) {
-        0 -> names.mapIndexed { i, name -> Choice(i.toString(), name, Appearance(i, settings.style)) }
+        0 -> names.mapIndexed { i, name -> Choice(i.toString(), name, Appearance(i, settings.style.copy(texture = ""))) }
         1 -> petPresets.map { Choice(it.id, it.name, Appearance(it.coat, it.style)) }
         else -> library.characters.sortedByDescending { it.id in library.favorites }.map {
             Choice(it.id, it.name, Appearance(it.coat, it.style))
@@ -111,6 +114,7 @@ internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, pr
             TabRowWithContour(tabs = listOf(stringResource(R.string.settings_coat), stringResource(R.string.pet_templates),
                 stringResource(R.string.pet_presets)), selectedTabIndex = tab, onTabSelected = { tab = it },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+            if (tab == 0) PhotoImport(settings, change, close)
             if (choices.isEmpty()) Text(stringResource(R.string.pet_library_empty),
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 40.dp))
             else key(tab) {
