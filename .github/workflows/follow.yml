@@ -30,6 +30,26 @@ jobs:
           path: artifacts
       - name: Check both signed builds before installing
         run: |
+          bash ci/verify-apk.sh artifacts/TouchCat.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging artifacts/TouchCat.apk > artifacts/badging.txt
+          grep -F "package: name='io.github.wboat.touchcat' versionCode='10' versionName='1.0.0'" artifacts/badging.txt
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          src = pathlib.Path('app/src/main')
+          with zipfile.ZipFile('artifacts/TouchCat.apk') as apk:
+              assert apk.testzip() is None
+              abis = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('.so')}
+              assert abis == {'arm64-v8a', 'x86_64'}, abis
+              sounds = list(src.glob('res/raw/*.wav'))
+              expected = {hashlib.sha256(p.read_bytes()).digest() for p in sounds}
+              actual = {hashlib.sha256(apk.read(p)).digest() for p in apk.namelist() if p.endswith('.wav')}
+              assert len(sounds) == 23 and expected == actual
+              notices = list(src.glob('assets/licenses/*.txt'))
+              assert len(notices) >= 5
+              for file in notices:
+                  assert file.read_bytes() == apk.read(file.relative_to(src).as_posix()), file.name
+              print('Verified ABIs, WAV resources and license files', sorted(abis), len(sounds), len(notices))
+          PY
           cd artifacts
           sha256sum -c TouchCat.apk.sha256
           curl -fLsS --retry 3 --max-time 90 https://github.com/W-Boat/TouchCat/releases/download/v0.7.1/TouchCat.apk -o previous.apk

@@ -41,8 +41,8 @@ def capture_selection():
             used = True
     assert used, 'No yarn in any first-word selection frame'
 
-def find(label, scroll=False):
-    for attempt in range(7 if scroll else 4):
+def find(label, scroll=False, description_only=False):
+    for attempt in range(11 if scroll else 4):
         time.sleep(.7)
         sh('uiautomator', 'dump', '/sdcard/ui.xml')
         tree = ET.fromstring(sh('cat', '/sdcard/ui.xml'))
@@ -69,16 +69,16 @@ def find(label, scroll=False):
             sh('input','tap',(x+r)//2,(y+b)//2)
             continue
         for node in tree.iter('node'):
-            if label in (node.get('text'), node.get('content-desc')):
+            if node.get('content-desc') == label or (not description_only and node.get('text','').casefold() == label.casefold()):
                 x,y,r,b = map(int, re.findall(r'\d+',node.get('bounds')))
-                if b-y > 18 and b < 2110:
+                if r > x and b-y > 18 and b < 2110:
                     return (x+r)//2, (y+b)//2
         if scroll and attempt: sh('input','swipe',800,1670,800,820,350)
     print([n.get('text') or n.get('content-desc') for n in tree.iter('node') if n.get('text') or n.get('content-desc')])
     raise AssertionError(label)
 
-def tap(label, scroll=False):
-    xy = find(label,scroll)
+def tap(label, scroll=False, description_only=False):
+    xy = find(label,scroll,description_only)
     print(label,xy,flush=True)
     sh('input','tap',*xy)
 
@@ -245,10 +245,29 @@ def installed_wallpaper():
             print('Wallpaper garden',name,lawn,flush=True)
             assert lawn>120000, 'Missing custom wallpaper after returning home'
 
+def name_character(title, name, erase=0):
+    for _ in range(4):
+        time.sleep(.7)
+        sh('uiautomator','dump','/sdcard/ui.xml')
+        tree = ET.fromstring(sh('cat','/sdcard/ui.xml'))
+        field = next((n for n in tree.iter('node') if n.get('class') == 'android.widget.EditText'),None)
+        if field is not None: break
+    assert field is not None, 'No character name field'
+    x,y,r,b = map(int,re.findall(r'\d+',field.get('bounds')))
+    sh('input','tap',(x+r)//2,(y+b)//2)
+    time.sleep(.8)
+    if erase: sh('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*erase))
+    sh('input','text',name)
+    tap(title,description_only=True)
+    find('Manage '+name)
+
 def upgrade():
-    assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.kernel.qemu') == '1'
+    assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu','goldfish')
     adb('install','-g','artifacts/previous.apk')
     sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
+    sh('wm','size','1080x2160')
+    sh('wm','density','360')
+    time.sleep(4)
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     tap('Choose a cat')
     tap('Ginger',True)
@@ -269,13 +288,28 @@ def upgrade():
     tap('Library')
     find('Presets')
     capture('editor-library',.5)
+    tap('Save current')
+    name_character('Save current','Amber')
+    tap('Manage Amber')
+    tap('Rename')
+    name_character('Rename','Cedar',5)
+    tap('Manage Cedar')
+    tap('Update saved character')
+    tap('Update saved character',description_only=True)
+    find('Manage Cedar')
+    capture('saved-character',.5)
     pack = pathlib.Path('packs/TouchCat-Pets.json')
     remote = '/sdcard/Download/' + pack.name
     adb('push',pack,remote)
     sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://' + remote)
     tap('Import')
+    time.sleep(2)
     sh('input','keyevent','BACK')
-    find('Presets')
+    find('Manage Cedar')
+    tap('Manage Cedar')
+    tap('Delete')
+    tap('Delete saved character?',description_only=True)
+    find('No saved characters')
     tap('Import')
     try:
         tap(pack.name)
@@ -294,10 +328,9 @@ def upgrade():
     exported = out/'export.json'
     adb('pull','/sdcard/Download/TouchCat.json',exported)
     saved = json.loads(exported.read_text())
-    assert len(saved['favorites']) == 1
-    def look_fields(data):
-        return [(x['name'],x['coat'],x['style']) for x in data['characters']]
-    assert look_fields(saved) == look_fields(json.loads(pack.read_text()))
+    source = json.loads(pack.read_text())
+    assert saved['favorites'] == [source['characters'][0]['id']]
+    assert saved['characters'] == source['characters'] and saved['format'] == source['format']
     tap('Effects')
     capture('editor-effect',.8)
     restart_settings()
@@ -312,6 +345,9 @@ if 'upgrade' in sys.argv:
         upgrade()
     finally:
         capture('upgrade-last',.1)
+        sh('uiautomator','dump','/sdcard/upgrade-ui.xml')
+        adb('pull','/sdcard/upgrade-ui.xml',out/'upgrade-ui.xml')
+        print(sh('logcat','-d','-s','AndroidRuntime:E')[-1800:])
     raise SystemExit(0)
 
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
