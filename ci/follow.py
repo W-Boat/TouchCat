@@ -41,17 +41,38 @@ def capture_selection():
             used = True
     assert used, 'No yarn in any first-word selection frame'
 
+def ball(name):
+    with Image.open(out/('reader-'+name+'.png')) as image:
+        xs = [i % image.width for i,(r,g,b) in enumerate(image.convert('RGB').getdata())
+              if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211]
+    return len(xs), sum(xs)//max(1,len(xs))
+
 def guest_selection():
     # Only the ball can be tracked by colour with multiple orange pets on screen.
     # Use CheckMotion's exact colour bounds, movement and release thresholds.
-    def ball(name):
-        with Image.open(out/('reader-'+name+'.png')) as image:
-            xs = [i % image.width for i,(r,g,b) in enumerate(image.convert('RGB').getdata())
-                  if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211]
-        return len(xs), sum(xs)//max(1,len(xs))
     start, end, release = map(ball, ('selection','range','release'))
     print('Selection with visitors',start,end,release,flush=True)
     assert start[0] > 600 and end[0] > 600 and end[1] - start[1] > 130 and release[0] < 400
+
+def capture_range(attempt, first, initial_x):
+    # Keep the native handle and yarn in the same frame. A delayed PNG can show
+    # the ball already rolling away from the last selected character.
+    paths = [f'/data/local/tmp/range-{i}.raw' for i in range(4)]
+    sh('sleep .12; ' + '; sleep .18; '.join('screencap '+p for p in paths))
+    edge = 0
+    for i,path in enumerate(paths):
+        name = f'range-{attempt}-{i}'
+        frame = raw_screen(path)
+        frame.save(out/f'reader-{name}.png')
+        right = selection_edge('reader-'+name)
+        edge = max(edge,right)
+        pixels,x = ball(name)
+        print('Range sample',attempt,i,right,pixels,x,flush=True)
+        if right-first>150 and pixels>600 and x-initial_x>130:
+            frame.save(out/'reader-range.png')
+            return right
+    assert edge-first<=150, 'Yarn did not move with the extended native selection'
+    return edge
 
 def find(label, scroll=False, description_only=False):
     tree = ET.Element('hierarchy')
@@ -138,12 +159,24 @@ def diagnostics():
     time.sleep(3)
     sh('input','tap',*toggle)
     capture('debug-home')
+    sh('am','force-stop','io.github.wboat.followfixture')
     sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
-    time.sleep(1.5)
+    time.sleep(3)
     windows = sh('dumpsys','window','windows')
     assert 'TouchCat diagnostics' in windows, 'No separate diagnostics window'
-    sh('input','tap',820,250)
-    capture('debug-button',.7)
+    sh('input tap 820 250; sleep .3; screencap /data/local/tmp/marker-0.raw; '
+       'sleep .45; screencap /data/local/tmp/marker-1.raw; sleep .45; screencap /data/local/tmp/marker-2.raw')
+    for i in range(3):
+        frame = raw_screen(f'/data/local/tmp/marker-{i}.raw')
+        frame.save(out/f'debug-sample-{i}.png')
+        pixels = frame.crop((605,140,1040,410))
+        green = sum(g-r>52 and g-b>26 for r,g,b in pixels.getdata())
+        print('Debug target marker pixels', green, flush=True)
+        if green>850:
+            frame.save(out/'debug-button.png')
+            break
+    else:
+        raise AssertionError('No accessibility target at upper control')
     sh('input','tap',874,1855)
     capture('debug-slider',.45)
     sh('input','tap',250,1620)
@@ -158,11 +191,6 @@ def diagnostics():
     time.sleep(.75)
     sh('input','swipe',765,1700,765,480,800)
     capture('debug-scroll',.38)
-    with Image.open(out/'debug-button.png') as image:
-        pixels = image.convert('RGB').crop((605,140,1040,410))
-        green = sum(g-r>52 and g-b>26 for r,g,b in pixels.getdata())
-        print('Debug target marker pixels', green, flush=True)
-    assert green > 850, 'No accessibility target at upper control'
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
     if 'follow' in sys.argv:
         sh('am','force-stop','io.github.wboat.followfixture')
@@ -274,9 +302,17 @@ def name_character(title, name, erase=0):
     x,y,r,b = map(int,re.findall(r'\d+',field.get('bounds')))
     sh('input','tap',(x+r)//2,(y+b)//2)
     time.sleep(1.5)
-    if erase: sh('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*erase))
-    sh('input','text',name)
-    time.sleep(.8)
+    if erase:
+        sh('input','keyevent','KEYCODE_MOVE_END')
+        for _ in range(erase):
+            sh('input','keyevent','KEYCODE_DEL')
+            time.sleep(.25)
+    # Give the IME a separate dispatch for every letter. Confirm the full string
+    # before submitting; do not save partially entered data on a slow emulator.
+    for char in name:
+        sh('input','text',char)
+        time.sleep(.35)
+    find(name)
     if 'mInputShown=true' in sh('dumpsys','input_method'):
         sh('input','keyevent','BACK')
         time.sleep(1)
@@ -562,12 +598,12 @@ def follow():
     capture_selection()
     first = selection_edge('reader-selection')
     assert 350 <= first <= 450, 'Reader did not select the first word'
+    initial_x = ball('selection')[1]
     # AOSP can snap back to the first word when the handle is released mid-frame.
     for attempt in range(3):
         time.sleep(1)
-        sh('input','swipe',414,620,843,615,950+attempt*250)
-        capture('reader-range',.58)
-        edge = selection_edge('reader-range')
+        sh('input','swipe',414,620,882,615,950+attempt*250)
+        edge = capture_range(attempt,first,initial_x)
         print('Reader selection edges',first,edge,flush=True)
         if edge-first>150: break
     assert edge-first>150, 'Reader did not extend its native selection'
