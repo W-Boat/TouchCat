@@ -66,6 +66,10 @@
     <string-array name="auto_reactions">
         <item>滚动时翻身</item><item>三连点时叫一声</item><item>来回摇晃时转圈或摔倒</item><item>闲时自己玩</item>
     </string-array>
+    <string name="settings_match_refresh">强制跟随屏幕刷新率</string>
+    <string name="settings_frame_limit">当前模式帧率上限</string>
+    <string name="settings_frame_auto">自动</string>
+    <string name="settings_frame_value">%1$d 帧/秒</string>
     <string name="settings_power">省电模式</string>
     <string name="settings_power_limit">动画帧率上限为每秒 30 帧</string>
     <string name="hide_from_recents">从最近任务中隐藏 TouchCat</string>

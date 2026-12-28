@@ -9,6 +9,8 @@
     <string name="pet_color">Color</string>
     <string name="pet_templates">Presets</string>
     <string name="pet_no_preset">No preset</string>
+    <string name="pet_show_hand_drawn">Show hand-drawn presets</string>
+    <string name="pet_hide_hand_drawn">Hide hand-drawn presets</string>
     <string name="pet_manage">Manage %1$s</string>
     <string name="pet_hero">Hero effect</string>
     <string name="pet_presets">Library</string>

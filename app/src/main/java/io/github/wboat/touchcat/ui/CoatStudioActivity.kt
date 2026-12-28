@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Base64
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -15,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.profiles.PhotoTextures
@@ -119,6 +121,9 @@ class CoatStudioActivity : ComponentActivity() {
         enableEdgeToEdge()
         page = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            // Only this small, event-driven 2D editor uses a bitmap layer. Compose
+            // can then clip it without losing the WebView's hardware draw functor.
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             settings.apply {
@@ -148,7 +153,11 @@ class CoatStudioActivity : ComponentActivity() {
                 fun asset(path: String) = assets.open(path).bufferedReader().use { it.readText() }
                 asset("PhotoCoatStudio.html").replace("/* TOUCHCAT_MOBILE */", asset("CoatCanvas.js"))
             }
-            page.loadDataWithBaseURL("https://studio.invalid/", html, "text/html", "UTF-8", null)
+            page.doOnLayout {
+                if (!isDestroyed && !isFinishing) {
+                    page.loadDataWithBaseURL("https://studio.invalid/", html, "text/html", "UTF-8", null)
+                }
+            }
         }
     }
 

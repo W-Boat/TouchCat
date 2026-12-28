@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.FollowMode
+import io.github.wboat.touchcat.MATCH_DISPLAY
 import io.github.wboat.touchcat.R
+import io.github.wboat.touchcat.frameRateOptions
 import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.engine.Animation
@@ -403,6 +405,20 @@ private fun SettingsHome(
                             item(key = "general") {
                                 Card {
                                     if (showWindow) RuntimePanel()
+                                    SwitchPreference(
+                                        title = stringResource(R.string.settings_match_refresh),
+                                        checked = settings.matchRefreshRate,
+                                        onCheckedChange = { onSettingsChange(settings.withFrameRate(if (it) MATCH_DISPLAY else 0)) },
+                                    )
+                                    if (!settings.matchRefreshRate && !settings.powerSaving) {
+                                        OverlayDropdownPreference(
+                                            title = stringResource(R.string.settings_frame_limit),
+                                            items = listOf(stringResource(R.string.settings_frame_auto)) +
+                                                frameRateOptions.drop(1).map { stringResource(R.string.settings_frame_value, it) },
+                                            selectedIndex = frameRateOptions.indexOf(settings.frameRateLimit).coerceAtLeast(0),
+                                            onSelectedIndexChange = { onSettingsChange(settings.withFrameRate(frameRateOptions[it])) },
+                                        )
+                                    }
                                     SwitchPreference(
                                         title = stringResource(R.string.settings_power),
                                         summary = stringResource(R.string.settings_power_limit),

@@ -30,6 +30,9 @@ import kotlinx.coroutines.withContext
 
 internal enum class FollowMode { WINDOW, SCROLL, WALLPAPER, FULLSCREEN }
 
+internal const val MATCH_DISPLAY = -1
+internal val frameRateOptions = listOf(0, 30, 45, 60, 90, 120, 144, 165)
+
 internal const val MIN_CAT_SIZE = 50f
 internal const val MAX_CAT_SIZE = 180f
 
@@ -55,6 +58,7 @@ internal data class CatSettings(
     val showCursor: Boolean = false,
     val scene: Int = 1,
     val powerSaving: Boolean = false,
+    val frameRates: List<Int> = List(FollowMode.entries.size) { 0 },
     val hideFromRecents: Boolean = false,
     val follow: FollowMode = FollowMode.WINDOW,
     val windowOpacity: Int = 100,
@@ -80,6 +84,14 @@ internal data class CatSettings(
     val visitRequest: Long = 0L,
 ) {
     val yarnToy get() = toy == 3
+    val frameRate get() = frameRates[follow.ordinal]
+    val matchRefreshRate get() = !powerSaving && frameRate == MATCH_DISPLAY
+    val frameRateLimit get() = if (powerSaving) 0 else frameRate.coerceAtLeast(0)
+
+    fun withFrameRate(rate: Int): CatSettings {
+        require(rate == MATCH_DISPLAY || rate in frameRateOptions)
+        return copy(frameRates = frameRates.toMutableList().also { it[follow.ordinal] = rate }, powerSaving = false)
+    }
 
     fun pendingChange(previous: CatSettings?): CatSettings? {
         val saved = if (visitRequest == 0L) this else copy(visitRequest = 0L)
@@ -129,6 +141,7 @@ internal object CatPreferences {
     private val yarn = booleanPreferencesKey("yarn")
     private val funEnabled = booleanPreferencesKey("fun")
     private val powerSaving = booleanPreferencesKey("power_saving")
+    private val frameRates = FollowMode.entries.map { intPreferencesKey("frame_rate_${it.name.lowercase()}") }
     private val hideFromRecents = booleanPreferencesKey("hide_from_recents")
     private val follow = intPreferencesKey("follow_mode")
     private val windowOpacity = intPreferencesKey("window_opacity")
@@ -181,6 +194,7 @@ internal object CatPreferences {
             yarn = p[yarn] ?: defaults.yarn,
             funEnabled = p[funEnabled] ?: defaults.funEnabled,
             powerSaving = p[powerSaving] ?: defaults.powerSaving,
+            frameRates = frameRates.map { key -> p[key]?.takeIf { it == MATCH_DISPLAY || it in frameRateOptions } ?: 0 },
             hideFromRecents = p[hideFromRecents] ?: defaults.hideFromRecents,
             follow = FollowMode.entries.getOrNull(p[follow] ?: -1) ?: defaults.follow,
             windowOpacity = (p[windowOpacity] ?: defaults.windowOpacity).coerceIn(10, 100),
@@ -227,6 +241,7 @@ internal object CatPreferences {
         p[yarn] = value.yarn
         p[funEnabled] = value.funEnabled
         p[powerSaving] = value.powerSaving
+        frameRates.forEachIndexed { index, key -> p[key] = value.frameRates[index] }
         p[hideFromRecents] = value.hideFromRecents
         p[follow] = value.follow.ordinal
         p[windowOpacity] = value.windowOpacity

@@ -4,12 +4,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.view.Choreographer
+import android.view.Display
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.VisitMode
@@ -131,8 +133,23 @@ internal class Animation(
     private var showingVisitors = false
     private var discardPendingVisitors = false
     private var restricted = false
-    private val displayHz = context.getSystemService(android.hardware.display.DisplayManager::class.java)
-        ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.roundToInt()?.coerceIn(24, 240) ?: 60
+    private val displays = context.getSystemService(DisplayManager::class.java)
+    private fun refreshRate() = displays?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate?.roundToInt()?.coerceIn(1, 240) ?: 60
+    private var displayHz = refreshRate()
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (closed || id != Display.DEFAULT_DISPLAY) return
+            val hz = refreshRate()
+            if (hz != displayHz) {
+                displayHz = hz
+                wake()
+            }
+        }
+    }
+    var highRate = false
+        private set
     // Reuse all three buffers throughout a continuous resize. The native scale,
     // displayed extent and hit bounds travel together in the published frame.
     private val rasterSide = (270 * density).roundToInt().coerceIn(1, 900)
@@ -160,6 +177,7 @@ internal class Animation(
         }
 
     init {
+        displays?.registerDisplayListener(displayListener, null)
         queue.post {
             handle = NativeCat.create(width, height)
             configure(initial)
@@ -229,8 +247,9 @@ internal class Animation(
     fun input(action: Int, x: Float, y: Float, time: Long) {
         if (closed || !x.isFinite() || !y.isFinite()) return
         // Preserve historical samples and their event clock, including reversals inside a vsync.
-        if (time > wakeUntil) wake()
-        wakeUntil = time + 850
+        val now = SystemClock.uptimeMillis()
+        if (now >= wakeUntil) wake()
+        wakeUntil = now + 850
         queue.post {
             // Scroll arguments are signed distances, not a location on the play surface.
             if (action == Gesture.SCROLL) NativeCat.input(handle, action, x, y, time)
@@ -272,6 +291,8 @@ internal class Animation(
                 statsStart = frameTimeNanos
                 frameCount = 0
             }
+            highRate = requestHighRate(frameCap(frame), settings.matchRefreshRate, settings.frameRateLimit,
+                motionTier(frame, frameTimeNanos / 1_000_000L))
             present(frame)
         }
         if (closed) return
@@ -279,23 +300,18 @@ internal class Animation(
         if (paused && !dirty) return
         val now = frameTimeNanos / 1_000_000L
         val current = front
-        val cap = minOf(current?.powerLimit ?: 240, if (settings.powerSaving) 30 else 240)
-        val target = when {
-            now < wakeUntil || current == null || current.info[5] < 1f -> cap
-            current.activeVisit -> minOf(cap, 30)
-            current.info[5] < 2f -> minOf(cap, 45)
-            current.info[14] == 6f -> minOf(cap, if (cap <= 30) 5 else 10)
-            else -> minOf(cap, if (cap <= 30) 15 else 24)
-        }
-        if (reportOverlayFps) FrameStats.targetFps = minOf(target, displayHz)
-        if (target < 240) {
+        val target = frameCadence(displayHz, frameCap(current), settings.matchRefreshRate, settings.frameRateLimit,
+            motionTier(current, now), current?.activeVisit == true, current?.info?.get(14) == 6f)
+        if (reportOverlayFps) FrameStats.targetFps = target.roundToInt()
+        if (target < displayHz) {
+            val interval = (1_000_000_000L / target).toLong()
+            nextSlowFrame = minOf(nextSlowFrame, lastFrame + interval)
             if (frameTimeNanos + 500_000L < nextSlowFrame) {
-                val wait = (nextSlowFrame - frameTimeNanos) / 1_000_000L - 1000 / displayHz
+                val wait = (nextSlowFrame - System.nanoTime()) / 1_000_000L - 1000 / displayHz - 1
                 delayed = wait > 0
                 if (delayed) choreographer.postFrameCallbackDelayed(this, wait) else choreographer.postFrameCallback(this)
                 return
             }
-            val interval = 1_000_000_000L / target
             nextSlowFrame = if (nextSlowFrame == 0L || frameTimeNanos - nextSlowFrame >= interval)
                 frameTimeNanos + interval else nextSlowFrame + interval
         } else nextSlowFrame = 0L
@@ -337,11 +353,17 @@ internal class Animation(
         }
     }
 
+    private fun frameCap(frame: Sprites?) = minOf(frame?.powerLimit ?: 240, if (settings.powerSaving) 30 else 240)
+
+    private fun motionTier(frame: Sprites?, now: Long) =
+        if (now < wakeUntil || frame == null) 0 else frame.info[5].toInt()
+
     override fun close() {
         if (closed) return
         closed = true
         showVisitors(false)
         onVisitorsChanged = null
+        displays?.unregisterDisplayListener(displayListener)
         if (reportOverlayFps) {
             FrameStats.fps = 0
             FrameStats.targetFps = 0

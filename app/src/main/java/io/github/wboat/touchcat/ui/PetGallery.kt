@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
@@ -41,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -113,6 +116,7 @@ internal fun PortraitOption(coat: Int, style: PetStyle, label: String, active: B
 internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, presets: Boolean = false,
     close: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(if (presets) 1 else 0) }
+    var showHandDrawn by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
     val source = remember(context) { context.characters().catch { emit(PetLibraryData()) } }
     val library by source.collectAsStateWithLifecycle(PetLibraryData())
@@ -121,11 +125,21 @@ internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, pr
         0 -> names.mapIndexed { i, name -> Choice(i.toString(), name, Appearance(i, settings.style.copy(texture = ""))) }
         1 -> listOf(Choice("none", stringResource(R.string.pet_no_preset),
             Appearance(settings.coat, settings.style.withoutPreset(settings.coat)))) +
-            petPresets.sortedByDescending { it.style.hero >= 7 }.map {
-                Choice(it.id, it.name, Appearance(it.coat, it.style, if (it.style.hero >= 7) 26f else 2f))
+            petPresets.filter { it.style.hero >= 7 }.map {
+                Choice(it.id, it.name, Appearance(it.coat, it.style, 26f))
             }
         else -> library.characters.sortedByDescending { it.id in library.favorites }.map {
             Choice(it.id, it.name, Appearance(it.coat, it.style))
+        }
+    }
+    fun LazyGridScope.options(entries: List<Choice>) {
+        items(entries, key = { it.id }) { item ->
+            val active = item.look.coat == settings.coat && item.look.style == settings.style
+            PortraitOption(item.look.coat, item.look.style, item.label, active,
+                Modifier.fillMaxWidth(), item.look.angle) {
+                change(settings.copy(coat = item.look.coat, style = item.look.style))
+                close()
+            }
         }
     }
     WindowDialog(show = true, onDismissRequest = close, maxWidth = 520.dp) {
@@ -140,13 +154,18 @@ internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, pr
                 LazyVerticalGrid(columns = GridCells.Adaptive(86.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 432.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(choices, key = { it.id }) { item ->
-                        val active = item.look.coat == settings.coat && item.look.style == settings.style
-                        PortraitOption(item.look.coat, item.look.style, item.label, active,
-                            Modifier.fillMaxWidth(), item.look.angle) {
-                            change(settings.copy(coat = item.look.coat, style = item.look.style))
-                            close()
+                    options(choices)
+                    if (tab == 1) {
+                        item(key = "hand-drawn", span = { GridItemSpan(maxLineSpan) }) {
+                            TextButton(
+                                text = stringResource(if (showHandDrawn) R.string.pet_hide_hand_drawn else R.string.pet_show_hand_drawn),
+                                onClick = { showHandDrawn = !showHandDrawn },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
+                        if (showHandDrawn) options(petPresets.filter { it.style.hero < 7 }.map {
+                            Choice(it.id, it.name, Appearance(it.coat, it.style))
+                        })
                     }
                 }
             }

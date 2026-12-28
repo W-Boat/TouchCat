@@ -67,6 +67,10 @@
     <string-array name="auto_reactions">
         <item>Roll on scroll</item><item>Call on triple tap</item><item>Spin or fall when shaken</item><item>Play when idle</item>
     </string-array>
+    <string name="settings_match_refresh">Always match display refresh rate</string>
+    <string name="settings_frame_limit">Frame limit for this mode</string>
+    <string name="settings_frame_auto">Automatic</string>
+    <string name="settings_frame_value">%1$d fps</string>
     <string name="settings_power">Battery saver</string>
     <string name="settings_power_limit">Limit animations to 30 fps</string>
     <string name="hide_from_recents">Hide TouchCat from Recents</string>

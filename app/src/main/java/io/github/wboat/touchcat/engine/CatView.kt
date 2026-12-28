@@ -68,7 +68,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
 
     open fun displayFrame(frame: Sprites) {
         sprites = frame
-        val active = !settings.powerSaving && frame.powerLimit > 30 && frame.info[5] == 0f
+        val active = renderer?.highRate == true
         if (Build.VERSION.SDK_INT >= 35 && active != highRate) {
             highRate = active
             setRequestedFrameRate(if (active) REQUESTED_FRAME_RATE_CATEGORY_HIGH else REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)

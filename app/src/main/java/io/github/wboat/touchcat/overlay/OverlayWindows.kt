@@ -317,7 +317,7 @@ internal class OverlayWindows(
         cat.offsetY = catArea.top
         cat.displayFrame(frame)
         try {
-            val rate = if (cat.settings.powerSaving || frame.info[5] >= 1f || frame.powerLimit <= 30) 0f else activeRate
+            val rate = if (cat.renderer?.highRate == true) activeRate else 0f
             val rateChanged = catParams.preferredRefreshRate != rate
             catParams.preferredRefreshRate = rate
             place(cat, catParams, catArea, catAdded, rateChanged)

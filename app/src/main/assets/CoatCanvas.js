@@ -4,28 +4,39 @@
     const host = window.TouchCatStudio;
     if (!host) return;
     const style = document.createElement('style');
+    // The WebView can be loaded before Compose has measured it. Let the viewport
+    // size the canvas continuously, including after returning from DocumentsUI.
     style.textContent = `html,body{width:100%;height:100%;background:transparent!important;
         padding:0!important;margin:0!important;overflow:hidden;overscroll-behavior:none}
-        body{display:flex;justify-content:center;align-items:center}body>*{display:none!important}
-        body>canvas.active{display:block!important;touch-action:none;max-width:none;max-height:none;
-        border:0;border-radius:0;box-shadow:none;flex:none;background:transparent}`;
+        body>main,body>header,body>footer{display:none!important}
+        body>canvas{position:absolute;left:0;top:0;right:0;bottom:0;margin:auto;
+        width:100%;height:100%;max-width:133.333333vh;max-height:75vw;touch-action:none;
+        border:0;border-radius:0;box-shadow:none;background:transparent}
+        body>canvas#atlas{max-width:150vh;max-height:66.666667vw}`;
     document.head.append(style);
     const canvases = [C,S,A];
     canvases.forEach(canvas => {
         document.body.append(canvas);
         canvas.removeAttribute('aria-label');
     });
-    let stage = 0;
-    function resize() {
-        canvases.forEach((canvas,i) => {
-            const k = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
-            canvas.style.setProperty('width', `${canvas.width*k}px`, 'important');
-            canvas.style.setProperty('height', `${canvas.height*k}px`, 'important');
-            canvas.classList.toggle('active', i === stage);
+    let stage = 0, pendingDraw = 0;
+    function redraw() {
+        if (pendingDraw || document.hidden) return;
+        pendingDraw = requestAnimationFrame(() => {
+            pendingDraw = 0;
+            if (stage === 0) editorDraw();
+            else if (stage === 1) drawStyled();
+            else if (stage === 2 && baked) ax.putImageData(new ImageData(baked.data, baked.width, baked.height), 0, 0);
         });
     }
-    window.addEventListener('resize', resize);
-    resize();
+    function showStage(next) {
+        stage = next;
+        canvases.forEach((canvas,i) => { canvas.hidden = i !== stage; });
+        redraw();
+    }
+    window.addEventListener('resize', redraw);
+    document.addEventListener('visibilitychange', redraw);
+    showStage(0);
     let lastState, sentSkin, sentEyes, generation = 0, scheduled = false;
     function publish() {
         scheduled = false;
@@ -68,7 +79,7 @@
     }
     let lastRange = '', lastTime = 0;
     window.coatCommand = (key, value) => {
-        if (key === 'stage') { stage = +value; resize(); return; }
+        if (key === 'stage') { showStage(Number(value)); return; }
         if (key === 'photo') { openPhoto(); return; }
         if (key === 'sample') { example(+value); return; }
         if (!source || openingImage) return;

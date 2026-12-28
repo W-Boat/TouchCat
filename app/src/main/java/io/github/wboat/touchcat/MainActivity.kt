@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
                     factory = { PreviewView(it, onVisitorsChanged = onVisitorsChanged) },
                     modifier = modifier,
                     update = { it.settings = if (current.follow == FollowMode.SCROLL)
-                        current.copy(follow = FollowMode.WINDOW, windowOpacity = current.scrollOpacity) else current },
+                        current.copy(follow = FollowMode.WINDOW, windowOpacity = current.scrollOpacity,
+                            frameRates = List(current.frameRates.size) { current.frameRate }) else current },
                 )
             }
         }

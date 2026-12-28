@@ -48,9 +48,10 @@ internal fun CoatStudio(page: WebView, model: JSONObject, draft: ByteArray?, bus
     val stage = when (tab) { 0 -> 0; 1 -> if (atlas) 2 else 1; else -> -1 }
     val app = LocalContext.current.applicationContext as TouchCatApp
     val saved by app.settings.collectAsStateWithLifecycle()
-    val settings = remember(saved?.style) {
-        val base = saved?.style ?: CatSettings().style
-        CatSettings(coat = 2, style = base.copy(texture = "", pattern = 0, eyeColor = 0, furColor = 0, accentColor = 0))
+    val settings = remember(saved) {
+        val current = saved ?: CatSettings()
+        CatSettings(coat = 2, style = current.style.copy(texture = "", pattern = 0, eyeColor = 0, furColor = 0, accentColor = 0),
+            frameRates = List(current.frameRates.size) { current.frameRate }, powerSaving = current.powerSaving)
     }
     LaunchedEffect(stage, model.has("source")) { if (model.has("source")) send("stage", stage.toString()) }
     fun choose() { tab = 0; pick() }

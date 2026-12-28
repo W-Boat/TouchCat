@@ -131,7 +131,11 @@ internal class WallpaperRenderer(
 
     fun redraw() { queue.post { schedule() } }
 
-    private fun frameLimit() = minOf(if (settings?.powerSaving == true) 30 else 240, frame?.powerLimit ?: 240)
+    private fun frameLimit(): Int {
+        val value = settings ?: return 240
+        val requested = if (value.powerSaving) 30 else value.frameRateLimit.takeIf { it > 0 } ?: 240
+        return minOf(requested, frame?.powerLimit ?: 240)
+    }
 
     private fun updateRate() {
         if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
@@ -141,7 +145,9 @@ internal class WallpaperRenderer(
         val rate = when {
             settings == null -> 0f
             frameLimit() <= 30 -> frameLimit().toFloat()
-            (frame?.info?.get(5) ?: 0f) >= 1f -> 0f
+            settings?.frameRateLimit != 0 -> frameLimit().toFloat().coerceAtMost(
+                metrics?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f)
+            settings?.matchRefreshRate != true && (frame?.info?.get(5) ?: 0f) >= 2f -> 0f
             else -> metrics?.supportedModes?.filter {
                 mode != null && it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
             }?.maxOfOrNull { it.refreshRate } ?: 0f
@@ -157,14 +163,14 @@ internal class WallpaperRenderer(
         scheduled = false
         if (closed || !drawing || !holder.surface.isValid) return@FrameCallback
         val cap = frameLimit()
-        if (cap <= 30) {
+        if (cap < 240) {
             if (time + 500_000L < nextFrame) {
                 schedule()
                 return@FrameCallback
             }
             val period = 1_000_000_000L / cap
             nextFrame = if (time - nextFrame >= period) time + period else nextFrame + period
-        }
+        } else nextFrame = 0L
         val gl = canvas
         if (gl == null) {
             drawFallback()
@@ -176,7 +182,7 @@ internal class WallpaperRenderer(
             }
             try {
                 gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings, pointer,
-                    page, time / 1_000_000L, cap <= 30)
+                    page, time / 1_000_000L, settings?.powerSaving == true || (frame?.powerLimit ?: 240) <= 30)
                 changed = false
             } catch (_: RuntimeException) {
                 // A launcher may invalidate its surface before the destroy callback reaches us.

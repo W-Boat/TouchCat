@@ -8,6 +8,8 @@
     <string name="pet_color">颜色</string>
     <string name="pet_templates">预设角色</string>
     <string name="pet_no_preset">无预设</string>
+    <string name="pet_show_hand_drawn">展开自绘预设</string>
+    <string name="pet_hide_hand_drawn">收起自绘预设</string>
     <string name="pet_manage">管理%1$s</string>
     <string name="pet_skin">服饰</string>
     <string name="pet_hero">英雄效果</string>

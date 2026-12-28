@@ -78,6 +78,29 @@ class SettingsPersistenceTest {
         }
     }
 
+    @Test fun eachModesFrameRateSurvivesRestartAndRespectsPowerSaving() {
+        val p = mutablePreferencesOf()
+        assertEquals(false, CatPreferences.read(p).matchRefreshRate)
+        val selected = CatSettings().withFrameRate(MATCH_DISPLAY)
+            .copy(follow = FollowMode.SCROLL).withFrameRate(90)
+            .copy(follow = FollowMode.WALLPAPER).withFrameRate(45)
+            .copy(follow = FollowMode.FULLSCREEN).withFrameRate(144)
+        CatPreferences.write(p, selected)
+        val loaded = CatPreferences.read(reopen(p))
+        assertEquals(selected, loaded)
+        assertEquals(true, loaded.copy(follow = FollowMode.WINDOW).matchRefreshRate)
+        assertEquals(90, loaded.copy(follow = FollowMode.SCROLL).frameRateLimit)
+        assertEquals(45, loaded.forWallpaper(true, 100, 100, true, false)?.frameRateLimit)
+        assertEquals(144, loaded.frameRateLimit)
+        p[booleanPreferencesKey("power_saving")] = true
+        val saving = CatPreferences.read(reopen(p))
+        assertEquals(0, saving.frameRateLimit)
+        assertEquals(false, saving.copy(follow = FollowMode.WINDOW).matchRefreshRate)
+        assertEquals(false, saving.withFrameRate(MATCH_DISPLAY).powerSaving)
+        p[intPreferencesKey("frame_rate_scroll")] = 9999
+        assertEquals(0, CatPreferences.read(reopen(p)).copy(follow = FollowMode.SCROLL).frameRate)
+    }
+
     @Test fun wallpaperSceneDoesNotChangePlaySceneOrOverrideAnExternalSource() {
         val p = mutablePreferencesOf()
         for (index in 0..2) {
