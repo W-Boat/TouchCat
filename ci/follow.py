@@ -64,10 +64,17 @@ def guest_selection():
     assert start[0] > 600 and end[0] > 600 and end[1] - start[1] > 130 and release[0] < 400
 
 def capture_range(attempt, first, initial_x):
-    # Keep the native handle and yarn in the same frame. A delayed PNG can show
-    # the ball already rolling away from the last selected character.
-    paths = [f'/data/local/tmp/range-{i}.raw' for i in range(4)]
-    sh('sleep .12; ' + '; sleep .18; '.join('screencap '+p for p in paths))
+    # The shell's swipe command can flood a software-rendered emulator with MOVE
+    # events. Drag the actual handle in steps, sampling at the end of the drag
+    # before lifting, then take the same four release samples in the same shell.
+    paths = [f'/data/local/tmp/range-{i}.raw' for i in range(5)]
+    step = (950 + attempt * 250) / 5000
+    drag = ['input touchscreen motionevent DOWN 414 620']
+    for x in (490, 590, 690, 790, 882):
+        drag.append(f'sleep {step:.2f}; input touchscreen motionevent MOVE {x} 615')
+    drag.extend([f'cat /proc/uptime; screencap {paths[0]}', 'input touchscreen motionevent UP 882 615', 'sleep .12'])
+    elapsed = sh('; '.join(drag) + '; ' + '; sleep .18; '.join('cat /proc/uptime; screencap '+p for p in paths[1:]))
+    print('Range capture times', elapsed.splitlines(), flush=True)
     edge = 0
     for i,path in enumerate(paths):
         name = f'range-{attempt}-{i}'
@@ -82,6 +89,20 @@ def capture_range(attempt, first, initial_x):
             return right
     assert edge-first<=150, 'Yarn did not move with the extended native selection'
     return edge
+
+def reader_selection():
+    capture_selection()
+    first = selection_edge('reader-selection')
+    assert 350 <= first <= 450, 'Reader did not select the first word'
+    initial_x = ball('selection')[1]
+    # Only retry if Android itself did not extend the selection.
+    for attempt in range(3):
+        time.sleep(1)
+        edge = capture_range(attempt,first,initial_x)
+        print('Reader selection edges',first,edge,flush=True)
+        if edge-first>150: break
+    assert edge-first>150, 'Reader did not extend its native selection'
+    capture('reader-release',2.25)
 
 def find(label, scroll=False, description_only=False):
     tree = ET.Element('hierarchy')
@@ -654,22 +675,18 @@ def follow():
     capture('reader-high',1.15)
     sh('input','tap',250,1620)
     capture('reader-low',1.65)
-    capture_selection()
-    first = selection_edge('reader-selection')
-    assert 350 <= first <= 450, 'Reader did not select the first word'
-    initial_x = ball('selection')[1]
-    # AOSP can snap back to the first word when the handle is released mid-frame.
-    for attempt in range(3):
-        time.sleep(1)
-        sh('input','swipe',414,620,882,615,950+attempt*250)
-        edge = capture_range(attempt,first,initial_x)
-        print('Reader selection edges',first,edge,flush=True)
-        if edge-first>150: break
-    assert edge-first>150, 'Reader did not extend its native selection'
-    capture('reader-release',2.25)
     if 'visits' in sys.argv:
+        reader_selection()
         guest_selection()
         return
+    selection_error = None
+    try:
+        reader_selection()
+    except AssertionError as error:
+        # Preserve the failure while still collecting the independent scroll,
+        # app switch and virtual-control screenshots for diagnosis.
+        print('Reader selection failed',error,flush=True)
+        selection_error = error
     sh('input','keyevent','BACK')
     time.sleep(.65)
     sh('input','tap',250,1620)
@@ -706,6 +723,8 @@ def follow():
     sh('input','tap',820,1280)
     capture('reader-indices-down',1.25)
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
+    if selection_error is not None:
+        raise selection_error
     # Record the real signed overlay after the timed checks so video encoding cannot affect them.
     if 'follow' in sys.argv:
         with subprocess.Popen(['adb','shell','screenrecord','--size','720x1440','--bit-rate','3500000',
