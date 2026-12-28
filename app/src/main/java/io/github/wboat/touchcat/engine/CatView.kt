@@ -214,7 +214,7 @@ internal open class PreviewView(context: Context, scale: Float = 1f) : CatView(c
         if (!visible || !isAttachedToWindow || width <= 0 || height <= 0 || !getGlobalVisibleRect(bounds)) {
             if (renderer != null) dispose()
         } else if (renderer == null) {
-            renderer = Animation(context, width, height, density, settings, ::displayFrame).also(::ready)
+            renderer = Animation(context, width, height, density, settings, present = ::displayFrame).also(::ready)
         }
     }
 

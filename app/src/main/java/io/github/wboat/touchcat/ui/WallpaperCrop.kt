@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
 internal fun WallpaperCrop(settings: CatSettings, save: (CatSettings) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val uri = remember(settings.wallpaperUri) { settings.wallpaperUri.toUri() }
-    val metrics = context.resources.displayMetrics
+    val metrics = androidx.compose.ui.platform.LocalResources.current.displayMetrics
     val ratio = metrics.widthPixels.toFloat() / metrics.heightPixels
     var x by rememberSaveable(uri) { mutableFloatStateOf(settings.cropX) }
     var y by rememberSaveable(uri) { mutableFloatStateOf(settings.cropY) }

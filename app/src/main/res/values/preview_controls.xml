@@ -1,5 +1,5 @@
 <resources>
-    <string name="preview_choose_cat">Choose a cat</string>
+    <string name="preview_choose_cat">Choose a pet</string>
     <string name="preview_adjust">Adjust size and opacity</string>
     <string name="preview_size">Size</string>
     <string name="preview_opacity">Opacity</string>

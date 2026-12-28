@@ -1,5 +1,5 @@
 """Run only on the disposable API 35 CI emulator. Exercise the signed package, with no test hooks."""
-import os, pathlib, re, struct, subprocess, time, xml.etree.ElementTree as ET
+import json, os, pathlib, re, struct, subprocess, sys, time, xml.etree.ElementTree as ET
 from PIL import Image
 
 out = pathlib.Path('reports')
@@ -245,6 +245,75 @@ def installed_wallpaper():
             print('Wallpaper garden',name,lawn,flush=True)
             assert lawn>120000, 'Missing custom wallpaper after returning home'
 
+def upgrade():
+    assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.kernel.qemu') == '1'
+    adb('install','-g','artifacts/previous.apk')
+    sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
+    sh('am','start','-W','-n',pkg+'/.MainActivity')
+    tap('Choose a cat')
+    tap('Ginger',True)
+    find('Ginger',True)
+    capture('old-ginger')
+    sh('am','force-stop',pkg)
+    adb('install','-r','artifacts/TouchCat.apk')
+    assert 'versionName=1.0.0' in sh('dumpsys','package',pkg)
+    assert 'allow' in sh('appops','get',pkg,'SYSTEM_ALERT_WINDOW').lower()
+    sh('am','start','-W','-n',pkg+'/.MainActivity')
+    find('Ginger',True)
+    capture('upgraded-ginger')
+    tap('Appearance editor',True)
+    find('Category')
+    capture('editor-outfit',.5)
+    tap('Body')
+    capture('editor-body',.5)
+    tap('Library')
+    find('Presets')
+    capture('editor-library',.5)
+    pack = pathlib.Path('packs/TouchCat-Pets.json')
+    remote = '/sdcard/Download/' + pack.name
+    adb('push',pack,remote)
+    sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://' + remote)
+    tap('Import')
+    sh('input','keyevent','BACK')
+    find('Presets')
+    tap('Import')
+    try:
+        tap(pack.name)
+    except AssertionError:
+        tap('Show roots')
+        tap('Downloads')
+        tap(pack.name)
+    find('Apply character',True)
+    tap('Apply character')
+    tap('Add to favorites')
+    find('Remove from favorites')
+    capture('imported-look',.8)
+    tap('Export')
+    tap('SAVE')
+    time.sleep(2)
+    exported = out/'export.json'
+    adb('pull','/sdcard/Download/TouchCat.json',exported)
+    saved = json.loads(exported.read_text())
+    assert len(saved['favorites']) == 1
+    def look_fields(data):
+        return [(x['name'],x['coat'],x['style']) for x in data['characters']]
+    assert look_fields(saved) == look_fields(json.loads(pack.read_text()))
+    tap('Effects')
+    capture('editor-effect',.8)
+    restart_settings()
+    tap('Appearance editor',True)
+    tap('Library')
+    find('Remove from favorites',True)
+    capture('reopened-library',.8)
+    print('Signed update, system document import/export and persisted favorite verified',flush=True)
+
+if 'upgrade' in sys.argv:
+    try:
+        upgrade()
+    finally:
+        capture('upgrade-last',.1)
+    raise SystemExit(0)
+
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
 adb('install','-r','-g','artifacts/TouchCat.apk')
 sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
@@ -354,7 +423,7 @@ try:
             sh('input','swipe',775,470,775,1730,1350)
             if video.wait(timeout=20) == 0: adb('pull','/sdcard/follow.mp4',out/'follow.mp4')
     diagnostics()
-    if 'live' in __import__('sys').argv: raise SystemExit(0)
+    if 'live' in sys.argv: raise SystemExit(0)
     restart_settings()
     tap('Adjust size and opacity')
     adjust_preview('Cat size',.70)
@@ -363,7 +432,7 @@ try:
     adjust_preview('Cat opacity',.61)
     capture('preview-opacity',.7)
     tap('Close')
-    tap('Choose a cat')
+    tap('Choose a pet')
     capture('preview-coats',.6)
     tap('Maodie',True)
     capture('preview-maodie',.6)
@@ -392,6 +461,8 @@ try:
     tap('Follow mode')
     tap('Full screen')
     capture('08-room')
+    tap('Call a friend')
+    capture('08-friends',6.6)
     tap('Enable pet sounds')
     capture('08-sound',.55)
     tap('Mute pet sounds')
@@ -414,11 +485,15 @@ try:
     find('Start automatic play')
     tap('Change scene, Flower garden')
     capture('10-pond')
-    tap('Cats and actions')
+    tap('Pets, toys and actions')
+    tap('Toy')
+    tap('Feather',True)
+    swipe_live('10-feather',710,1510,650)
+    tap('Pets, toys and actions')
     capture('10-menu',.7)
     sh('input','swipe',452,1879,681,1879,480)
     capture('10-zoom',.7)
-    tap('Coat')
+    tap('Species')
     capture('10-coats',.7)
     tap('Maodie',True)
     tap('Action')
@@ -430,8 +505,8 @@ try:
     capture('10-rotate',.6)
     sh('input','tap',410,1180)
     find('Start automatic play')
-    tap('Cats and actions')
-    tap('Coat')
+    tap('Pets, toys and actions')
+    tap('Species')
     tap('Xiong Miaomiao',True)
     tap('Action')
     tap('Play all actions')

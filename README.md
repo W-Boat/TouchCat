@@ -2,7 +2,7 @@
   <img src="docs/images/touchcat-cover.jpg" width="100%" alt="BoatyLab 的 TouchCat · 在 Android 桌面养一只猫。月夜池畔，三花打盹，烟灰猫抬爪，熊喵喵看着光标，橘猫拨弄毛线球。">
 </p>
 <p align="center">
-  <a href="https://github.com/W-Boat/TouchCat/releases/tag/v0.7.1"><img src="https://img.shields.io/badge/APK-0.7.1-B96932?style=flat" alt="TouchCat 0.7.1 发布说明"></a>
+  <a href="https://github.com/W-Boat/TouchCat/releases/latest"><img src="https://img.shields.io/github/v/release/W-Boat/TouchCat?label=APK&amp;color=B96932&amp;style=flat" alt="最新公开版"></a>
   <a href="#安装与试玩"><img src="https://img.shields.io/badge/Android-8.0%2B-398766?style=flat&amp;logo=android&amp;logoColor=white" alt="支持 Android 8.0 及以上"></a>
   <a href="https://github.com/W-Boat/TouchCat/actions/workflows/android.yml"><img src="https://github.com/W-Boat/TouchCat/actions/workflows/android.yml/badge.svg?branch=main" alt="主分支构建状态"></a>
 </p>
@@ -21,9 +21,10 @@
 
 <img align="right" src="docs/images/touchcat.svg" width="76" height="76" alt="TouchCat 蜷睡三花图标">
 
-TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟器。下载并安装 [TouchCat.apk](https://github.com/W-Boat/TouchCat/releases/latest/download/TouchCat.apk)，打开应用就能在顶部预览区逗猫，无需授予特殊权限。
+TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟器。打开应用就能在顶部预览区和宠物玩，不需要先授予悬浮窗或无障碍权限。[公开版下载](https://github.com/W-Boat/TouchCat/releases/latest)以 Releases 标注的版本为准。下文介绍 1.0.0 的功能，[验收记录](docs/1.0.0-checklist.md)列出验证范围。
 
-- **左下角换猫**　从 10 种造型里挑一只。试试耄耋的仰头哈气，或熊喵喵的歪头吐舌。
+- **左下角换宠物**　从 10 种猫和棕狗、巴哥、腊肠、金毛、灰兔、金丝熊、赤狐、小熊里挑一只。
+- **召唤小伙伴**　点预览下方的叠层按钮。试试把主宠换成赤狐，在「小伙伴」里把第一位伙伴设为灰兔，允许伙伴接着召唤。灰兔跑到身边后，会叫来下一位朋友。
 - **右下角调外观**　展开滑杆，在「大小」和「不透明度」之间切换。大小可调到 50%～180%，四种模式各自记住 10%～100% 的不透明度。
 - **点按和拖动**　轻点拍爪，三连点叫一声。快速绕圈或折返，猫会晕头转向。长按后拖动毛线球，松开手让它滚出去。
 
@@ -41,6 +42,14 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
   <a href="docs/images/garden.jpg"><img src="docs/images/garden.jpg" width="31%" alt="花园草坪中的光标和逗猫棒"></a>
   <a href="docs/images/pond.jpg"><img src="docs/images/pond.jpg" width="31%" alt="月夜锦鲤池中的猫咪与动作菜单"></a>
 </p>
+
+## 小伙伴、穿搭和角色库
+
+「小伙伴」里可以关闭召唤、只保留手动召唤，或让宠物在叫唤和空闲时主动邀请。最多可同时来 4 位伙伴，默认 2 位。每位来宾只接力一次。满员时再次手动召唤，已有伙伴会回应。通常最后一位伙伴获邀约 32 秒后一起离开，打开「让伙伴一直留下」可以延长停留，也可以随时送它们回家。各个画面独立管理来宾，退出后不保存到角色库。
+
+打开「外观 → 外观编辑器」即可边改边看。服饰分 8 个部位，共 29 件。身形页可以改毛色、花纹、眼睛、耳朵、尾巴和头部比例。特效页有雷、火、冰、大地、暗影和星辰，支持调节颜色、强度、轨迹、冷却和减闪。
+
+角色库提供 12 套预设。用加号另存当前外观，点对勾应用已存角色，点星形收藏。更多菜单可以改名、更新和删除。用系统文件选择器导入或导出 JSON，也可以下载[中文预设包](packs/TouchCat-Pets.json)。角色库最多保存 32 个角色，单个导入文件上限为 256 KiB。重复导入会新增副本。文件仅包含角色名称、编号、物种、外观和收藏关系，不包含应用列表、权限、壁纸或访问命令。
 
 ## 跟随方式
 
@@ -63,14 +72,16 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
 
 **弹力棒**会随拖动弯曲，松开后回弹。**直杆棒**始终笔直，指到哪里就跟到哪里。旁边还有激光点和毛线球，长按玩具图标可查看用法。选中毛线球后按下就能推。
 
-左上角可以自动逗猫、切换场景或开关音效。右下角的「动作」能切猫、调大小、点播或轮播动作。轻触场地即可接手，点右上角关闭键退出。
+左上角可以自动逗宠物、切换场景、开关音效或召唤伙伴。右下角的菜单能切换物种和玩具、调大小、点播或轮播动作。轻触场地即可接手，点右上角关闭键退出。
+
+「玩具」还有发条鼠、羽毛、毛绒鱼、弹球、蝴蝶、泡泡、飞盘和纸箱。向下甩出弹球，横向扔飞盘，或者从高处放开羽毛。支持调整玩具活跃度和空闲追逐。长按推球开启时，长按会优先拿起毛线球。「触摸与动作」可以分别调整触摸灵敏度、动作幅度、动作速度、抛球力度、跟随速度和阻尼。
 
 <details>
-<summary>24 段动作、闲时互动和 7 种音效</summary>
+<summary>24 段动作、闲时互动和 23 条音效</summary>
 
 「动作预览」可以暂停、拖进度条，每次旋转 45 度。开启「趣味动作」中的「闲时自己玩」后，猫在远离边缘的地方坐定，会轮流踩奶、仰头扑虫、舔爪、追尾巴和打哈欠。每次休息选一段，随时可以用手指打断。滚动翻身、三连点叫声和摇晃反应也能单独关闭。
 
-「猫咪音效」默认关闭。打开音效、松开音量滑杆或点扬声器，都可以试听当前猫的叫声。拍爪、翻滚、毛线球、喵叫、呼噜、哈气和短啾均在本机播放。系统静音、振动、勿扰、通话或媒体音量为零时，主动试听会提示原因。
+「宠物音效」默认关闭。叫声与动作音量可分开调节。8 种新动物各有叫声和触地声，伙伴回应时声音会轻一些。打开音效、松开总音量滑杆或点扬声器，可以试听当前宠物的叫声。系统静音、振动、勿扰、通话或媒体音量为零时，主动试听会提示原因。
 
 在应用前台自由互动时，按音量键也能触发猫叫动作。系统照常调节音量，动作预览不会被打断。
 
@@ -99,6 +110,12 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
 - 「跟随调试悬浮窗」显示实际帧率、动作、位置和滚动位移。绿框标出控件或字符边界，绿圈标出目标，黄色虚线圈表示估算。操作标记约 2.3 秒后消失。Android 12 起限制穿透窗口的叠加不透明度，开启调试时猫会变淡。
 
 </details>
+
+## 后台运行
+
+悬浮宠物运行时可从通知暂停、继续、召唤或停止。「后台运行」显示本次运行时长、恢复次数和悬浮画面的帧率。跨应用无障碍服务短暂断开时先隐藏宠物，15 秒内重连可恢复，达到时限后停止。再次使用需手动启动。
+
+开机恢复默认关闭。开启后也需要有效的上次运行记录、悬浮窗权限和系统许可。主动停止或暂停会清除恢复资格。熄屏后暂停绘制，电量低、开启节电或设备发热时会降低帧率。不同厂商的后台限制可能影响实际运行时长，见[真机长测方法](tools/soak/README.md)。
 
 ## 权限管理
 
@@ -158,8 +175,8 @@ APK 仅由 GitHub Actions 构建。主分支在 `touchcat-distribution` 环境�
 
 [PetCursor](https://github.com/DivXPro/PetCursor/tree/main) 和 [Bitan 的 Cat Cursor 2.0](https://www.catcursor.space/) 提供了宠物选择、动作预览、声音和暂停等功能参考。Cat Cursor 官网标明作者为 [@bitan_builds](https://x.com/bitan_builds)，列出的平台为 Windows、macOS 和 Linux。官网的 16 指可选动物数，未公布完整的动作总数。
 
-新增六款猫在原骨架上绘制。耄耋参考真实橘猫，熊喵喵采用原创的瓜帽黑白猫造型。花园与池塘为原创场景。海报和动作演示采用[舟汐体 Boaty Tide](https://github.com/W-Boat/BoatyTideFont)。海报合绘了四种造型，应用内每次选择一只猫。应用未引入 PetCursor 或 Cat Cursor 2.0 的美术文件、动画文件或录音，七段拟音可用 [Python 脚本](tools/cat_sounds.py) 复现。
+耄耋参考真实橘猫，熊喵喵采用原创的瓜帽黑白猫造型。花园与池塘为原创场景。海报和动作演示采用[舟汐体 Boaty Tide](https://github.com/W-Boat/BoatyTideFont)。新增动物在现有骨架上绘制。[服饰和特效](app/src/main/cpp/catcursor/dress.h)与[玩具](app/src/main/cpp/catcursor/play/play.cpp)均由程序绘制。应用未引入 PetCursor 或 Cat Cursor 2.0 的美术文件、动画文件或录音。23 条拟音可用 `python tools/cat_sounds.py --check` 逐字节复验。
 
-应用内「开源许可」收录 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可，以及 [Miuix](app/src/main/assets/licenses/Miuix.txt) 的 Apache 2.0 许可。
+应用内「开源许可」收录 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可，以及 [Miuix 0.9.4](app/src/main/assets/licenses/Miuix.txt) 和 [kotlinx.serialization 1.9.0](app/src/main/assets/licenses/Kotlinx-Serialization.txt) 的 Apache 2.0 许可。后者附带[上游署名](https://github.com/Kotlin/kotlinx.serialization/blob/v1.9.0/license/NOTICE.txt)。
 
 </details>

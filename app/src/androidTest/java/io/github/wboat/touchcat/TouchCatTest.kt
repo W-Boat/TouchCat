@@ -295,6 +295,10 @@ class TouchCatTest {
                     waitFor("notification action") { action() != null }
                     requireNotNull(action()?.actionIntent).send()
                 }
+                val previousCommand = app.settings.value?.visitRequest
+                sendAction(R.string.invite_now)
+                waitFor("notification invitation") { app.settings.value?.visitRequest != previousCommand }
+                capture("overlay-invitation")
                 sendAction(R.string.overlay_pause)
                 waitFor("paused without stopping") { app.serviceActive.value && !device.hasObject(selector) }
                 sendAction(R.string.overlay_resume)

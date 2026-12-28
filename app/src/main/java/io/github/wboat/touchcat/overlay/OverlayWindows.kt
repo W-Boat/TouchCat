@@ -130,7 +130,8 @@ internal class OverlayWindows(
                 cat.outsidePress = { if (!closed && !holding) app.onOutsidePress?.invoke() }
             }
         }
-        cat.renderer = Animation(context, screen.width(), screen.height(), density, settings, ::show)
+        cat.renderer = Animation(context, screen.width(), screen.height(), density, settings,
+            reportOverlayFps = true, present = ::show)
     }
 
     fun update(settings: CatSettings) {

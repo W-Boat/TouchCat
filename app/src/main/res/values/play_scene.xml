@@ -5,7 +5,7 @@
     <string name="play_change_scene">Change scene, %1$s</string>
     <string name="play_free">Free play</string>
     <string name="play_all">Play all actions</string>
-    <string name="play_action_menu">Cats and actions</string>
+    <string name="play_action_menu">Pets, toys and actions</string>
     <string name="play_mute">Mute pet sounds</string>
     <string name="play_unmute">Enable pet sounds</string>
 </resources>

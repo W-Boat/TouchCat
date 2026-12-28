@@ -1,5 +1,5 @@
 <resources>
-    <string name="preview_choose_cat">切换猫咪</string>
+    <string name="preview_choose_cat">切换宠物</string>
     <string name="preview_adjust">调整大小和不透明度</string>
     <string name="preview_size">大小</string>
     <string name="preview_opacity">不透明度</string>

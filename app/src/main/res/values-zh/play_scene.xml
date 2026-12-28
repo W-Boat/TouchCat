@@ -5,7 +5,7 @@
     <string name="play_change_scene">切换场景，当前为%1$s</string>
     <string name="play_free">自由互动</string>
     <string name="play_all">轮播全部动作</string>
-    <string name="play_action_menu">猫咪与动作</string>
-    <string name="play_mute">关闭猫咪音效</string>
-    <string name="play_unmute">开启猫咪音效</string>
+    <string name="play_action_menu">宠物、玩具与动作</string>
+    <string name="play_mute">关闭宠物音效</string>
+    <string name="play_unmute">开启宠物音效</string>
 </resources>

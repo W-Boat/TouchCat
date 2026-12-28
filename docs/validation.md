@@ -1,5 +1,15 @@
 # TouchCat 验证记录
 
+## 1.0.0 · 动物接力、角色库和互动玩具
+
+[集成构建](https://github.com/W-Boat/TouchCat/actions/runs/52291345000)对应提交 `56b912c`。GitHub Actions 已通过 Clang 原生回归、88 项 JVM 测试、Lint 及调试包构建。调试包供测试使用，正式签名验收单列。
+
+原生检查包括 18 种造型、24 个动作和 8 个方向各抽取一帧，逐件穿戴 29 件配饰，比较 6 种特效和减闪输出。玩具在 30、60、120 Hz 回放，修复泡泡消失早于扑抓的问题。声音脚本逐字节核对 23 条 WAV。上述检查不评价听感或实体设备的触控延迟。
+
+旧偏好测试按 0.7.1 的存储键名构造样本，经 AndroidX Preferences 读写。真实覆盖安装使用旧签名包与同证书的 1.0.0 签名包。[验收清单](1.0.0-checklist.md)区分已通过的测试和待实测场景。
+
+[长测采集器](../tools/soak/README.md)通过 18 项离线测试。当前未连接实体设备，未取得 8、24、72 小时观测记录，无法据此判断厂商后台保活、发热、耗电或实际续航。
+
 ## 0.7.1 · 壁纸保留、遮挡绘制和跨应用跟随 Beta
 
 [源码 e493c6d](https://github.com/W-Boat/TouchCat/commit/e493c6dc09d38a2ba64dbaef0a3403fc219cff0b) 由 [GitHub Actions](https://github.com/W-Boat/TouchCat/actions/runs/52244283602) 构建。[正式版 APK](https://github.com/W-Boat/TouchCat/releases/download/v0.7.1/TouchCat.apk) 与[签名构建产物](https://github.com/W-Boat/TouchCat/actions/runs/52244283602/artifacts/18029372674)中的 APK 均为 13,533,516 字节。包名 `io.github.wboat.touchcat`，版本号 9，最低 API 26，目标 API 37，支持 `arm64-v8a` 和 `x86_64`。

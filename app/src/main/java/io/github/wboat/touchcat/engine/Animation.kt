@@ -100,6 +100,7 @@ internal class Animation(
     heightPx: Int,
     private val density: Float,
     initial: CatSettings,
+    private val reportOverlayFps: Boolean = false,
     private val present: (Sprites) -> Unit,
 ) : Choreographer.FrameCallback, AutoCloseable {
     private val choreographer = Choreographer.getInstance()
@@ -221,7 +222,7 @@ internal class Animation(
             if (statsStart == 0L) statsStart = frameTimeNanos
             frameCount++
             if (frameTimeNanos - statsStart >= 1_000_000_000L) {
-                FrameStats.fps = (frameCount * 1e9 / (frameTimeNanos - statsStart)).roundToInt()
+                if (reportOverlayFps) FrameStats.fps = (frameCount * 1e9 / (frameTimeNanos - statsStart)).roundToInt()
                 statsStart = frameTimeNanos
                 frameCount = 0
             }
@@ -240,7 +241,7 @@ internal class Animation(
             current.info[14] == 6f -> minOf(cap, if (cap <= 30) 5 else 10)
             else -> minOf(cap, if (cap <= 30) 15 else 24)
         }
-        FrameStats.targetFps = minOf(target, displayHz)
+        if (reportOverlayFps) FrameStats.targetFps = minOf(target, displayHz)
         if (target < 240) {
             if (frameTimeNanos + 500_000L < nextSlowFrame) {
                 val wait = (nextSlowFrame - frameTimeNanos) / 1_000_000L - 1000 / displayHz
@@ -292,6 +293,10 @@ internal class Animation(
     override fun close() {
         if (closed) return
         closed = true
+        if (reportOverlayFps) {
+            FrameStats.fps = 0
+            FrameStats.targetFps = 0
+        }
         audio.stop()
         choreographer.removeFrameCallback(this)
         queue.post {

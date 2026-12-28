@@ -123,6 +123,8 @@ internal class WallpaperRenderer(
 
     fun redraw() { queue.post { schedule() } }
 
+    private fun frameLimit() = minOf(if (settings?.powerSaving == true) 30 else 240, frame?.powerLimit ?: 240)
+
     private fun updateRate() {
         if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
         val metrics = context.getSystemService(android.hardware.display.DisplayManager::class.java)
@@ -130,7 +132,7 @@ internal class WallpaperRenderer(
         val mode = metrics?.mode
         val rate = when {
             settings == null -> 0f
-            settings?.powerSaving == true || (frame?.powerLimit ?: 240) <= 30 -> 30f
+            frameLimit() <= 30 -> frameLimit().toFloat()
             (frame?.info?.get(5) ?: 0f) >= 1f -> 0f
             else -> metrics?.supportedModes?.filter {
                 mode != null && it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
@@ -146,12 +148,13 @@ internal class WallpaperRenderer(
     private val draw = Choreographer.FrameCallback { time ->
         scheduled = false
         if (closed || !drawing || !holder.surface.isValid) return@FrameCallback
-        if (settings?.powerSaving == true) {
+        val cap = frameLimit()
+        if (cap <= 30) {
             if (time + 500_000L < nextFrame) {
                 schedule()
                 return@FrameCallback
             }
-            val period = 1_000_000_000L / 30
+            val period = 1_000_000_000L / cap
             nextFrame = if (time - nextFrame >= period) time + period else nextFrame + period
         }
         val gl = canvas

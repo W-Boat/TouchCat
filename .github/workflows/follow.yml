@@ -12,6 +12,45 @@ permissions:
   actions: read
   contents: read
 jobs:
+  upgrade:
+    name: Upgrade from 0.7.1 and import a character pack
+    if: ${{ inputs.scope == 'full' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          pattern: TouchCat-*
+          merge-multiple: true
+          path: artifacts
+      - name: Check both signed builds before installing
+        run: |
+          cd artifacts
+          sha256sum -c TouchCat.apk.sha256
+          curl -fLsS --retry 3 --max-time 90 https://github.com/W-Boat/TouchCat/releases/download/v0.7.1/TouchCat.apk -o previous.apk
+          echo '382b57d89565e59cf08aa104b1a5e00b66d9c10da0e890b838c32e324e48f6ff  previous.apk' | sha256sum -c -
+          for file in previous.apk TouchCat.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" | grep -Fx 'Signer #1 certificate SHA-256 digest: db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa'
+          done
+          sudo chmod 666 /dev/kvm
+          sudo apt-get install -y python3-pil
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          script: /usr/bin/python3 ci/follow.py upgrade
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Upgrade-API35
+          path: reports
   follow:
     runs-on: ubuntu-24.04
     timeout-minutes: 19

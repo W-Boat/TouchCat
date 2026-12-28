@@ -66,16 +66,18 @@ internal fun rememberSoundPreview(settings: CatSettings, volume: () -> Int = { s
     val context = LocalContext.current.applicationContext
     var sample by remember(context) { mutableStateOf<CatSounds?>(null) }
     DisposableEffect(context) { onDispose { sample?.close() } }
-    LaunchedEffect(settings.sounds) {
-        if (!settings.sounds) {
+    LaunchedEffect(settings.sounds, settings.voiceVolume == 0) {
+        if (!settings.sounds || settings.voiceVolume == 0) {
             sample?.close()
             sample = null
         }
     }
     return {
-        val sound = sample ?: CatSounds(context).also { sample = it }
         val voice = volume() * settings.voiceVolume / 100
-        if (voice > 0) sound.preview(settings.coat, voice)
+        if (voice > 0) {
+            val sound = sample ?: CatSounds(context).also { sample = it }
+            sound.preview(settings.coat, voice)
+        }
     }
 }
 
@@ -94,7 +96,9 @@ internal fun SoundPreferences(settings: CatSettings, change: (CatSettings) -> Un
             val label = stringResource(R.string.sound_volume, volume)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body1)
-                IconAction(MiuixIcons.VolumeUp, R.string.audio_preview) { if (settings.sounds) listen() }
+                if (settings.voiceVolume > 0) IconAction(MiuixIcons.VolumeUp, R.string.audio_preview) {
+                    if (settings.sounds) listen()
+                }
             }
             Slider(value = volume.toFloat(), valueRange = 1f..100f,
                 modifier = Modifier.semantics { contentDescription = label },

@@ -26,7 +26,7 @@
     </string-array>
     <string name="settings_size">猫咪大小  %1$d%%</string>
     <string name="size_reset">恢复默认大小</string>
-    <string name="settings_sounds">猫咪音效</string>
+    <string name="settings_sounds">宠物音效</string>
     <string name="sound_volume">音效音量  %1$d%%</string>
     <string name="blank_tap">空白处拍爪</string>
     <string name="blank_tap_detail">联动应用没有上报控件操作时，根据系统的按下通知原地拍爪。此通知不提供触点坐标。</string>
