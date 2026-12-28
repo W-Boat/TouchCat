@@ -7,14 +7,14 @@ on:
         required: true
       scope:
         type: choice
-        options: [full, live]
+        options: [full, live, upgrade, follow]
 permissions:
   actions: read
   contents: read
 jobs:
   upgrade:
     name: Upgrade from 0.7.1 and import a character pack
-    if: ${{ inputs.scope == 'full' }}
+    if: ${{ inputs.scope == 'full' || inputs.scope == 'upgrade' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -64,6 +64,7 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_4
+          ram-size: 3072M
           disable-animations: true
           script: /usr/bin/python3 ci/follow.py upgrade
       - if: always()
@@ -72,6 +73,7 @@ jobs:
           name: Upgrade-API35
           path: reports
   follow:
+    if: ${{ inputs.scope != 'upgrade' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     steps:
@@ -101,6 +103,7 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_4
+          ram-size: 3072M
           disable-animations: true
           script: /usr/bin/python3 ci/follow.py ${{ inputs.scope == 'live' && 'live' || 'full' }}
       - name: Verify external tap, selection and scroll positions

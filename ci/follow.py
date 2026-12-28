@@ -283,8 +283,6 @@ def upgrade():
     tap('Appearance editor',True)
     find('Category')
     capture('editor-outfit',.5)
-    tap('Body')
-    capture('editor-body',.5)
     tap('Library')
     find('Presets')
     capture('editor-library',.5)
@@ -331,23 +329,26 @@ def upgrade():
     source = json.loads(pack.read_text())
     assert saved['favorites'] == [source['characters'][0]['id']]
     assert saved['characters'] == source['characters'] and saved['format'] == source['format']
-    tap('Effects')
-    capture('editor-effect',.8)
     restart_settings()
     tap('Appearance editor',True)
     tap('Library')
     find('Remove from favorites',True)
     capture('reopened-library',.8)
     print('Signed update, system document import/export and persisted favorite verified',flush=True)
+    tap('Effects')
+    capture('editor-effect',1.2)
+    tap('Body')
+    capture('editor-body',1.2)
 
 if 'upgrade' in sys.argv:
     try:
         upgrade()
     finally:
-        capture('upgrade-last',.1)
-        sh('uiautomator','dump','/sdcard/upgrade-ui.xml')
-        adb('pull','/sdcard/upgrade-ui.xml',out/'upgrade-ui.xml')
-        print(sh('logcat','-d','-s','AndroidRuntime:E')[-1800:])
+        if b'\tdevice' in adb('devices'):
+            capture('upgrade-last',.1)
+            print(sh('logcat','-d','-s','AndroidRuntime:E')[-1800:])
+            sh('uiautomator','dump','/sdcard/upgrade-ui.xml')
+            adb('pull','/sdcard/upgrade-ui.xml',out/'upgrade-ui.xml')
     raise SystemExit(0)
 
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
@@ -361,6 +362,13 @@ time.sleep(4)
 sh('am','start','-W','-n',pkg+'/.MainActivity')
 try:
     time.sleep(3)
+    # The position check tracks the calico's orange pixels. Keep other pets out of
+    # this part of the run. Full-screen mode explicitly invites guests below.
+    tap('Invitations',True)
+    tap('Manual')
+    sh('input','swipe',790,450,790,1960,240)
+    time.sleep(1)
+    sh('input','swipe',790,450,790,1960,240)
     tap('Follow mode')
     tap('Follow across apps (Beta)')
     tap('Close')
