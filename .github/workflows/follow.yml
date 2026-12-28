@@ -108,6 +108,8 @@ jobs:
           ctest --test-dir build/native --output-on-failure --no-tests=error
       - if: ${{ contains(fromJSON('["play","recovery","boot"]'), matrix.scenario) }}
         run: sudo apt-get install -y python3-pil
+      - if: ${{ matrix.scenario == 'recovery' || matrix.scenario == 'boot' }}
+        run: /usr/bin/python3 -B -m unittest tools.soak.test_soak
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -115,7 +117,7 @@ jobs:
           profile: pixel_4
           ram-size: 3072M
           disable-animations: true
-          script: /usr/bin/python3 ci/follow.py ${{ matrix.scenario }}
+          script: /usr/bin/python3 -B -m ci.follow ${{ matrix.scenario }}
       - name: Verify external tap, selection and scroll positions
         if: ${{ matrix.scenario == 'follow' || matrix.scenario == 'live' }}
         run: java -Djava.awt.headless=true ci/follow-fixture/CheckMotion.java

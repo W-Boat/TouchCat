@@ -157,6 +157,24 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(parse_services("Tracking services:\n{}", "io.github.wboat.touchcat")["count"], 0)
         self.assertEqual(parse_services("SERVICE " + PROCESS + "/.overlay.CatService 6b0 pid=4100\nRestarted=true", PROCESS)["records"], [])
 
+    def test_android_15_overlay_and_service_headers(self):
+        services = ('ACTIVITY MANAGER SERVICES (dumpsys activity services)\n'
+                    f'  * ServiceRecord{{1aed24f u0 {PROCESS}/.overlay.CatService c:{PROCESS}}}\n'
+                    '    isForeground=true foregroundId=1\n'
+                    f'  * ServiceRecord{{45bd u0 org.example/.overlay.CatService c:{PROCESS}}}\n')
+        rows = parse_services(services, PROCESS)['records']
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]['foreground'])
+        self.assertEqual(rows[0]['classes'], [PROCESS+'.overlay.CatService'])
+        windows = ('WINDOW MANAGER WINDOWS (dumpsys window windows)\n'
+                   '  Window #5 Window{3b123eb u0 TouchCat}:\n'
+                   f'    mOwnerUid=10148 showForAllUsers=false package={PROCESS} appop=SYSTEM_ALERT_WINDOW\n'
+                   '  Window #6 Window{fa4 u0 TouchCat}:\n'
+                   f'    mOwnerUid=20016 package={PROCESS}.other\n'
+                   '  Window #7 Window{dad u0 TouchCat toy}:\n'
+                   f'    mOwnerUid=10148 package={PROCESS}\n    mHasSurface=true\n')
+        self.assertEqual(parse_windows(windows, PROCESS)['titles'], ['TouchCat', 'TouchCat toy'])
+
     def test_window_section_ownership_and_names(self):
         text = fixtures()["windows"]
         self.assertEqual(parse_windows(text, "io.github.wboat.touchcat"),

@@ -419,15 +419,16 @@ sh('am','start','-W','-n',pkg+'/.MainActivity')
 def session_state(label, running, visible, timeout=10):
     # Avoid UIAutomator during a live accessibility session. Measure the service
     # separately from the window: while disconnected only the service should remain.
+    from tools.soak import parse_services, parse_windows
     start = time.monotonic()
     while True:
         services = sh('dumpsys','activity','services',pkg)
         windows = sh('dumpsys','window','windows')
         assert 'MANAGER SERVICES' in services and 'WINDOW MANAGER WINDOWS' in windows
-        records = re.split(r'(?m)^\s*\*?\s*ServiceRecord\{',services)[1:]
-        active = [s for s in records if pkg+'/.overlay.CatService' in s.splitlines()[0]]
-        fg = any('isForeground=true' in s for s in active)
-        count = len(re.findall(r'(?m)^\s*Window #\d+:\s*Window\{[^\n}]* u\d+ TouchCat\}',windows))
+        records = parse_services(services,pkg)['records']
+        active = [s for s in records if pkg+'.overlay.CatService' in s['classes']]
+        fg = any(s['foreground'] for s in active)
+        count = parse_windows(windows,pkg)['titles'].count('TouchCat')
         elapsed = time.monotonic()-start
         state = dict(step=label, elapsed=round(elapsed,2), records=len(active), foreground=fg, windows=count)
         matched = (bool(active),fg,count) == (running,running,int(visible))
@@ -438,7 +439,7 @@ def session_state(label, running, visible, timeout=10):
         print(json.dumps(state),file=f)
     if not matched:
         print([line.strip()[:180] for line in (services+'\n'+windows).splitlines()
-               if 'CatService' in line or 'TouchCat' in line or 'isForeground' in line][:15],flush=True)
+               if 'ServiceRecord{' in line or 'TouchCat' in line or 'package='+pkg in line][:15],flush=True)
         raise AssertionError(label)
 
 def start_window():

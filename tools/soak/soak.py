@@ -151,11 +151,12 @@ def parse_windows(text: str, app: str) -> dict[str, object]:
     names: list[str] = []
     if not re.search(r"(?m)^\s*WINDOW MANAGER WINDOWS", text):
         raise ValueError("missing WINDOW MANAGER WINDOWS section")
-    for block in re.split(r"(?m)(?=^\s*Window #\d+:)", text)[1:]:
+    # Android 15 puts the colon after Window{...}, older dumps after the number.
+    for block in re.split(r"(?m)(?=^[ \t]*Window #\d+:?[ \t])", text)[1:]:
         # Unresolvable window headers are never attributed to our app.
-        if not re.search(rf"(?:^|[ \t])package={re.escape(app)}(?=[ \t]|$)", block):
+        if not re.search(rf"(?m)^[ \t]*mOwnerUid=\d+[^\n]*[ \t]package={re.escape(app)}(?=\s|$)", block):
             continue
-        header = re.search(r"(?m)^[ \t]*Window #\d+: Window\{([^}]+)\}[ \t]*$", block)
+        header = re.search(r"(?m)^[ \t]*Window #\d+:?[ \t]+Window\{([^}\n]+)\}:?[ \t]*$", block)
         if not header:
             continue
         parts = header[1].split(maxsplit=2)
@@ -187,7 +188,9 @@ def parse_services(text: str, process: str, classes: Sequence[str] = SERVICE_CLA
     for index, match in enumerate(headers):
         first_line = match[1]
         owner = first_line.removeprefix("ServiceRecord{").split("}", 1)[0]
-        app, sep, service = owner.split()[-1].partition("/")
+        # Modern ServiceRecord dumps append c:<caller> after the component.
+        component = next((part for part in owner.split() if '/' in part), '')
+        app, sep, service = component.partition("/")
         if not sep or app != process:
             continue
         wanted = [(c if not c.startswith(process + ".") else c[len(process) + 1:])
@@ -195,8 +198,6 @@ def parse_services(text: str, process: str, classes: Sequence[str] = SERVICE_CLA
         service = service if service.startswith(".") or service.startswith(process + ".") else "." + service
         short = service.removeprefix(process).lstrip(".")
         parts = [c for c, w in zip(classes, wanted) if w.removeprefix(process).lstrip(".") == short]
-        if not parts:
-            continue
         if not parts:
             continue
         record: dict[str, object] = {"classes": sorted(set(parts)), "foreground": None, "uid": None}
