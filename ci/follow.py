@@ -194,6 +194,57 @@ def swipe_live(name, x, y, end_y):
     raw_screen('/data/local/tmp/during.raw').save(out/(name+'-during.png'))
     capture(name+'-end',.78)
 
+def installed_wallpaper():
+    # Only the ephemeral CI emulator has a disposable home screen. Some system
+    # images omit the picker altogether. Record that distinction in the logs.
+    assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu', 'goldfish')
+    action = 'android.service.wallpaper.CHANGE_LIVE_WALLPAPER'
+    picker = sh('cmd','package','resolve-activity','--brief','-a',action)
+    print('Wallpaper picker', picker, flush=True)
+    if not picker or 'No activity' in picker:
+        print('Wallpaper picker unavailable on this image',flush=True)
+        return
+    sh('input','swipe',750,420,750,1900,260)
+    tap('Choose live wallpaper',True)
+    capture('12-wallpaper-chooser',2)
+    def applied():
+        return any('CatWallpaper' in line and pkg in line and 'Component' in line
+                   for line in sh('dumpsys','wallpaper').splitlines())
+    for step in range(4):
+        if applied(): break
+        sh('uiautomator','dump','/sdcard/ui.xml')
+        tree = ET.fromstring(sh('cat','/sdcard/ui.xml'))
+        options = [(n.get('text') or n.get('content-desc') or '',n) for n in tree.iter('node')]
+        print('Wallpaper chooser',step,[s for s,_ in options if s][:15],flush=True)
+        item = next((n for label in ('home screen','set wallpaper','apply','set','home screen and lock screen')
+                     for text,n in options if text.strip().lower()==label and n.get('enabled')=='true'),None)
+        if item is None:
+            capture('12-wallpaper-other-picker',.25)
+            print('Wallpaper picker requires manual confirmation on this image',flush=True)
+            return
+        x,y,r,b = map(int,re.findall(r'\d+',item.get('bounds')))
+        sh('input','tap',(x+r)//2,(y+b)//2)
+        time.sleep(2)
+    assert applied(), 'Live wallpaper not installed'
+    sh('input','keyevent','HOME')
+    capture('12-wallpaper-home',2)
+    sh('am','start','-W','-n',pkg+'/.MainActivity')
+    time.sleep(1)
+    sh('input','swipe',750,420,750,1900,260)
+    tap('Follow mode')
+    tap('Drag the cat')
+    capture('12-mode-changed',.8)
+    sh('input','keyevent','HOME')
+    capture('12-wallpaper-retained',2)
+    assert applied(), 'Switching mode replaced the live wallpaper'
+    # The selected garden photo must fill the launcher in both captures. A
+    # detached cat and a flat fallback wallpaper would lose the green lawn.
+    for name in ('12-wallpaper-home','12-wallpaper-retained'):
+        with Image.open(out/(name+'.png')) as shot:
+            lawn = sum(g-r>18 and g-b>25 for r,g,b in shot.convert('RGB').crop((180,500,900,1420)).getdata())
+            print('Wallpaper garden',name,lawn,flush=True)
+            assert lawn>120000, 'Missing custom wallpaper after returning home'
+
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
 adb('install','-r','-g','artifacts/TouchCat.apk')
 sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
@@ -421,6 +472,7 @@ try:
     tap('Reset')
     tap('Apply')
     find('Choose image or video')
+    installed_wallpaper()
 finally:
     capture('last',.2)
     print(sh('logcat','-d','-s','AndroidRuntime:E','ActivityManager:E')[-2500:])
