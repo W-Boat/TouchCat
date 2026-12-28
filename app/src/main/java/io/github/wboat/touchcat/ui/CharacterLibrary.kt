@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.petPresets
+import io.github.wboat.touchcat.withoutPreset
 import io.github.wboat.touchcat.profiles.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.catch
@@ -98,7 +99,8 @@ internal fun CharacterLibrary(value: CatSettings, change: (CatSettings) -> Unit)
     Card {
         val matched = petPresets.firstOrNull { it.coat == value.coat && it.style == value.style }
         ArrowPreference(title = stringResource(R.string.pet_templates),
-            summary = matched?.name ?: stringResource(R.string.pet_customize), onClick = { gallery = true })
+            summary = matched?.name ?: stringResource(if (value.style == value.style.withoutPreset(value.coat))
+                R.string.pet_no_preset else R.string.pet_customize), onClick = { gallery = true })
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(if (favorites) R.string.pet_library_favorites else R.string.pet_library_all),

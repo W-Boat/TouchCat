@@ -277,6 +277,87 @@ class VisitsTest {
         }
     }
 
+    @Test fun rapidDismissalsSendNewestFirstWithIndependentExitsAndNoRefill() {
+        val opts = VisitSettings(limit = 4, stay = true)
+        for (ms in 1000L..4000L step 1000) visitors.step(ms, opts, ms)
+        visitors.step(5500, opts)
+        val (first, second, third, fourth) = visitors.guests
+        visitors.sendOneHome(5600)
+        visitors.sendOneHome(5600)
+        visitors.sendOneHome(5650)
+        visitors.step(5900, opts, called = true)
+        assertFalse(first.departing)
+        assertEquals(5650L, second.leaveAt)
+        assertEquals(5600L, third.leaveAt)
+        assertEquals(5600L, fourth.leaveAt)
+        assertTrue(fourth.opacity in 0.6f..0.7f)
+        assertTrue(second.opacity > fourth.opacity)
+        visitors.step(6520, opts)
+        assertEquals(listOf(first, second), visitors.guests)
+        visitors.step(6570, opts)
+        visitors.step(15000, opts, called = true)
+        visitors.step(48000, opts)
+        assertEquals(listOf(first), visitors.guests)
+        visitors.sendOneHome(48001)
+        visitors.sendOneHome(48001)
+        visitors.tick(48050, 10, opts, 0, 180f, 240f, 1f, true, true, 200f, 200f)
+        visitors.step(50000, opts)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(50001, opts, 50001)
+        assertEquals(1, visitors.guests.size)
+    }
+
+    @Test fun manualInviteDuringAnExitKeepsOlderGuestsAndSendAllStillWorks() {
+        val v = manual.copy(stay = true, relay = false)
+        visitors.step(1000, v, 1000)
+        visitors.step(2000, v, 2000)
+        visitors.step(3400, v)
+        val (first, last) = visitors.guests
+        visitors.sendOneHome(3500)
+        visitors.step(3510, v, 3510)
+        assertEquals(2, visitors.guests.size)
+        assertSame(first, visitors.guests.first())
+        assertNotSame(last, visitors.guests.last())
+        visitors.step(5000, v)
+        visitors.sendOneHome(5010)
+        visitors.step(5100, v, -5100)
+        assertEquals(5100L, first.leaveAt)
+        assertEquals(5010L, visitors.guests.last().leaveAt)
+        visitors.step(6100, v, -5100)
+        assertTrue(visitors.guests.isEmpty())
+    }
+
+    @Test fun removalCancelsPendingArrivalOrFullReplyWithoutAffectingAnotherSurface() {
+        val v = manual.copy(stay = true)
+        val other = Visits(300f, 400f)
+        other.step(1000, v, 1000)
+        visitors.step(1000, v, 1000)
+        visitors.step(2000, v, 2000)
+        visitors.sendOneHome(2010)
+        visitors.step(3200, v, 2000)
+        assertEquals(1, visitors.guests.size)
+        val single = v.copy(limit = 1)
+        visitors.step(4000, single, 4000)
+        visitors.sendOneHome(4100)
+        visitors.step(4400, single, 4000)
+        assertEquals(-1, visitors.reply)
+        visitors.step(4500, v.copy(mode = VisitMode.OFF))
+        visitors.sendOneHome(4600)
+        visitors.step(4700, v, 4700, coat = 14)
+        assertFalse(visitors.guests.single().departing)
+        assertFalse(other.guests.single().departing)
+    }
+
+    @Test fun sceneSwitchDiscardsUnrenderedRequestsAndDoesNotRearmOldOnes() {
+        visitors.step(1000, manual, 1006)
+        visitors.reset(1006)
+        visitors.reset()
+        visitors.step(1016, manual, 1006, coat = 11)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(1050, manual, 1050, coat = 11)
+        assertEquals(1, visitors.guests.size)
+    }
+
     @Test fun arrivalRunsTowardsTheToyAndRaisesPaws() {
         visitors.step(1000, manual, 1000)
         val motion = mutableSetOf<Int>()

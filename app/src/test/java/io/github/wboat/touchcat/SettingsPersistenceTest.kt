@@ -124,8 +124,8 @@ class SettingsPersistenceTest {
     @Test fun newFieldsRoundTripAndCommandsNeverReachStorage() {
         val p = mutablePreferencesOf()
         val settings = CatSettings(coat = COAT_COUNT - 1, toy = 11,
-            style = PetStyle(gear = gearBySlot.map { it.last }, colors = List(8) { it + 1 },
-                hero = 6, strength = 30, cooldownMs = 1550, reduceFlash = true, heroColor = 0x123456,
+            style = PetStyle(gear = gearBySlot.map { it.last() }, colors = List(8) { it + 1 },
+                hero = 12, strength = 30, cooldownMs = 1550, reduceFlash = true, heroColor = 0x123456,
                 trail = 1.2f, eyeScale = .9f, earScale = 1.1f, tailScale = .8f, headScale = 1.3f,
                 eyeColor = 0xabc123, furColor = 0x123abc, accentColor = 0xffffff, pattern = 3),
             motion = MotionSettings(2.5f, .5f, .7f, 1.5f, 1.2f, .9f), play = PlaySettings(false, 150),

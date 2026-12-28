@@ -50,6 +50,7 @@ import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
+import io.github.wboat.touchcat.engine.Animation
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -83,7 +84,7 @@ internal fun SettingsScreen(
     applyWallpaper: () -> Unit,
     testing: Boolean,
     testEvents: (Boolean) -> Unit,
-    preview: @Composable (Modifier) -> Unit,
+    preview: @Composable (Modifier, ((Animation?) -> Unit)?) -> Unit,
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -139,7 +140,7 @@ internal fun SettingsScreen(
                     WallpaperCrop(settings, source, scene, { onSettingsChange(it); closeCrop() }, ::closeCrop)
                 }
                 Page.STUDIO -> CatStudio(settings, onSettingsChange) { page = Page.HOME }
-                Page.EDITOR -> PetEditorPage(settings, onSettingsChange, preview) { page = Page.HOME }
+                Page.EDITOR -> PetEditorPage(settings, onSettingsChange, { preview(it, null) }) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
                     // The immersive scene lays out its own insets. Miuix renders the
@@ -174,7 +175,7 @@ private fun SettingsHome(
     testEvents: (Boolean) -> Unit,
     listState: LazyListState,
     navigate: (Page) -> Unit,
-    preview: @Composable (Modifier) -> Unit,
+    preview: @Composable (Modifier, ((Animation?) -> Unit)?) -> Unit,
 ) {
     var disclose by rememberSaveable { mutableStateOf(false) }
     val scroll = settings.follow == FollowMode.SCROLL
@@ -223,8 +224,8 @@ private fun SettingsHome(
                 val available = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
                 val previewHeight = (available - 112.dp).coerceIn(144.dp, 216.dp)
                 val playground: @Composable () -> Unit = {
-                    Playground(settings, onSettingsChange) {
-                        preview(Modifier.fillMaxWidth().height(previewHeight))
+                    Playground(settings, onSettingsChange) { onVisitorsChanged ->
+                        preview(Modifier.fillMaxWidth().height(previewHeight), onVisitorsChanged)
                     }
                 }
                 Box(

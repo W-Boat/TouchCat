@@ -62,9 +62,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(current.hideFromRecents) { updateRecents(current.hideFromRecents) }
             SettingsScreen(current, active, ::setOverlay, ::applySettings, access, ::managePermission,
                 connected, ::openAccessibility, ::applyWallpaper, testing,
-                { app.eventTest.value = it }) { modifier ->
+                { app.eventTest.value = it }) { modifier, onVisitorsChanged ->
                 AndroidView(
-                    factory = { PreviewView(it) },
+                    factory = { PreviewView(it, onVisitorsChanged = onVisitorsChanged) },
                     modifier = modifier,
                     update = { it.settings = if (current.follow == FollowMode.SCROLL)
                         current.copy(follow = FollowMode.WINDOW, windowOpacity = current.scrollOpacity) else current },

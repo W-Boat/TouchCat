@@ -1,0 +1,47 @@
+MIT License
+
+Copyright (c) 2026 Urbo Saha
+
+This license covers Urbo Saha's contributions to this repository: the Linux
+app in linux/, the Windows port of the superheroes, the added tests, the build
+and release setup, and the documentation text. It does not cover the original
+Cat Cursor code, characters, drawings and sounds by brocketdesign
+(https://github.com/brocketdesign/cat-cursor), which remain their author's and
+had no license when this version was made. See NOTICE.md.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+https://github.com/URBO-SAHA/cat-cursor-windows/blob/1d70abe29040fa999f9dfc1a9355c2ca77f93f73/windows/Powers.cs
+
+Upstream NOTICE.md
+https://github.com/URBO-SAHA/cat-cursor-windows/blob/1d70abe29040fa999f9dfc1a9355c2ca77f93f73/NOTICE.md
+
+# Who owns what
+
+This project is based on [Cat Cursor](https://github.com/brocketdesign/cat-cursor) by brocketdesign, version 1.3.1 (commit `adaa24d`). The original code, characters, drawings and sounds belong to brocketdesign.
+
+The idea was inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899).
+
+**Licence:** the original project had no licence file when this version was made. Nobody but the original author can give permission to reuse that work. The [MIT License](LICENSE) here covers only Urbo Saha's own contributions, listed below. If brocketdesign adds a licence, this project will follow it.
+
+**Changed here:** the superheroes, capes, suits and powers were ported from the Mac app to Windows (`windows/Powers.cs`, `windows/sparks.hlsl` and changes to the other files in `windows/`), with tests, documentation and releases. The Linux version (`linux/`) is new, and uses the characters, animation and shaders from `windows/`.
+
+**Inside the Linux download:** .NET, Avalonia, SkiaSharp and HarfBuzz (MIT License) and Skia (BSD 3-Clause License). They keep their own licences: [.NET](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT), [Avalonia](https://github.com/AvaloniaUI/Avalonia/blob/master/licence.md), [SkiaSharp](https://github.com/mono/SkiaSharp/blob/main/LICENSE.md), [HarfBuzz](https://github.com/harfbuzz/harfbuzz/blob/main/COPYING), [Skia](https://github.com/google/skia/blob/main/LICENSE).
+
+If you are the author and want something changed or taken down, please open an issue.

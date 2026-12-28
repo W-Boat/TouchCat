@@ -23,6 +23,7 @@ internal class Visits(private val width: Float, private val height: Float, priva
         var opacity = 0f
         var clip = RUN
         var leaveAt = Long.MAX_VALUE
+        val departing get() = leaveAt != Long.MAX_VALUE
         var calling = 0L
         var answered = false
         var relayed = false
@@ -44,11 +45,10 @@ internal class Visits(private val width: Float, private val height: Float, priva
     private var groupStart = 0L
     private var newest = 0L
     private var stayed = false
-    private var departing = false
 
-    fun reset() {
+    fun reset(request: Long = 0L) {
+        if (abs(request) > abs(command)) command = request
         guests.clear()
-        departing = false
         fullReplyAt = Long.MAX_VALUE
         hostCalls = false
         reply = -1
@@ -58,14 +58,27 @@ internal class Visits(private val width: Float, private val height: Float, priva
         host = -1
     }
 
+    // The active guests form a prefix. Each tap starts a separate exit, even between frames.
+    fun sendOneHome(now: Long) {
+        val index = guests.indexOfLast { !it.departing }
+        if (index < 0) return
+        val guest = guests[index]
+        if (guest.opacity == 0f) guests.removeAt(index) else guest.leaveAt = now
+        // A previous caller must not immediately refill the place just freed by the user.
+        for (other in guests) other.relayed = true
+        nextVisit = now + 65_000L
+        fullReplyAt = Long.MAX_VALUE
+        lastCall = now - 1000L
+    }
+
     private fun invite(now: Long, opts: VisitSettings, caller: Int, hostX: Float, hostY: Float) {
-        if (guests.size >= opts.limit || departing || now - lastCall < 950L) return
+        if (guests.size >= opts.limit || now - lastCall < 950L) return
         val id = if (guests.isEmpty() && opts.preferred in 0 until COAT_COUNT && opts.preferred != host) opts.preferred else {
             // Give cats, dogs and smaller families equal chances, regardless of coat count.
             val available = (0 until COAT_COUNT).filter { c -> family(c) != family(host) && guests.none { family(it.coat) == family(c) } }
             available.groupBy(::family).values.random(random).random(random)
         }
-        // All guests in a group leave together. A guest may invite once, never recurse in a tick.
+        // A guest may invite once, never recurse in a tick.
         if (guests.isEmpty()) groupStart = now
         newest = now
         lastCall = now
@@ -83,8 +96,7 @@ internal class Visits(private val width: Float, private val height: Float, priva
         val requestTime = abs(request)
         val fresh = requestTime > abs(command)
         if (opts.mode == VisitMode.OFF) {
-            reset()
-            if (fresh) command = request
+            reset(request)
             return
         }
         if (host != coat) {
@@ -99,25 +111,28 @@ internal class Visits(private val width: Float, private val height: Float, priva
         wasCalled = called
         val dt = ((now - last).coerceIn(0L, 160L) * .001f)
         last = now
-        while (guests.size > opts.limit) guests.removeAt(guests.lastIndex)
+        while (guests.isNotEmpty()) {
+            val tail = guests.last()
+            if (guests.size <= opts.limit && (!tail.departing || now - tail.leaveAt < 920L)) break
+            guests.removeAt(guests.lastIndex)
+        }
         // Choreographer supplies the *start* of the frame. The tap may be a few ms newer.
         // Clearing the setting or switching modes must not rearm an older tap.
         val explicit = fresh && now - requestTime in 0L..2000L
         if (fresh && requestTime <= now) command = request
         val leave = explicit && request < 0L
+        val manual = explicit && request > 0L
         if (stayed && !opts.stay) newest = now
         stayed = opts.stay
         if (leave || (!opts.stay && guests.isNotEmpty() && now - newest >= 32_000L)) {
-            if (!departing) {
+            if (guests.firstOrNull()?.departing != true) {
                 nextVisit = now + 65_000L
                 fullReplyAt = Long.MAX_VALUE
-                departing = guests.isNotEmpty()
-                for (g in guests) g.leaveAt = now
+                for (g in guests) if (!g.departing) g.leaveAt = now
             }
         }
-        if (explicit && request > 0 && departing) {
-            guests.clear()
-            departing = false
+        if (manual && guests.lastOrNull()?.departing == true) {
+            while (guests.lastOrNull()?.departing == true) guests.removeAt(guests.lastIndex)
             lastCall = now - 1000L
         }
         // Deliver before accepting another request, even after a long frame. Other guests wait their turn.
@@ -128,10 +143,9 @@ internal class Visits(private val width: Float, private val height: Float, priva
             reply = first.coat
             fullReplyAt = Long.MAX_VALUE
         }
-        val manual = explicit && request > 0
         val natural = social && guests.size < opts.limit && now >= nextVisit - 18_000L && ((newCall && now - lastCall > 3_000L) ||
             (idle && guests.isEmpty() && now >= nextVisit))
-        if (!departing && !leave && (manual || natural) && now - lastCall >= 950L) {
+        if (!leave && (manual || natural) && now - lastCall >= 950L) {
             hostCalls = !called
             if (guests.size < opts.limit) invite(now, opts, -1, hostX, hostY)
             else {
@@ -143,9 +157,11 @@ internal class Visits(private val width: Float, private val height: Float, priva
         if (guests.isEmpty()) return
         val base = min(142f * scale, min(width * .55f, height * .94f))
         val distance = min(base * .62f, width * .27f)
+        val active = guests.indexOfLast { !it.departing } + 1
         var relay = -1
         for (i in guests.indices) {
             val g = guests[i]
+            val departing = g.departing
             val age = now - g.arrival
             if (age < 0) continue
             // A pending manual reply from the same guest doubles as its arrival greeting.
@@ -164,11 +180,11 @@ internal class Visits(private val width: Float, private val height: Float, priva
             }
             val secondRow = i >= 2
             val join = (age / 280f).coerceIn(0f, 1f)
-            g.opacity = if (departing) min(join, 1f - ((now - g.leaveAt) / 900f).coerceIn(0f, 1f)) else join
+            g.opacity = if (departing) min(g.opacity, 1f - ((now - g.leaveAt) / 900f).coerceIn(0f, 1f)) else join
             g.size = base * (if (secondRow) .85f else 1f)
             val pad = g.size * .23f
             val time = age * .001f
-            val chasing = !departing && toyX != null && toyY != null && i == ((now - groupStart) / 2400L % guests.size).toInt()
+            val chasing = !departing && toyX != null && toyY != null && i == ((now - groupStart) / 2400L % active).toInt()
             val side = if (i % 2 == 0) -1f else 1f
             // Take turns chasing the toy, gather around the host, then curl up.
             val roaming = !idle || time in 2f..10f || time % 33f in 24f..32f
@@ -224,10 +240,6 @@ internal class Visits(private val width: Float, private val height: Float, priva
             }
         }
         if (relay >= 0) invite(now, opts, relay, guests[relay].x, guests[relay].y)
-        if (departing && guests.all { now - it.leaveAt >= 920L }) {
-            guests.clear()
-            departing = false
-        }
     }
 
     private companion object {

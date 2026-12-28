@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import kotlin.math.cos
 import kotlin.math.sin
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) -> Unit, onExit: () -> Unit) {
     val window = LocalActivity.current?.window
@@ -69,6 +70,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
         }
     }
     var automatic by rememberSaveable { mutableStateOf(false) }
+    var visitors by remember { mutableStateOf<Animation?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
     var choice by rememberSaveable { mutableIntStateOf(0) }
     var paused by rememberSaveable { mutableStateOf(false) }
@@ -115,14 +117,16 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
     Box(Modifier.fillMaxSize().background(ink)) {
         PlayWorld(settings.scene, settings.powerSaving)
         AndroidView(
-            factory = { context -> PlayField(context) { takeOver() } },
+            factory = { context -> PlayField(context, { visitors = it }) { takeOver() } },
             modifier = Modifier.fillMaxSize(),
             update = { it.configure(settings, automatic, clip, angle, paused) },
         )
         BoxWithConstraints(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 16.dp)) {
             val spacing = if (maxWidth < 340.dp) 3.dp else 9.dp
             val maxPanel = (maxHeight * .43f).coerceAtMost(300.dp)
-            Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            val topSpacing = ((maxWidth - 48.dp * 6) / 5).coerceIn(0.dp, spacing)
+            FlowRow(Modifier.align(Alignment.TopStart).padding(end = 48.dp + topSpacing),
+                horizontalArrangement = Arrangement.spacedBy(topSpacing), verticalArrangement = Arrangement.spacedBy(spacing)) {
                 TooltipBox(text = start) {
                     IconButton(onClick = {
                         if (clip >= 0) paused = !paused else automatic = !automatic
@@ -148,10 +152,20 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                             Modifier.size(24.dp), tint = ink)
                     }
                 }
-                if (clip < 0 && settings.visits.mode != VisitMode.OFF) TooltipBox(text = stringResource(R.string.invite_now)) {
-                    IconButton(onClick = { onSettingsChange(settings.copy(visitRequest = SystemClock.uptimeMillis())) },
-                        modifier = Modifier.size(48.dp), backgroundColor = cream) {
-                        Icon(MiuixIcons.AddCircle, stringResource(R.string.invite_now), Modifier.size(23.dp), tint = ink)
+                if (clip < 0 && settings.visits.mode != VisitMode.OFF) Row(horizontalArrangement = Arrangement.spacedBy(topSpacing)) {
+                    TooltipBox(text = stringResource(R.string.invite_now)) {
+                        IconButton(onClick = { onSettingsChange(settings.copy(visitRequest = SystemClock.uptimeMillis())) },
+                            modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                            Icon(MiuixIcons.AddCircle, stringResource(R.string.invite_now), Modifier.size(23.dp), tint = ink)
+                        }
+                    }
+                    visitors?.let { surface ->
+                        val label = stringResource(R.string.visitor_leave_one)
+                        TooltipBox(text = label) {
+                            IconButton(onClick = surface::sendOneHome, modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                                Icon(painterResource(R.drawable.visit_remove_circle), label, Modifier.size(23.dp), tint = ink)
+                            }
+                        }
                     }
                 }
                 if (clip >= 0) TooltipBox(text = stringResource(R.string.studio_rotate)) {
@@ -222,7 +236,8 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
 }
 
 /** The lure uses the same animation clock and native physics as a finger. */
-private class PlayField(context: Context, private val takeOver: () -> Unit) : PreviewView(context, 1.5f) {
+private class PlayField(context: Context, onVisitorsChanged: (Animation?) -> Unit,
+    private val takeOver: () -> Unit) : PreviewView(context, 1.5f, onVisitorsChanged) {
     private var automatic = false
     private var driver: Animation? = null
     private var started = 0L

@@ -43,6 +43,8 @@ internal fun About(openLicenses: () -> Unit, close: () -> Unit) {
                 ArrowPreference(title = "CatCursor", summary = stringResource(R.string.pet_credits_cursor), onClick = { link("SpaceX-Vision/CatCursor") })
                 ArrowPreference(title = "CatCursor Native", summary = stringResource(R.string.pet_credits_native), onClick = { link("Nemo-TuTu/CatCursor-Native") })
                 ArrowPreference(title = "CatCursorNew", summary = stringResource(R.string.pet_credits_new), onClick = { link("Solstica/CatCursorNew") })
+                ArrowPreference(title = "KuroCat", summary = stringResource(R.string.pet_credits_wardrobe), onClick = { link("qianyiai/KuroCat") })
+                ArrowPreference(title = "Cat Cursor Windows", summary = stringResource(R.string.pet_credits_powers), onClick = { link("URBO-SAHA/cat-cursor-windows") })
                 ArrowPreference(title = "Miuix", summary = stringResource(R.string.pet_credits_miuix), onClick = { link("compose-miuix-ui/miuix") })
                 ArrowPreference(title = "Shizuku API", summary = stringResource(R.string.pet_credits_shizuku), onClick = { link("RikkaApps/Shizuku-API") })
                 ArrowPreference(title = "kotlinx.serialization", summary = stringResource(R.string.pet_credits_kotlin), onClick = { link("Kotlin/kotlinx.serialization") })

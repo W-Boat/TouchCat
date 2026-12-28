@@ -254,12 +254,12 @@ void checkWardrobe() {
         w.draw(c, rig, p, {82,111,1.,CatCoat::Black,true,{0,0,side,side}},d,1320,1,burst,false);
         return std::vector<uint32_t>(c.pixels(), c.pixels() + side * side);
     };
-    constexpr int count[] = {10,4,3,3,4,3,5,3};
+    constexpr int count[] = {18,7,3,3,5,9,5,3};
     auto front = render({},0.), sideView = render({},-80.*DEG);
     auto rear = render({},145.*DEG);
     for (int slot = 0; slot < 8; ++slot) for (int variant = 0; variant < count[slot]; ++variant) {
         Dress d;
-        d.gear[slot] = 100 + 10 * slot + variant;
+        d.gear[slot] = slot == 0 && variant >= 10 ? 180 + variant - 10 : 100 + 10 * slot + variant;
         // A cape on the far shoulder may be fully occluded. Require a visible
         // back panel on every cape and keep the original front/side checks elsewhere.
         const bool cape = d.gear[slot] >= 160 && d.gear[slot] <= 162;
@@ -267,18 +267,21 @@ void checkWardrobe() {
             throw std::runtime_error("Invisible accessory " + std::to_string(d.gear[slot]));
     }
     std::vector<std::vector<uint32_t>> portraits;
-    for (int id : {106, 107, 108, 109, 163, 164}) {
-        const int slot = id / 10 - 10;
+    for (int id : {106, 107, 108, 109, 144, 153, 154, 155, 156, 157, 158, 163, 164,
+                   180, 181, 182, 183, 184, 185, 186, 187}) {
+        const int slot = id >= 180 ? 0 : id / 10 - 10;
         Dress d;
         d.gear[slot] = id;
         auto original = render(d,0.);
         check(std::find(portraits.begin(), portraits.end(), original) == portraits.end(), "Duplicate outfit");
         portraits.push_back(original);
+        if (id == 106 || id == 164 || id == 180) for (double a : {-90., 90.})
+            check(render(d,a*DEG) != render({},a*DEG), "Headwear lost at profile");
         d.colors[slot] = 0xe87f36;
         check(render(d,0.) != original, "Outfit ignores custom color");
     }
     std::vector<std::vector<uint32_t>> effects;
-    for (int id = 1; id <= 6; ++id) {
+    for (int id = 1; id <= 12; ++id) {
         Dress d; d.hero = id;
         auto normal = render(d,0.);
         check(normal != front && normal != render(d,0.,true), "Inactive hero or missing response");

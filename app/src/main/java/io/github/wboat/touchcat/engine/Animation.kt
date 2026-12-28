@@ -8,9 +8,11 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.view.Choreographer
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.sound.CatSounds
 import kotlin.math.roundToInt
 
@@ -30,6 +32,7 @@ internal class Sprites(sidePx: Int) {
     }
     val friends = arrayOfNulls<Friend>(4)
     var guestCount = 0
+    var canSendHome = false
     var reply = -1
     var powerLimit = 240
     var activeVisit = false
@@ -59,10 +62,12 @@ internal class Sprites(sidePx: Int) {
 
     fun visitors(handle: Long, visit: Visits, density: Float) {
         guestCount = 0
+        canSendHome = false
         reply = visit.reply
         activeVisit = false
         for (g in visit.guests) {
             if (g.opacity <= 0f) continue
+            if (!g.departing) canSendHome = true
             val index = guestCount++
             val image = friends[index] ?: Friend((140 * density).roundToInt().coerceIn(96, 320)).also { friends[index] = it }
             image.alpha = g.opacity
@@ -122,6 +127,9 @@ internal class Animation(
     private val pacing = FramePacing(context.applicationContext)
     private val visits = Visits(width, height, initialRequest = initial.visitRequest)
     private var inStudio = false
+    var onVisitorsChanged: ((Animation?) -> Unit)? = null
+    private var showingVisitors = false
+    private var discardPendingVisitors = false
     private var restricted = false
     private val displayHz = context.getSystemService(android.hardware.display.DisplayManager::class.java)
         ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.roundToInt()?.coerceIn(24, 240) ?: 60
@@ -139,6 +147,9 @@ internal class Animation(
             if (value == field || closed) return
             val prior = field
             field = value
+            if (prior.coat != value.coat || (prior.visits.mode != VisitMode.OFF && value.visits.mode == VisitMode.OFF)) {
+                resetVisitors(prior.visitRequest)
+            }
             wake()
             if (prior.sounds && (!value.sounds || prior.coat != value.coat ||
                     value.voiceVolume == 0 && prior.voiceVolume != 0 || value.actionVolume == 0 && prior.actionVolume != 0)) audio.stop()
@@ -174,15 +185,36 @@ internal class Animation(
         nextSlowFrame = 0L
     }
 
+    private fun showVisitors(visible: Boolean) {
+        if (showingVisitors == visible) return
+        showingVisitors = visible
+        onVisitorsChanged?.invoke(if (visible) this else null)
+    }
+
+    private fun resetVisitors(request: Long) {
+        // At most one rendered frame can still belong to the previous host or scene.
+        discardPendingVisitors = busy
+        showVisitors(false)
+        queue.post { visits.reset(request) }
+    }
+
+    fun sendOneHome() {
+        if (closed || !showingVisitors) return
+        val now = SystemClock.uptimeMillis()
+        wake()
+        // Keep taps in order on this surface's worker, independent of settings conflation.
+        queue.post { visits.sendOneHome(now) }
+    }
+
     fun preview(clip: Int, angle: Float, playing: Boolean, seek: Float) {
         if (closed) return
+        resetVisitors(settings.visitRequest)
         wake()
         paused = clip >= 0 && !playing
         if (paused) audio.stop()
         lastFrame = 0L
         queue.post {
             inStudio = clip >= 0
-            visits.reset()
             NativeCat.preview(handle, clip, angle, playing, seek)
         }
     }
@@ -210,11 +242,19 @@ internal class Animation(
             back = retired
             retired = front
             front = frame
+            if (discardPendingVisitors) {
+                discardPendingVisitors = false
+                frame.reply = -1
+                frame.guestCount = 0
+                frame.canSendHome = false
+                frame.activeVisit = false
+            }
+            showVisitors(frame.canSendHome)
             val cue = frame.info[11].toInt()
             if (settings.sounds && !paused && frame.owner == settings.coat) {
                 val voice = settings.volume * settings.voiceVolume / 100
                 val volume = if (cue >= 4) voice else settings.volume * settings.actionVolume / 100
-                if (frame.reply >= 0 && voice > 0 && settings.visits.mode != io.github.wboat.touchcat.VisitMode.OFF) {
+                if (frame.reply >= 0 && voice > 0 && settings.visits.mode != VisitMode.OFF) {
                     audio.play(4, frame.reply, voice, respond = true)
                 } else if (cue > 0 && volume > 0) audio.play(cue, frame.owner, volume, voiceVolume = voice)
             }
@@ -283,6 +323,7 @@ internal class Animation(
             } else {
                 frame.reply = -1
                 frame.guestCount = 0
+                frame.canSendHome = false
                 frame.activeVisit = false
             }
             ready = frame
@@ -292,6 +333,8 @@ internal class Animation(
     override fun close() {
         if (closed) return
         closed = true
+        showVisitors(false)
+        onVisitorsChanged = null
         if (reportOverlayFps) {
             FrameStats.fps = 0
             FrameStats.targetFps = 0

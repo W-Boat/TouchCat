@@ -2,11 +2,14 @@ package io.github.wboat.touchcat.ui
 
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.VisitMode
+import io.github.wboat.touchcat.engine.Animation
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -14,8 +17,12 @@ import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
-internal fun InviteAction(value: CatSettings, change: (CatSettings) -> Unit) {
+internal fun InviteAction(value: CatSettings, visitors: Animation?, change: (CatSettings) -> Unit) {
     if (value.visits.mode != VisitMode.OFF) {
+        if (visitors != null) {
+            IconAction(ImageVector.vectorResource(R.drawable.visit_remove_circle), R.string.visitor_leave_one,
+                onClick = visitors::sendOneHome)
+        }
         IconAction(MiuixIcons.AddCircle, R.string.invite_now) {
             change(value.copy(visitRequest = SystemClock.uptimeMillis()))
         }

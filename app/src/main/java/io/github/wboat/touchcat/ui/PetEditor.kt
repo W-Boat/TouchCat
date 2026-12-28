@@ -1,6 +1,10 @@
 package io.github.wboat.touchcat.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -30,12 +34,17 @@ private val pieces = listOf(
         R.string.pet_gear_100, R.string.pet_gear_101, R.string.pet_gear_102, R.string.pet_gear_103,
         R.string.pet_gear_104, R.string.pet_gear_105, R.string.pet_gear_106, R.string.pet_gear_107,
         R.string.pet_gear_108, R.string.pet_gear_109,
+        R.string.pet_gear_180, R.string.pet_gear_181, R.string.pet_gear_182, R.string.pet_gear_183,
+        R.string.pet_gear_184, R.string.pet_gear_185, R.string.pet_gear_186, R.string.pet_gear_187,
     ),
-    listOf(R.string.pet_gear_110,R.string.pet_gear_111,R.string.pet_gear_112,R.string.pet_gear_113),
+    listOf(R.string.pet_gear_110, R.string.pet_gear_111, R.string.pet_gear_112, R.string.pet_gear_113,
+        R.string.pet_gear_114, R.string.pet_gear_115, R.string.pet_gear_116),
     listOf(R.string.pet_gear_120,R.string.pet_gear_121,R.string.pet_gear_122),
     listOf(R.string.pet_gear_130,R.string.pet_gear_131,R.string.pet_gear_132),
-    listOf(R.string.pet_gear_140,R.string.pet_gear_141,R.string.pet_gear_142,R.string.pet_gear_143),
-    listOf(R.string.pet_gear_150,R.string.pet_gear_151,R.string.pet_gear_152),
+    listOf(R.string.pet_gear_140, R.string.pet_gear_141, R.string.pet_gear_142, R.string.pet_gear_143, R.string.pet_gear_144),
+    listOf(R.string.pet_gear_150, R.string.pet_gear_151, R.string.pet_gear_152,
+        R.string.pet_gear_153, R.string.pet_gear_154, R.string.pet_gear_155,
+        R.string.pet_gear_156, R.string.pet_gear_157, R.string.pet_gear_158),
     listOf(R.string.pet_gear_160, R.string.pet_gear_161, R.string.pet_gear_162,
         R.string.pet_gear_163, R.string.pet_gear_164),
     listOf(R.string.pet_gear_170,R.string.pet_gear_171,R.string.pet_gear_172),
@@ -62,7 +71,7 @@ internal fun PetEditorPage(value: CatSettings, change: (CatSettings) -> Unit,
                 key(tab) {
                     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
                         when (tab) {
-                            0 -> Card { Outfit(s, ::apply) }
+                            0 -> Card { Outfit(value.coat, s, ::apply) }
                             1 -> Card { CoatPreference(value, change); Body(s, ::apply) }
                             2 -> Card { Hero(s, ::apply) }
                             else -> CharacterLibrary(value, change)
@@ -75,7 +84,7 @@ internal fun PetEditorPage(value: CatSettings, change: (CatSettings) -> Unit,
 }
 
 @Composable
-private fun Palette(label: Int, rgb: Int, change: (Int) -> Unit) {
+internal fun Palette(label: Int, rgb: Int, change: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
         Text(if (rgb == 0) stringResource(R.string.pet_default_color) else "#%06X".format(rgb),
@@ -98,15 +107,29 @@ private fun Palette(label: Int, rgb: Int, change: (Int) -> Unit) {
 }
 
 @Composable
-private fun Outfit(s: PetStyle, apply: (PetStyle) -> Unit) {
+private fun Outfit(coat: Int, s: PetStyle, apply: (PetStyle) -> Unit) {
     var slot by rememberSaveable { mutableIntStateOf(0) }
     OverlayDropdownPreference(title = stringResource(R.string.pet_slot), items = labels(slots),
         selectedIndex = slot, onSelectedIndexChange = { slot = it })
-    val ids = listOf(0) + gearBySlot[slot]
-    OverlayDropdownPreference(title = stringResource(slots[slot]),
-        items = labels(listOf(R.string.pet_no_gear) + pieces[slot]), selectedIndex = ids.indexOf(s.gear[slot]),
-        onSelectedIndexChange = { index -> apply(s.copy(gear = s.gear.toMutableList().also { it[slot] = ids[index] })) })
-    if (s.gear[slot] != 0) key(slot) {
+    key(slot) {
+        val options = remember { listOf(0 to R.string.pet_no_gear) +
+            gearBySlot[slot].zip(pieces[slot]).sortedByDescending { it.first >= 180 } }
+        val rows = if (options.size > 6) 2 else 1
+        val selected = options.indexOfFirst { it.first == s.gear[slot] }
+        val state = rememberLazyGridState(initialFirstVisibleItemIndex = (selected - rows).coerceAtLeast(0))
+        val angle = when (slot) { 5 -> 32f; 6 -> if (s.gear[slot] >= 163) 24f else 116f; 7 -> 82f; else -> 4f }
+        val rowHeight = 88.dp + 42.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        LazyHorizontalGrid(rows = GridCells.Fixed(rows), state = state,
+            modifier = Modifier.fillMaxWidth().height(rowHeight * rows).padding(bottom = 4.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            itemsIndexed(options, key = { _, option -> option.first }) { _, (id, name) ->
+                val worn = s.wear(slot, id)
+                PortraitOption(coat, worn, stringResource(name), id == s.gear[slot], Modifier.width(102.dp),
+                    if (slot == 6 && id != 0) { if (id >= 163) 24f else 116f } else angle) { apply(worn) }
+            }
+        }
+    }
+    if (s.gear[slot] != 0) key(slot, s.gear[slot]) {
         Palette(R.string.pet_gear_color, s.colors[slot]) { color ->
             apply(s.copy(colors = s.colors.toMutableList().also { it[slot] = color }))
         }
@@ -146,7 +169,9 @@ private fun Body(s: PetStyle, apply: (PetStyle) -> Unit) {
 private fun Hero(s: PetStyle, apply: (PetStyle) -> Unit) {
     OverlayDropdownPreference(title = stringResource(R.string.pet_hero), selectedIndex = s.hero,
         items = labels(listOf(R.string.pet_hero_0, R.string.pet_hero_1, R.string.pet_hero_2, R.string.pet_hero_3,
-            R.string.pet_hero_4, R.string.pet_hero_5, R.string.pet_hero_6)), onSelectedIndexChange = { apply(s.copy(hero = it)) })
+            R.string.pet_hero_4, R.string.pet_hero_5, R.string.pet_hero_6, R.string.pet_hero_7, R.string.pet_hero_8,
+            R.string.pet_hero_9, R.string.pet_hero_10, R.string.pet_hero_11, R.string.pet_hero_12)),
+        onSelectedIndexChange = { apply(s.copy(hero = it)) })
     if (s.hero == 0) return
     SwitchPreference(title = stringResource(R.string.pet_reduce_flash), checked = s.reduceFlash,
         onCheckedChange = { apply(s.copy(reduceFlash = it)) })

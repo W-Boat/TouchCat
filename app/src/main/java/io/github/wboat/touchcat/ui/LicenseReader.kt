@@ -48,6 +48,8 @@ private val projects = listOf(
     "kotlinx.serialization" to "Kotlinx-Serialization.txt",
     "Shizuku API" to "Shizuku-API.txt",
     "CatCursorNew" to "CatCursorNew.txt",
+    "KuroCat" to "KuroCat.txt",
+    "Cat Cursor Windows" to "CatCursor-Windows.txt",
 )
 
 @Composable

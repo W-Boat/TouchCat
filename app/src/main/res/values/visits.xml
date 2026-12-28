@@ -1,6 +1,7 @@
 <resources>
     <string name="visitor_title">Friends</string>
     <string name="invite_now">Call a friend</string>
+    <string name="visitor_leave_one">Send one friend home</string>
     <string name="visitor_mode">Invitations</string>
     <string-array name="visitor_modes">
         <item>Off</item>

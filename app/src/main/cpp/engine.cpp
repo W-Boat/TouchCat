@@ -78,7 +78,7 @@ void Engine::customize(const int* style, const float* proportions, const float* 
         dress_.colors[i] = style[i + 8] & 0xffffff;
     }
     if (dress_.hero != style[16]) wardrobe_ = {};
-    dress_.hero = std::clamp(style[16], 0, 6);
+    dress_.hero = std::clamp(style[16], 0, 12);
     dress_.strength = std::clamp(style[17], 0, 100) / 100.;
     dress_.cooldownMs = std::clamp(style[18], 350, 5000);
     dress_.reduceFlash = style[19] || indirect;
@@ -338,6 +338,11 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     const int clip = static_cast<int>(info[14]);
     const bool burst = !indirect_ && (info[11] == 1 || info[11] == 4 || info[11] == 7);
     const double effectClock = preview_ ? preview_->time * 1000. : nowMs;
+    dress_.worldX = centerX_ / scale;
+    dress_.worldY = centerY_ / scale;
+    dress_.heading = pose->pose.root.yaw;
+    dress_.burstScale = clip == static_cast<int>(cat::ClipId::PawBoth) ? 1.5 :
+        (info[11] == 4 || info[11] == 7) ? 1.3 : 1.;
     wardrobe_.draw(canvas_, rig_, pose->pose, opts, dress_, effectClock, clip, burst,
                    clip == static_cast<int>(cat::ClipId::Run) && !indirect_);
     const auto bounds = copySprite<true>(canvas_, catImage);

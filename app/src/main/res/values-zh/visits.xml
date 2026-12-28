@@ -1,6 +1,7 @@
 <resources>
     <string name="visitor_title">小伙伴</string>
     <string name="invite_now">召唤小伙伴</string>
+    <string name="visitor_leave_one">送走一位伙伴</string>
     <string name="visitor_mode">召唤方式</string>
     <string-array name="visitor_modes">
         <item>关闭</item>

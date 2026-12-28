@@ -30,6 +30,7 @@ import io.github.wboat.touchcat.PetStyle
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.engine.NativeCat
 import io.github.wboat.touchcat.petPresets
+import io.github.wboat.touchcat.withoutPreset
 import io.github.wboat.touchcat.profiles.PetLibraryData
 import io.github.wboat.touchcat.profiles.PhotoTextures
 import io.github.wboat.touchcat.profiles.characters
@@ -43,7 +44,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-private data class Appearance(val coat: Int, val style: PetStyle)
+private data class Appearance(val coat: Int, val style: PetStyle, val angle: Float = 2f)
 private data class Choice(val id: String, val label: String, val look: Appearance)
 
 // A still frame, never a running Animation per cell. Limit memory across all entry points.
@@ -63,7 +64,7 @@ private object Portraits {
                 if (look.style.texture.isNotEmpty()) NativeCat.setPhoto(handle, PhotoTextures(root).load(look.style.texture))
                 // Long trails and shadows should not determine the scale of a portrait.
                 NativeCat.applySettings(handle, CatSettings(coat = look.coat, style = look.style.copy(hero = 0)), false)
-                NativeCat.preview(handle, 3, 2f, false, .38f)
+                NativeCat.preview(handle, 3, look.angle, false, .22f)
                 NativeCat.frame(handle, 1500L, 0f, pet, toy, info)
                 toy.recycle()
                 val scale = pet.width / info[12].coerceAtLeast(1f)
@@ -82,15 +83,29 @@ private object Portraits {
 }
 
 @Composable
-internal fun PetPortrait(coat: Int, style: PetStyle, modifier: Modifier) {
+internal fun PetPortrait(coat: Int, style: PetStyle, modifier: Modifier, angle: Float = 2f) {
     val root = LocalContext.current.filesDir
-    val look = remember(coat, style) { Appearance(coat, style) }
+    val look = remember(coat, style, angle) { Appearance(coat, style, angle) }
     key(look) {
         val image by produceState(Portraits.cached(look), look) {
             if (value == null) value = Portraits.render(look, root)
         }
         val frame = image
         if (frame != null) Image(frame, contentDescription = null, modifier = modifier) else Spacer(modifier)
+    }
+}
+
+@Composable
+internal fun PortraitOption(coat: Int, style: PetStyle, label: String, active: Boolean,
+    modifier: Modifier, angle: Float = 2f, select: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    Column(modifier.clip(RoundedCornerShape(16.dp))
+        .then(if (active) Modifier.background(colors.primary.copy(alpha = .12f)) else Modifier)
+        .selectable(active, role = Role.RadioButton, onClick = select)
+        .padding(horizontal = 3.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PetPortrait(coat, style, Modifier.fillMaxWidth().height(74.dp), angle)
+        Text(label, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (active) colors.primary else colors.onSurface)
     }
 }
 
@@ -104,7 +119,11 @@ internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, pr
     val names = stringArrayResource(R.array.settings_coats)
     val choices = when (tab) {
         0 -> names.mapIndexed { i, name -> Choice(i.toString(), name, Appearance(i, settings.style.copy(texture = ""))) }
-        1 -> petPresets.map { Choice(it.id, it.name, Appearance(it.coat, it.style)) }
+        1 -> listOf(Choice("none", stringResource(R.string.pet_no_preset),
+            Appearance(settings.coat, settings.style.withoutPreset(settings.coat)))) +
+            petPresets.sortedByDescending { it.style.hero >= 7 }.map {
+                Choice(it.id, it.name, Appearance(it.coat, it.style, if (it.style.hero >= 7) 26f else 2f))
+            }
         else -> library.characters.sortedByDescending { it.id in library.favorites }.map {
             Choice(it.id, it.name, Appearance(it.coat, it.style))
         }
@@ -123,16 +142,10 @@ internal fun PetGallery(settings: CatSettings, change: (CatSettings) -> Unit, pr
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(choices, key = { it.id }) { item ->
                         val active = item.look.coat == settings.coat && item.look.style == settings.style
-                        val colors = MiuixTheme.colorScheme
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                            .then(if (active) Modifier.background(colors.primary.copy(alpha = .12f)) else Modifier)
-                            .selectable(active, role = Role.RadioButton, onClick = {
-                                change(settings.copy(coat = item.look.coat, style = item.look.style))
-                                close()
-                            }).padding(horizontal = 3.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            PetPortrait(item.look.coat, item.look.style, Modifier.fillMaxWidth().height(77.dp))
-                            Text(item.label, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (active) colors.primary else colors.onSurface)
+                        PortraitOption(item.look.coat, item.look.style, item.label, active,
+                            Modifier.fillMaxWidth(), item.look.angle) {
+                            change(settings.copy(coat = item.look.coat, style = item.look.style))
+                            close()
                         }
                     }
                 }

@@ -4,7 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -12,10 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -26,6 +31,8 @@ import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.MAX_CAT_SIZE
 import io.github.wboat.touchcat.MIN_CAT_SIZE
 import io.github.wboat.touchcat.R
+import io.github.wboat.touchcat.VisitMode
+import io.github.wboat.touchcat.engine.Animation
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Slider
@@ -38,39 +45,39 @@ import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit, preview: @Composable () -> Unit) {
+internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit,
+    preview: @Composable ((Animation?) -> Unit) -> Unit) {
+    var visitors by remember { mutableStateOf<Animation?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
     if (gallery) PetGallery(settings, change) { gallery = false }
     Card {
-        preview()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(MiuixIcons.Theme, R.string.preview_choose_cat) { gallery = true }
-            if (expanded) {
-                TabRowWithContour(
-                    tabs = listOf(stringResource(R.string.preview_size), stringResource(R.string.preview_opacity)),
-                    selectedTabIndex = tab,
-                    onTabSelected = { tab = it },
-                    maxWidth = 128.dp,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Text(
-                    text = if (settings.toy >= 4) stringArrayResource(R.array.toy_gestures)[settings.toy] else stringResource(when {
-                        settings.yarnToy -> R.string.yarn_drag
-                        settings.yarn -> R.string.settings_gestures_yarn
-                        else -> R.string.settings_gestures
-                    }),
-                    modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
+        preview { visitors = it }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+            // Reserve enough width for both visit actions before a guest arrives.
+            val buttons = if (settings.visits.mode == VisitMode.OFF) 2 else 4
+            val stack = maxWidth - 48.dp * buttons < 150.dp * LocalDensity.current.fontScale
+            Column {
+                if (!expanded && stack) GestureHint(settings, Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(MiuixIcons.Theme, R.string.preview_choose_cat) { gallery = true }
+                    if (expanded) {
+                        TabRowWithContour(
+                            tabs = listOf(stringResource(R.string.preview_size), stringResource(R.string.preview_opacity)),
+                            selectedTabIndex = tab,
+                            onTabSelected = { tab = it },
+                            maxWidth = 128.dp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        if (stack) Spacer(Modifier.weight(1f)) else GestureHint(settings, Modifier.weight(1f))
+                        InviteAction(settings, visitors, change)
+                    }
+                    IconAction(if (expanded) MiuixIcons.Basic.Close else MiuixIcons.Tune,
+                        if (expanded) R.string.settings_close else R.string.preview_adjust) { expanded = !expanded }
+                }
             }
-            if (!expanded) InviteAction(settings, change)
-            IconAction(if (expanded) MiuixIcons.Basic.Close else MiuixIcons.Tune,
-                if (expanded) R.string.settings_close else R.string.preview_adjust) { expanded = !expanded }
         }
         AnimatedVisibility(visible = expanded, enter = expandVertically(tween(180)), exit = shrinkVertically(tween(160))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 16.dp),
@@ -90,6 +97,21 @@ internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit, pr
             }
         }
     }
+}
+
+@Composable
+private fun GestureHint(settings: CatSettings, modifier: Modifier) {
+    Text(
+        text = if (settings.toy >= 4) stringArrayResource(R.array.toy_gestures)[settings.toy] else stringResource(when {
+            settings.yarnToy -> R.string.yarn_drag
+            settings.yarn -> R.string.settings_gestures_yarn
+            else -> R.string.settings_gestures
+        }),
+        modifier = modifier,
+        style = MiuixTheme.textStyles.body2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

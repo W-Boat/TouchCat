@@ -43,3 +43,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Photos embedded in the offline studio examples
+https://github.com/Solstica/CatCursorNew/blob/6b128be449723220a96ed974f61ab233466b6254/examples/README.txt
+
+Odd-eyed Turkish Angora cat — Karatas, public domain
+Chelsea — Stefan van der Walt, scikit-image, CC0
+Tabby kitten profile — Dcoetzee, public domain

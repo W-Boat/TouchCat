@@ -10,7 +10,7 @@ internal val petPresets: List<PetLook> by lazy {
     fun look(zh: String, en: String, coat: Int, color: Int, effect: Int, vararg pieces: Int,
         eyes: Int = 0, ear: Float = 1f, tail: Float = 1f, pattern: Int = 0, trim: Int = 0) {
         val gear = MutableList(8) { 0 }
-        for (piece in pieces) gear[piece / 10 - 10] = piece
+        for (piece in pieces) gear[gearBySlot.indexOfFirst { piece in it }] = piece
         val colors = gear.map { if (it == pieces.first()) color else if (it != 0) trim else 0 }
         val theme = PetStyle(gear = gear, colors = colors,
             hero = effect, heroColor = color, strength = 52, cooldownMs = 1200, eyeColor = eyes,
@@ -36,5 +36,18 @@ internal val petPresets: List<PetLook> by lazy {
     look("云游诗人", "Roving Poet", 8, 0x834979, 3, 109, 160, tail = 1.1f, trim = 0x378980)
     look("克苏鲁猫", "Cthulhu Cat", 0, 0x21848e, 3, 163, eyes = 0x8ff1cc, tail = 1.12f)
     look("喵喵虫", "Meowbug", 1, 0x91bf50, 4, 164, eyes = 0xfff8cc, ear = 1.08f)
+    // Leave suit and particle colors at their individual defaults.
+    look("鸣雷", "Thunderstep", 0, 0, 7, 153, eyes = 0xffd85a)
+    look("余烬", "Cinder", 16, 0, 8, 154, eyes = 0xf79738)
+    look("霜铃", "Frost Chime", 14, 0, 9, 155, eyes = 0x52b4cb)
+    look("山岳", "Stonebound", 17, 0, 10, 156, eyes = 0xaf6227)
+    look("夜幕", "Nightfall", 7, 0, 11, 157, eyes = 0xa587ea)
+    look("彗尾", "Comet Trail", 13, 0, 12, 158, eyes = 0x3671aa)
     looks.toList()
 }
+
+// An exact template also owns its eye color and proportions. A custom pet keeps
+// the user's body edits and local texture when taking off an outfit.
+internal fun PetStyle.withoutPreset(coat: Int): PetStyle =
+    if (petPresets.any { it.coat == coat && it.style == this }) PetStyle()
+    else copy(gear = List(gear.size) { 0 }, colors = List(colors.size) { 0 }, hero = 0, heroColor = 0)

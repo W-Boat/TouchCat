@@ -15,7 +15,12 @@ class PetLibraryTest {
     private val id = saved.characters.single().id
 
     @Test fun validGearAndStyleUseTheSameWireFormatOnDiskAndInAPack() {
-        assertEquals(35, gearBySlot.flatten().toSet().size)
+        assertEquals(53, gearBySlot.flatten().toSet().size)
+        for ((slot, choices) in gearBySlot.withIndex()) for (piece in choices) {
+            val worn = style.wear(slot, piece)
+            assertEquals(worn, PetStyle.decode(worn.encode()))
+            assertEquals(0, worn.wear(slot, 0).colors[slot])
+        }
         assertEquals(style, PetStyle.decode(style.encode()))
         val text = PetLibraryCodec.encode(saved)
         assertTrue(text.contains("\"style\":" + style.encode()))
@@ -34,7 +39,7 @@ class PetLibraryTest {
     @Test fun invalidPacksAreRejectedBeforeAnyLocalChange() {
         val good = PetLibraryCodec.encode(saved)
         for (bad in listOf("[".repeat(10000), "x".repeat(PetLibraryCodec.MAX_BYTES+1),
-            good.replace("\"coat\":16", "\"coat\":18"), good.replace("\"hero\":6", "\"hero\":7"),
+            good.replace("\"coat\":16", "\"coat\":18"), good.replace("\"hero\":6", "\"hero\":13"),
             good.replace("[100,", "[110,"),
             good.replace("\"gear\":", "\"extra\":true,\"gear\":"), good.replace("touchcat.characters/1", "other"),
             good.replace("0.74", "false"), good.replace(id, "invalid"))) {
