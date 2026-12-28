@@ -286,7 +286,6 @@ def name_character(title, name, erase=0):
 def upgrade():
     assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu','goldfish')
     adb('install','-g','artifacts/previous.apk')
-    sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
     sh('wm','size','1080x2160')
     sh('wm','density','360')
     time.sleep(4)
@@ -302,10 +301,23 @@ def upgrade():
     tap('Red dot')
     find('Red dot')
     capture('old-toy',.5)
+    # Wait for the fresh install to settle before setting the old app's permissions.
+    # Record both sides. The upgrade must never regrant anything to the new build.
+    def grants(phase):
+        overlay = sh('appops','get',pkg,'SYSTEM_ALERT_WINDOW')
+        notification = bool(re.search(r'android.permission.POST_NOTIFICATIONS: granted=true',
+                                     sh('dumpsys','package',pkg)))
+        print('Upgrade permissions',phase,overlay,notification,flush=True)
+        with (out/'permissions.jsonl').open('a') as f:
+            print(json.dumps(dict(phase=phase,overlay=overlay,notifications=notification)),file=f)
+        return 'allow' in overlay.lower() and notification
+    sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
     sh('am','force-stop',pkg)
+    assert grants('0.7.1'), 'Previous app did not have both permissions before update'
     adb('install','-r','artifacts/TouchCat.apk')
     assert 'versionName=1.0.0' in sh('dumpsys','package',pkg)
-    assert 'allow' in sh('appops','get',pkg,'SYSTEM_ALERT_WINDOW').lower()
+    time.sleep(2)
+    retained = grants('1.0.0')
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     find('Live wallpaper')
     find('Ginger',True)
@@ -372,6 +384,7 @@ def upgrade():
     capture('editor-effect',1.2)
     tap('Body')
     capture('editor-body',1.2)
+    assert retained, 'Android did not preserve both permissions on update'
 
 if 'upgrade' in sys.argv:
     with (out/'rendering.txt').open('wb') as destination:
