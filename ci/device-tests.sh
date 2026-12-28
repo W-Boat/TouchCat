@@ -47,6 +47,7 @@ adb shell appops set "$package" SYSTEM_ALERT_WINDOW ignore
 run_tests preview -e class "$package.PreviewOnlyTest" || status=1
 adb shell am force-stop "$package"
 run_tests restart -e class "$package.ColdStartTest" || status=1
+run_tests sounds -e class "$package.sound.CatSoundsTest" || status=1
 run_tests permissions -e touchcatTestAvd true -e class "$package.AccessTest#optionalAccessOnStockDevice" || status=1
 if [ "$api" = 35 ]; then
     # Use a clean, disposable AVD. Pin the official manager by release and digest.

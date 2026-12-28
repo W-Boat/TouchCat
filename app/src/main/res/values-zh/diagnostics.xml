@@ -1,0 +1,25 @@
+<resources>
+    <string name="follow_debug">跟随调试悬浮窗</string>
+    <string name="debug_hint">显示猫咪帧率、动作和操作位置。绿框标出控件或字符，黄色虚线圈表示估算位置。</string>
+    <string name="debug_yarn">%1$s · 毛线球</string>
+    <string name="debug_selection">选字</string>
+    <string name="debug_hold">长按</string>
+    <string name="debug_select">选中项目</string>
+    <string name="debug_focus">控件获焦</string>
+    <string name="debug_state">控件状态变化</string>
+    <string name="debug_click">点击</string>
+    <string name="debug_no_position">无坐标</string>
+    <string name="debug_estimate">估算位置 (%1$d, %2$d) px</string>
+    <string name="debug_character">选区端点 (%1$d, %2$d) px</string>
+    <string name="debug_center">控件中心 (%1$d, %2$d) px</string>
+    <string name="debug_position">本页触点 (%1$d, %2$d) px</string>
+    <string name="debug_list">列表位置变化</string>
+    <string name="debug_scroll">滚动</string>
+    <string name="debug_outside">窗口外按下</string>
+    <string name="debug_progress">正在加载</string>
+    <string name="debug_done">加载完成</string>
+    <string name="debug_release">松开</string>
+    <string name="debug_key">音量键</string>
+    <string name="debug_target">滚动目标</string>
+    <string name="debug_drag">拖动</string>
+</resources>

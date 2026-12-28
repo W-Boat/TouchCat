@@ -3,6 +3,9 @@
     <string name="overlay_running">悬浮猫已开启</string>
     <string name="overlay_hint">从猫身上开始滑动，猫会追着手指跑。</string>
     <string name="overlay_stop">停止</string>
+    <string name="overlay_pause">暂停</string>
+    <string name="overlay_resume">继续</string>
+    <string name="overlay_paused">悬浮猫已暂停</string>
     <string name="overlay_denied">开启悬浮猫需要允许在其他应用上层显示。</string>
     <string name="overlay_failed">悬浮猫启动失败，请检查悬浮窗权限。</string>
     <string name="save_failed">设置保存失败，请检查剩余存储空间。</string>

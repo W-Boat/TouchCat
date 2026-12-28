@@ -9,12 +9,35 @@
         <item>Ginger</item>
         <item>Calico</item>
         <item>Jianzhou</item>
+        <item>Maodie</item>
+        <item>Xiong Miaomiao</item>
+        <item>Golden shaded</item>
+        <item>Siamese</item>
+        <item>Tuxedo</item>
+        <item>Smoke</item>
     </string-array>
-    <string name="settings_size">Size</string>
-    <string-array name="settings_sizes">
-        <item>Small</item>
-        <item>Medium</item>
-        <item>Large</item>
+    <string name="settings_size">Cat size  %1$d%%</string>
+    <string name="size_reset">Restore default size</string>
+    <string name="settings_sounds">Pet sounds</string>
+    <string name="sound_volume">Sound volume  %1$d%%</string>
+    <string name="blank_tap">React to blank areas</string>
+    <string name="blank_tap_detail">If a linked app sends no control event, an outside press can trigger a paw tap in place. No touch coordinates are provided.</string>
+    <string name="cat_studio">Animation preview</string>
+    <string name="studio_clip">Action</string>
+    <string name="studio_play">Play animation</string>
+    <string name="studio_pause">Pause animation</string>
+    <string name="studio_rotate">Rotate by 45 degrees</string>
+    <string name="studio_position">Animation position</string>
+    <string name="studio_hiss">Hiss</string>
+    <string name="studio_blep">Head tilt and blep</string>
+    <item name="touchcat_preview" type="id" />
+    <string-array name="studio_clips">
+        <item>Idle</item><item>Walk</item><item>Run</item><item>Sit</item>
+        <item>Wait</item><item>Lie down</item><item>Sleep</item><item>Wake up</item>
+        <item>Left paw</item><item>Right paw</item><item>Both paws</item>
+        <item>Dizzy fall</item><item>Purr and turn</item><item>Stretch out</item>
+        <item>Meow</item><item>Roll</item><item>Wiggle and pounce</item>
+        <item>Big stretch</item><item>Shake head</item><item>Wash paw</item><item>Chase tail</item>
     </string-array>
     <string name="settings_play">Play</string>
     <string name="settings_toy">Toy</string>
@@ -27,6 +50,9 @@
     <string name="settings_yarn">Hold to roll yarn</string>
     <string name="yarn_drag">Drag the ball and release to toss it</string>
     <string name="settings_fun">Playful animations</string>
+    <string-array name="auto_reactions">
+        <item>Roll on scroll</item><item>Call on triple tap</item><item>Spin or fall when shaken</item><item>Wash paws or chase tail when idle</item>
+    </string-array>
     <string name="settings_power">Battery saver</string>
     <string name="settings_power_limit">Limit animations to 30 fps</string>
     <string name="hide_from_recents">Hide TouchCat from Recents</string>

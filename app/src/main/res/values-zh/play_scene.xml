@@ -1,4 +1,11 @@
 <resources>
     <string name="play_scene_start">自动逗猫</string>
     <string name="play_scene_stop">暂停自动逗猫</string>
+    <string-array name="play_worlds"><item>日光猫屋</item><item>花园草坪</item><item>月夜锦鲤池</item></string-array>
+    <string name="play_change_scene">切换场景，当前为%1$s</string>
+    <string name="play_free">自由互动</string>
+    <string name="play_all">轮播全部动作</string>
+    <string name="play_action_menu">猫咪与动作</string>
+    <string name="play_mute">关闭猫咪音效</string>
+    <string name="play_unmute">开启猫咪音效</string>
 </resources>

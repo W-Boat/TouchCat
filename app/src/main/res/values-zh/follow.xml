@@ -7,7 +7,7 @@
         <item>全屏逗猫</item>
     </string-array>
     <string name="scroll_service">TouchCat 跨应用跟随</string>
-    <string name="scroll_disclosure">无障碍服务会用所选应用上报的点击、长按、滚动、文字选区和进度事件驱动悬浮猫。只用控件和选区位置，不提取文字，不接管手势，不保存或上传事件。其他应用未上报时可能无响应。可随时在系统无障碍设置中关闭。</string>
+    <string name="scroll_disclosure">悬浮猫会跟随联动应用上报的控件操作、滚动和选区。开启空白处拍爪后会核对前台窗口和输入焦点。调试时会短暂标出操作位置。不提取文字、不接管手势、不保存或上传事件。部分应用不提供事件。可随时在系统无障碍设置中关闭。</string>
     <string name="scroll_hint">追向控件，随列表翻滚，选中文字时推球</string>
     <string name="follow_test">在本页测试跨应用跟随</string>
     <string name="test_touch">当前跟随手指。开启后只用无障碍事件。</string>

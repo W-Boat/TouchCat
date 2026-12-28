@@ -38,6 +38,7 @@ class CatService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var windows: OverlayWindows? = null
     private var started = false
+    private var paused = false
     private var screenOff = false
     private val ops by lazy { requireNotNull(getSystemService(AppOpsManager::class.java)) }
     private val permissionListener = AppOpsManager.OnOpChangedListener { _, _ ->
@@ -57,7 +58,21 @@ class CatService : Service() {
             stopCat()
             return START_NOT_STICKY
         }
+        if (intent.action == PAUSE || intent.action == RESUME) {
+            if (!started) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            paused = intent.action == PAUSE
+            refresh()
+            if (started && (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+                getSystemService(NotificationManager::class.java)?.notify(1, createNotification())
+            }
+            return START_NOT_STICKY
+        }
         if (started) return START_NOT_STICKY
+        paused = false
         val notification = createNotification()
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -96,14 +111,15 @@ class CatService : Service() {
                 settings.follow == FollowMode.FULLSCREEN || settings.follow == FollowMode.WALLPAPER)) {
             return stopCat()
         }
-        if (settings == null || (!scroll && app.settingsVisible.value) || screenOff ||
+        if (settings == null || paused || (!scroll && app.settingsVisible.value) || screenOff ||
             getSystemService(PowerManager::class.java)?.isInteractive != true ||
             getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
         ) {
             hide()
             return
         }
-        if (windows?.scrollMode != scroll) hide()
+        if (windows?.scrollMode != scroll || windows?.outsidePress != (scroll && settings.blankTap) ||
+            windows?.diagnostics != (scroll && settings.followDebug)) hide()
         if (windows == null) {
             val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
                 ?: return fail()
@@ -164,15 +180,19 @@ class CatService : Service() {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
         val stop = PendingIntent.getService(this, 1, Intent(this, CatService::class.java).setAction(STOP), flags)
+        val change = PendingIntent.getService(this, 2, Intent(this, CatService::class.java)
+            .setAction(if (paused) RESUME else PAUSE), flags)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.overlay_running))
-            .setContentText(getString(if (app.settings.value?.follow == FollowMode.SCROLL)
+            .setContentTitle(getString(if (paused) R.string.overlay_paused else R.string.overlay_running))
+            .setContentText(if (paused) null else getString(if (app.settings.value?.follow == FollowMode.SCROLL)
                 R.string.scroll_hint else R.string.overlay_hint))
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setShowWhen(false)
+            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notification),
+                getString(if (paused) R.string.overlay_resume else R.string.overlay_pause), change).build())
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notification),
                 getString(R.string.overlay_stop), stop).build())
             .build()
@@ -181,5 +201,7 @@ class CatService : Service() {
     private companion object {
         const val CHANNEL = "floating_cat"
         const val STOP = "io.github.wboat.touchcat.STOP"
+        const val PAUSE = "io.github.wboat.touchcat.PAUSE"
+        const val RESUME = "io.github.wboat.touchcat.RESUME"
     }
 }

@@ -10,15 +10,17 @@ internal object NativeCat {
 
     external fun create(width: Float, height: Float): Long
     external fun destroy(handle: Long)
-    external fun configure(handle: Long, coat: Int, size: Int, toy: Int, funEnabled: Boolean)
+    external fun configure(handle: Long, coat: Int, size: Float, toy: Int, funEnabled: Boolean, reactions: Int)
+    external fun preview(handle: Long, clip: Int, angle: Float, playing: Boolean, seek: Float)
 
     /** Gesture constants match the native Action enum. All timestamps use uptime. */
     external fun input(handle: Long, action: Int, x: Float, y: Float, timeMs: Long)
 
     /**
-     * Writes premultiplied ARGB_8888 sprites and 12 floats. Slots 0..3 hold the cat and toy
+     * Writes premultiplied ARGB_8888 sprites and 15 floats. Slots 0..3 hold the cat and toy
      * origins, 4 is toy alpha, 5 the motion tier, 6 the toy-in-front flag. Slots 7..10 are
-     * the half-open hit bounds inside the cat sprite. Slot 11 is reserved.
+     * the half-open hit bounds inside the cat sprite. 11 is a one-shot sound cue, 12 the
+     * rendered extent in dp, 13 the clip playback position, 14 the active native clip ID.
      * When toy alpha is zero its bitmap may still contain pixels from a previous frame.
      */
     external fun frame(

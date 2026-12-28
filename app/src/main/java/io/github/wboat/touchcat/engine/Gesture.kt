@@ -75,6 +75,8 @@ internal class Gesture(
         const val LOADING = 7
         const val LOADED = 8
         const val SCROLL = 9
+        const val PAT = 10
+        const val MEOW = 11
         const val OFFSET = 0f
     }
 }

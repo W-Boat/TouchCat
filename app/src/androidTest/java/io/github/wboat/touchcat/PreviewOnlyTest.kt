@@ -61,7 +61,8 @@ class PreviewOnlyTest {
     }
 }
 
-private val savedSettings = CatSettings(coat = 1, size = 2, toy = 2, yarn = false, funEnabled = false, powerSaving = true)
+private val savedSettings = CatSettings(coat = 5, size = 132.75f, toy = 2, yarn = false, funEnabled = false,
+    sounds = true, volume = 27, blankTap = true, powerSaving = true, scene = 2, followDebug = true, reactions = 7)
 
 /** CI force-stops the process between PreviewOnlyTest and this check. */
 @RunWith(AndroidJUnit4::class)

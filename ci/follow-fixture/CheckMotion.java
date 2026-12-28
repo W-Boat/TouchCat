@@ -52,5 +52,9 @@ class CheckMotion {
         require(play.catPixels > 100 && Math.abs(play.x - 540) < 180 && play.y > 1660, "Start button missed");
         Frame back = new Frame("return");
         require(back.catPixels > 100 && Math.abs(back.x - 250) < 190 && Math.abs(back.y - 1620) < 240, "Re-entry missed");
+        Frame checked = new Frame("checked"), forward = new Frame("indices-up"), reverse = new Frame("indices-down");
+        for (Frame f : new Frame[]{checked, forward, reverse}) require(f.catPixels > 100, "No cat over virtual control");
+        require(Math.abs(checked.x - 820) < 190 && Math.abs(checked.y - 1010) < 240, "Checked-only target missed");
+        require(checked.y - forward.y > 170 && reverse.y - forward.y > 170, "Index-only scroll did not reverse");
     }
 }

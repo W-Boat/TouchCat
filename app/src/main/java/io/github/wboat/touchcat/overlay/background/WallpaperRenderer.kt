@@ -79,7 +79,7 @@ internal class WallpaperRenderer(
             if (value != null) {
                 val current = animation
                 if (current != null) current.settings = value else {
-                    animation = Animation(w, h, dpi, value) { sprites ->
+                    animation = Animation(context, w, h, dpi, value) { sprites ->
                         frame = sprites
                         changed = true
                         schedule()

@@ -7,16 +7,17 @@
 
 namespace touchcat {
 
-enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded, Scroll };
+enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded, Scroll, Pat, Meow };
 enum class Toy { FlexibleWand, StaticWand, Laser };
-using FrameInfo = std::array<float, 12>;
+using FrameInfo = std::array<float, 15>;
 
 // One instance per surface. Positions and physics use dp, independent of the
 // backing bitmap resolution. No Android references or pixels survive a frame.
 class Engine {
 public:
     Engine(double width, double height);
-    void configure(int coat, int size, int toy, bool funEnabled);
+    void configure(int coat, float sizePercent, int toy, bool funEnabled, int reactions = 15);
+    void preview(int clip, double degrees, bool playing, double seek = -1.0);
     void input(Action action, double x, double y, double timeMs);
     FrameInfo frame(double nowMs, double dtSeconds, Sprite catImage, Sprite toyImage);
     bool hasToy() const { return mode_ != Mode::Hidden; }
@@ -28,12 +29,22 @@ private:
     void grip();
     void updateYarn(const cat::CatController::FrameOut& pose, double dt);
     void resetCanvas(int side);
+    void detectSound(const cat::CatController::FrameOut& frame);
+
+    struct Playback {
+        cat::ClipId id;
+        double angle = 0, time = 0;
+        bool playing = true, heard = false;
+    };
+    std::optional<Playback> preview_;
+    int currentSound_ = 0, pendingSound_ = 0;
 
     const double width_, height_;
     cat::CatCoat coat_ = cat::CatCoat::Black;
-    int size_ = 1;
+    double scale_ = 0.78, side_ = 240, anchorY_ = 152;
     Toy toy_ = Toy::FlexibleWand;
     bool funEnabled_ = true;
+    int reactions_ = 15;
     Mode mode_ = Mode::Hidden;
     std::optional<cat::CatController> controller_;
     cat::CatRig rig_;

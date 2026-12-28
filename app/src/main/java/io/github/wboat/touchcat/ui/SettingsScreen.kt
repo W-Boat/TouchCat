@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
 import kotlin.math.roundToInt
 
-private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP }
+private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO }
 
 @Composable
 internal fun SettingsScreen(
@@ -112,6 +112,7 @@ internal fun SettingsScreen(
                 Page.ABOUT -> About({ page = Page.LICENSES }) { page = Page.HOME }
                 Page.APPS -> AppList(settings.apps, { onSettingsChange(settings.copy(apps = it)) }) { page = Page.HOME }
                 Page.CROP -> WallpaperCrop(settings, { onSettingsChange(it); page = Page.HOME }) { page = Page.HOME }
+                Page.STUDIO -> CatStudio(settings, onSettingsChange) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
                     PlayScene(settings, onSettingsChange) { page = Page.HOME }
@@ -247,6 +248,18 @@ private fun SettingsHome(
                                             checked = testing,
                                             onCheckedChange = testEvents,
                                         )
+                                        if (scroll) SwitchPreference(
+                                            title = stringResource(R.string.blank_tap),
+                                            summary = stringResource(R.string.blank_tap_detail),
+                                            checked = settings.blankTap,
+                                            onCheckedChange = { onSettingsChange(settings.copy(blankTap = it)) },
+                                        )
+                                        if (scroll) SwitchPreference(
+                                            title = stringResource(R.string.follow_debug),
+                                            summary = stringResource(R.string.debug_hint),
+                                            checked = settings.followDebug,
+                                            onCheckedChange = { onSettingsChange(settings.copy(followDebug = it)) },
+                                        )
                                     } else if (settings.follow == FollowMode.WALLPAPER) {
                                         ArrowPreference(
                                             title = stringResource(R.string.wallpaper_media),
@@ -296,18 +309,10 @@ private fun SettingsHome(
                                             },
                                         )
                                     }
-                                    OverlayDropdownPreference(
-                                        title = stringResource(R.string.settings_coat),
-                                        items = stringArrayResource(R.array.settings_coats).asList(),
-                                        selectedIndex = settings.coat,
-                                        onSelectedIndexChange = { onSettingsChange(settings.copy(coat = it)) },
-                                    )
-                                    OverlayDropdownPreference(
-                                        title = stringResource(R.string.settings_size),
-                                        items = stringArrayResource(R.array.settings_sizes).asList(),
-                                        selectedIndex = settings.size,
-                                        onSelectedIndexChange = { onSettingsChange(settings.copy(size = it)) },
-                                    )
+                                    CoatPreference(settings, onSettingsChange)
+                                    SizePreference(settings, onSettingsChange)
+                                    ArrowPreference(title = stringResource(R.string.cat_studio),
+                                        onClick = { navigate(Page.STUDIO) })
                                 }
                             }
                             item(key = "play") {
@@ -329,6 +334,7 @@ private fun SettingsHome(
                                         checked = settings.funEnabled,
                                         onCheckedChange = { onSettingsChange(settings.copy(funEnabled = it)) },
                                     )
+                                    SoundPreferences(settings, onSettingsChange)
                                 }
                             }
                             item(key = "general") {

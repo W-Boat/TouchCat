@@ -81,15 +81,21 @@ Java_io_github_wboat_touchcat_engine_NativeCat_destroy(JNIEnv*, jobject, jlong h
 
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_configure(JNIEnv* env, jobject, jlong handle,
-                                                        jint coat, jint size, jint toy, jboolean funEnabled) {
-    checked(env, [&] { engine(handle).configure(coat, size, toy, funEnabled == JNI_TRUE); });
+                                                        jint coat, jfloat size, jint toy, jboolean funEnabled, jint reactions) {
+    checked(env, [&] { engine(handle).configure(coat, size, toy, funEnabled == JNI_TRUE, reactions); });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_wboat_touchcat_engine_NativeCat_preview(JNIEnv* env, jobject, jlong handle,
+                                                      jint clip, jfloat angle, jboolean playing, jfloat seek) {
+    checked(env, [&] { engine(handle).preview(clip, angle, playing == JNI_TRUE, seek); });
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_input(JNIEnv* env, jobject, jlong handle, jint action,
                                                     jfloat x, jfloat y, jlong timeMs) {
     checked(env, [&] {
-        if (action < 0 || action > static_cast<jint>(touchcat::Action::Scroll)) {
+        if (action < 0 || action > static_cast<jint>(touchcat::Action::Meow)) {
             throw std::invalid_argument("Unknown touch action");
         }
         engine(handle).input(static_cast<touchcat::Action>(action), x, y, timeMs);
@@ -103,7 +109,7 @@ Java_io_github_wboat_touchcat_engine_NativeCat_frame(JNIEnv* env, jobject, jlong
         auto& renderer = engine(handle);
         touchcat::FrameInfo output{};
         if (!info || env->GetArrayLength(info) < static_cast<jsize>(output.size())) {
-            throw std::invalid_argument("Frame info requires 12 floats");
+            throw std::invalid_argument("Frame info requires 15 floats");
         }
         if (!cat || !toy || env->IsSameObject(cat, toy)) {
             throw std::invalid_argument("Expected separate cat and toy bitmaps");

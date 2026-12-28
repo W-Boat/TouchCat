@@ -43,7 +43,7 @@ def capture_selection():
     (out / 'reader-selection.png').write_bytes(pixels)
 
 def find(label, scroll=False):
-    for attempt in range(4):
+    for attempt in range(7 if scroll else 4):
         time.sleep(.7)
         sh('uiautomator', 'dump', '/sdcard/ui.xml')
         tree = ET.fromstring(sh('cat', '/sdcard/ui.xml'))
@@ -65,6 +65,48 @@ def tap(label, scroll=False):
     xy = find(label,scroll)
     print(label,xy,flush=True)
     sh('input','tap',*xy)
+
+def restart_settings():
+    sh('settings','put','secure','enabled_accessibility_services','null')
+    sh('am','force-stop',pkg)
+    sh('am','start','-W','-n',pkg+'/.MainActivity')
+    time.sleep(2)
+
+def diagnostics():
+    restart_settings()
+    tap('React to blank areas', True)
+    tap('Follow diagnostics', True)
+    sh('input','swipe',775,450,775,1950,240)
+    toggle = find('Floating cat')
+    sh('settings','put','secure','enabled_accessibility_services',pkg+'/.overlay.ScrollFollowService')
+    sh('settings','put','secure','accessibility_enabled',1)
+    time.sleep(3)
+    sh('input','tap',*toggle)
+    capture('debug-home')
+    sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
+    time.sleep(1.5)
+    windows = sh('dumpsys','window','windows')
+    assert 'TouchCat diagnostics' in windows, 'No separate diagnostics window'
+    sh('input','tap',820,250)
+    capture('debug-button',.7)
+    sh('input','tap',250,1620)
+    capture('debug-lower',.8)
+    time.sleep(.8)
+    sh('input','tap',545,1490)
+    capture('debug-blank',.5)
+    time.sleep(.75)
+    sh('input','swipe',265,559,265,559,760)
+    capture('debug-selection',.38)
+    sh('input','keyevent','BACK')
+    time.sleep(.75)
+    sh('input','swipe',765,1700,765,480,800)
+    capture('debug-scroll',.38)
+    with Image.open(out/'debug-button.png') as image:
+        pixels = image.convert('RGB').crop((605,140,1040,410))
+        green = sum(g-r>52 and g-b>26 for r,g,b in pixels.getdata())
+        print('Debug target marker pixels', green, flush=True)
+        assert green > 850, 'No accessibility target at upper control'
+    assert sh('settings','get','secure','touch_exploration_enabled') != '1'
 
 def recents(excluded):
     time.sleep(.8)
@@ -165,6 +207,12 @@ try:
     time.sleep(1)
     sh('input','tap',250,1620)
     capture('reader-return',1.5)
+    sh('input','tap',820,1010)
+    capture('reader-checked',1.5)
+    sh('input','tap',820,1280)
+    capture('reader-indices-up',1.25)
+    sh('input','tap',820,1280)
+    capture('reader-indices-down',1.25)
     assert sh('settings','get','secure','touch_exploration_enabled') != '1'
     # Record the real signed overlay after the timed checks so video encoding cannot affect them.
     if 'full' in __import__('sys').argv:
@@ -185,11 +233,9 @@ try:
             time.sleep(.65)
             sh('input','swipe',775,470,775,1730,1350)
             if video.wait(timeout=20) == 0: adb('pull','/sdcard/follow.mp4',out/'follow.mp4')
+    diagnostics()
     if 'live' in __import__('sys').argv: raise SystemExit(0)
-    sh('settings','put','secure','enabled_accessibility_services','null')
-    sh('am','force-stop',pkg)
-    sh('am','start','-W','-n',pkg+'/.MainActivity')
-    time.sleep(2)
+    restart_settings()
     tap('Hide TouchCat from Recents',True)
     recents(True)
     sh('input','keyevent','HOME')
@@ -222,6 +268,28 @@ try:
     capture('10-auto',.9)
     sh('input','tap',350,1450)
     find('Start automatic play')
+    tap('Change scene, Flower garden')
+    capture('10-pond')
+    tap('Cats and actions')
+    capture('10-menu',.7)
+    tap('Coat')
+    tap('Maodie',True)
+    tap('Action')
+    tap('Play all actions')
+    capture('10-hiss',.63)
+    tap('Pause animation')
+    tap('Rotate by 45 degrees')
+    capture('10-rotate',.6)
+    tap('Cats and actions')
+    tap('Coat')
+    tap('Xiong Miaomiao',True)
+    tap('Action')
+    tap('Play all actions')
+    capture('10-melon',.68)
+    sh('input','tap',410,1180)
+    find('Start automatic play')
+    tap('Change scene, Moonlit pond')
+    capture('10-sunroom')
     tap('Exit')
     tap('Follow mode')
     tap('Live wallpaper')

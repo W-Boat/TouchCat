@@ -29,4 +29,16 @@ class TabClickTest {
         assertTrue(tap.isPageFrame(1510, -46, 0, 1080, false))
         assertFalse(tap.isPageFrame(1910, 15, 0, 1080, false))
     }
+
+    @Test fun tabMayBeSelectedBeforeTheClickIsPosted() {
+        tap.select(940)
+        assertTrue(tap.isPageFrame(1180, 34, 0, 1080, false))
+        assertFalse(tap.isPageFrame(1182, 0, -28, 1080, false))
+    }
+
+    @Test fun staleSelectionsCannotTurnIndependentSwipesIntoTabAnimations() {
+        tap.select(890)
+        assertFalse(tap.isPageFrame(1180, 34, 0, 1080, false))
+        assertFalse(tap.isPageFrame(950, 1080, 0, 1080, true))
+    }
 }

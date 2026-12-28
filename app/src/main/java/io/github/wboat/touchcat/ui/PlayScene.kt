@@ -1,30 +1,26 @@
 package io.github.wboat.touchcat.ui
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -36,16 +32,21 @@ import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.Gesture
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.engine.Sprites
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.extended.Playlist
+import top.yukonga.miuix.kmp.icon.extended.RotateLeft
+import top.yukonga.miuix.kmp.icon.extended.VolumeOff
+import top.yukonga.miuix.kmp.icon.extended.VolumeUp
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -62,35 +63,108 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
             if (previous != null) bars.systemBarsBehavior = previous
         }
     }
-    var automatic by remember { mutableStateOf(false) }
+    var automatic by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var choice by rememberSaveable { mutableIntStateOf(0) }
+    var paused by rememberSaveable { mutableStateOf(false) }
+    var angle by rememberSaveable { mutableIntStateOf(0) }
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    val sequence = remember { intArrayOf(14, 10, 16, 15, 17, 19, 20, 12, 18, 11, 8, 9, 13, 1, 2, 4, 3, 5, 6, 7, 0) }
+    val names = actionNames(settings.coat)
+    val actions = listOf(stringResource(R.string.play_free), stringResource(R.string.play_all)) + names
+    val clip = when (choice) { 0 -> -1; 1 -> sequence[index]; else -> choice - 2 }
+    LaunchedEffect(choice, paused, open, settings.coat) {
+        if (choice == 1 && !paused && !open) while (true) {
+            delay(3200L)
+            index = (index + 1) % sequence.size
+        }
+    }
+    fun takeOver() {
+        open = false
+        automatic = false
+        paused = false
+        choice = 0
+    }
+    BackHandler(open) { open = false }
     val descriptions = stringArrayResource(R.array.settings_toys)
     val icons = remember { intArrayOf(R.drawable.play_scene_toy, R.drawable.play_wand, R.drawable.play_laser, R.drawable.play_yarn) }
     val cream = Color(0xF9FFF4D9)
     val ink = Color(0xFF163F49)
-    val start = stringResource(if (automatic) R.string.play_scene_stop else R.string.play_scene_start)
+    val playing = if (clip >= 0) !paused else automatic
+    val start = stringResource(when {
+        clip >= 0 -> if (paused) R.string.studio_play else R.string.studio_pause
+        automatic -> R.string.play_scene_stop
+        else -> R.string.play_scene_start
+    })
+    val rooms = stringArrayResource(R.array.play_worlds)
+    val scene = stringResource(R.string.play_change_scene, rooms[settings.scene])
+    val menu = stringResource(R.string.play_action_menu)
+    val sound = stringResource(if (settings.sounds) R.string.play_mute else R.string.play_unmute)
     Box(Modifier.fillMaxSize().background(ink)) {
-        PlayMat()
+        PlayWorld(settings.scene, settings.powerSaving)
         AndroidView(
-            factory = { context -> PlayField(context) { automatic = false } },
+            factory = { context -> PlayField(context) { takeOver() } },
             modifier = Modifier.fillMaxSize(),
-            update = { it.configure(settings, automatic) },
+            update = { it.configure(settings, automatic, clip, angle, paused) },
         )
-        Box(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 18.dp, vertical = 20.dp)) {
-            TooltipBox(text = start, modifier = Modifier.align(Alignment.TopStart)) {
-                IconButton(onClick = { automatic = !automatic }, modifier = Modifier.size(48.dp), backgroundColor = cream) {
-                    Icon(if (automatic) MiuixIcons.Pause else MiuixIcons.Play, contentDescription = start,
-                        modifier = Modifier.size(24.dp), tint = ink)
+        BoxWithConstraints(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 16.dp)) {
+            val spacing = if (maxWidth < 340.dp) 3.dp else 9.dp
+            Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                TooltipBox(text = start) {
+                    IconButton(onClick = {
+                        if (clip >= 0) paused = !paused else automatic = !automatic
+                    }, modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                        Icon(if (playing) MiuixIcons.Pause else MiuixIcons.Play, contentDescription = start,
+                            modifier = Modifier.size(24.dp), tint = ink)
+                    }
+                }
+                TooltipBox(text = scene) {
+                    IconButton(onClick = { onSettingsChange(settings.copy(scene = (settings.scene + 1) % rooms.size)) },
+                        modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                        Icon(MiuixIcons.Image, scene, Modifier.size(24.dp), tint = ink)
+                    }
+                }
+                TooltipBox(text = sound) {
+                    IconButton(onClick = { onSettingsChange(settings.copy(sounds = !settings.sounds)) },
+                        modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                        Icon(if (settings.sounds) MiuixIcons.VolumeUp else MiuixIcons.VolumeOff, sound,
+                            Modifier.size(24.dp), tint = ink)
+                    }
+                }
+                if (clip >= 0) TooltipBox(text = stringResource(R.string.studio_rotate)) {
+                    IconButton(onClick = { angle = (angle + 45) % 360 }, modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                        Icon(MiuixIcons.RotateLeft, stringResource(R.string.studio_rotate), Modifier.size(23.dp), tint = ink)
+                    }
                 }
             }
             IconButton(onClick = onExit, modifier = Modifier.align(Alignment.TopEnd).size(48.dp), backgroundColor = cream) {
                 Icon(painterResource(R.drawable.play_scene_exit), stringResource(R.string.exit_play),
                     modifier = Modifier.size(19.dp), tint = ink)
             }
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) {
+                Card(modifier = Modifier.widthIn(max = 390.dp).heightIn(max = (maxHeight * .43f).coerceAtMost(300.dp))) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        CoatPreference(settings, onSettingsChange)
+                        OverlayDropdownPreference(title = stringResource(R.string.studio_clip), items = actions,
+                            selectedIndex = choice, onSelectedIndexChange = {
+                                index = 0
+                                choice = it
+                                paused = false
+                                automatic = false
+                                open = false
+                            })
+                        SizePreference(settings, onSettingsChange)
+                    }
+                }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 icons.forEachIndexed { index, resource ->
-                    val active = index == settings.toy
+                    val active = index == settings.toy && clip < 0
                     TooltipBox(text = descriptions[index]) {
-                        IconButton(onClick = { onSettingsChange(settings.copy(toy = index)) },
+                        IconButton(onClick = {
+                            if (clip >= 0) takeOver() else open = false
+                            onSettingsChange(settings.copy(toy = index))
+                        },
                             modifier = Modifier.size(48.dp).semantics { selected = active },
                             backgroundColor = if (active) ink else cream) {
                             Icon(painterResource(resource), descriptions[index], modifier = Modifier.size(25.dp),
@@ -98,31 +172,13 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                         }
                     }
                 }
+                TooltipBox(text = menu) {
+                    IconButton(onClick = { open = !open }, modifier = Modifier.size(48.dp).semantics { selected = open },
+                        backgroundColor = if (open || clip >= 0) ink else cream) {
+                        Icon(MiuixIcons.Playlist, menu, Modifier.size(25.dp), tint = if (open || clip >= 0) cream else ink)
+                    }
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlayMat() {
-    val context = LocalContext.current
-    val mat by produceState<ImageBitmap?>(null, context) {
-        value = withContext(Dispatchers.IO) {
-            val metrics = context.resources.displayMetrics
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = if (maxOf(metrics.widthPixels, metrics.heightPixels) <= 1440) 2 else 1
-            }
-            BitmapFactory.decodeResource(context.resources, R.drawable.play_mat, options)?.asImageBitmap()
-        }
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        val bitmap = mat ?: return@Canvas
-        val factor = maxOf(size.minDimension / bitmap.width, size.maxDimension / bitmap.height)
-        val w = (bitmap.width * factor).roundToInt()
-        val h = (bitmap.height * factor).roundToInt()
-        rotate(if (size.width > size.height) 90f else 0f) {
-            drawImage(bitmap, dstOffset = IntOffset((center.x - w / 2f).roundToInt(), (center.y - h / 2f).roundToInt()),
-                dstSize = IntSize(w, h), filterQuality = FilterQuality.Medium)
         }
     }
 }
@@ -134,10 +190,24 @@ private class PlayField(context: Context, private val takeOver: () -> Unit) : Pr
     private var started = 0L
     private var carrying = false
 
-    fun configure(value: CatSettings, play: Boolean) {
+    private var clip = -1
+    private var angle = 0
+    private var paused = false
+
+    fun configure(value: CatSettings, play: Boolean, next: Int, direction: Int, freeze: Boolean) {
         if ((automatic && !play) || settings.toy != value.toy || settings.size != value.size) stopLure()
         settings = value
         automatic = play
+        if (next != clip || direction != angle || freeze != paused) {
+            clip = next
+            angle = direction
+            paused = freeze
+            renderer?.let(::ready)
+        }
+    }
+
+    override fun ready(animation: Animation) {
+        animation.preview(clip, angle.toFloat(), !paused, -1f)
     }
 
     private fun stopLure() {
@@ -147,7 +217,12 @@ private class PlayField(context: Context, private val takeOver: () -> Unit) : Pr
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && automatic) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (clip >= 0) {
+                clip = -1
+                paused = false
+                renderer?.let(::ready)
+            }
             automatic = false
             stopLure()
             takeOver()

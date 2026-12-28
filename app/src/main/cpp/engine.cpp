@@ -3,12 +3,10 @@
 // Copyright (c) 2026 CatCursor contributors (upstream SpaceX-Vision/CatCursor)
 // SPDX-License-Identifier: MIT
 #include "engine.h"
+#include <string_view>
 
 namespace touchcat {
 namespace {
-
-struct Size { double scale, side, anchorY; };
-constexpr Size sizes[] = {{0.55, 200, 127}, {0.78, 240, 152}, {1.16, 300, 190}};
 
 // Keep a stable margin so tail motion and the appearance of a speech bubble
 // do not move the cat's body when it reaches the edge of the display.
@@ -25,29 +23,66 @@ Engine::Engine(double width, double height)
 void Engine::ensureController() {
     if (controller_) return;
     // CatController takes the initial pointer, one reach in front of the feet.
-    const auto [scale, side, anchorY] = sizes[size_];
-    const double reach = (cat::CatClips::REACH_Z + 1.8) * scale;
+    const double reach = (cat::CatClips::REACH_Z + 1.8) * scale_;
     const double x = centerX_ + reach * std::sin(cat::CatController::HA);
-    const double y = centerY_ + anchorY - side / 2 +
+    const double y = centerY_ + anchorY_ - side_ / 2 +
                      reach * std::cos(cat::CatController::HA) * cat::CatController::DV;
-    controller_.emplace(x, y, scale);
+    controller_.emplace(x, y, scale_);
     controller_->setBounds(width_, height_);
-    controller_->setFunAnimations(funEnabled_);
+    controller_->setFunAnimations(funEnabled_, reactions_);
 }
 
-void Engine::configure(int coat, int size, int toy, bool funEnabled) {
-    coat_ = static_cast<cat::CatCoat>(std::clamp(coat, 0, 3));
-    size = std::clamp(size, 0, 2);
-    if (size_ != size) {
-        size_ = size;
+void Engine::configure(int coat, float sizePercent, int toy, bool funEnabled, int reactions) {
+    const auto nextCoat = static_cast<cat::CatCoat>(std::clamp(coat, 0, 9));
+    if (coat_ != nextCoat && preview_) {
+        preview_->heard = false;
+        if (preview_->playing) preview_->time = 0;
+    }
+    coat_ = nextCoat;
+    const double ratio = std::isfinite(sizePercent) ? std::clamp(sizePercent, 50.f, 180.f) / 100.0 : 1;
+    if (scale_ != .78 * ratio) {
+        scale_ = .78 * ratio;
+        // Leave enough space for a wand even at the smallest setting. The sprite's
+        // physical extent is independent of the reusable raster buffer's resolution.
+        side_ = std::max(160.0, 240.0 * ratio);
+        anchorY_ = side_ * .5 + 32.0 * ratio;
         hideToy();
-        if (controller_) controller_->setScale(sizes[size].scale);
+        if (controller_) controller_->setScale(scale_);
     }
     const auto next = static_cast<Toy>(std::clamp(toy, 0, 2));
     if (next != toy_) wand_ = {};
     toy_ = next;
     funEnabled_ = funEnabled;
-    if (controller_) controller_->setFunAnimations(funEnabled);
+    reactions_ = reactions;
+    if (controller_) controller_->setFunAnimations(funEnabled, reactions);
+}
+
+void Engine::preview(int clip, double degrees, bool playing, double seek) {
+    if (clip < 0 || clip >= static_cast<int>(cat::ClipId::Count)) {
+        preview_.reset();
+        return;
+    }
+    const auto id = static_cast<cat::ClipId>(clip);
+    hideToy();
+    currentSound_ = pendingSound_ = 0;
+    if (!preview_ || preview_->id != id) preview_ = Playback{id};
+    auto& p = *preview_;
+    p.angle = std::isfinite(degrees) ? std::remainder(degrees, 360.0) * cat::DEG : 0;
+    if (seek >= 0 && seek <= 1) p.time = seek * cat::CatClips::instance().meta(id).duration;
+    if (!p.playing && playing) p.heard = false;
+    p.playing = playing;
+}
+
+// Sound follows the actual paw contact or voice pose, including a tap queued
+// behind a long chase. Detect edges on the short physics ticks, not just vsync.
+void Engine::detectSound(const cat::CatController::FrameOut& f) {
+    const auto& fx = f.pose.fx;
+    const std::string_view state(f.state);
+    const int cue = fx.meow > .1 ? 4 : std::max(fx.impactL, fx.impactR) > .12 ? 1 :
+        state == "roll" ? 2 : state == "purr360" || state == "sleep" ? 5 :
+        state == "spinFall" && fx.stars > .15 ? 7 : 0;
+    if (cue && cue != currentSound_) pendingSound_ = cue;
+    currentSound_ = cue;
 }
 
 void Engine::hideToy() {
@@ -57,10 +92,11 @@ void Engine::hideToy() {
 }
 
 void Engine::grip() {
-    grabbed_ = controller_->grab(yarn_.r * 1.45 / sizes[size_].scale, yarn_.r * cat::YarnBall::CE);
+    grabbed_ = controller_->grab(yarn_.r * 1.45 / scale_, yarn_.r * cat::YarnBall::CE);
 }
 
 void Engine::input(Action action, double x, double y, double timeMs) {
+    if (preview_) return;
     if (action == Action::Loading || action == Action::Loaded) {
         busyUntil_ = action == Action::Loading ? timeMs + 2400.0 : 0;
         return;
@@ -89,6 +125,13 @@ void Engine::input(Action action, double x, double y, double timeMs) {
     }
     if (!std::isfinite(x) || !std::isfinite(y)) return;
     ensureController();
+    if (action == Action::Pat || action == Action::Meow) {
+        if (mode_ == Mode::Hidden) {
+            if (action == Action::Pat) controller_->trigger(cat::ClipId::PawBoth);
+            else if (funEnabled_) controller_->meow();
+        }
+        return;
+    }
     if (action == Action::Scroll) {
         if (funEnabled_ && mode_ != Mode::Holding) controller_->scroll(x, y, timeMs);
         return;
@@ -111,7 +154,8 @@ void Engine::input(Action action, double x, double y, double timeMs) {
         hideToy();
         // The original ball bounds require room for its diameter and padding.
         yarn_.beginAt(inset(x, width_, 18), inset(y, height_, 18), std::max(72.0, width_),
-                      std::max(72.0, height_), std::max(0.92, sizes[size_].scale));
+                      std::max(72.0, height_), std::max(0.92, scale_));
+        pendingSound_ = 3;
         mode_ = Mode::Holding;
         gripTime_ = 0;
         yarnInFront_ = false;
@@ -132,7 +176,7 @@ void Engine::updateYarn(const cat::CatController::FrameOut& pose, double dt) {
         const double angle = pose.pose.root.yaw;
         const double hx = pose.hotX, hy = pose.hotY + yarn_.r * ce;
         const double gx = pose.grip.x + centerX_ - pose.x;
-        const double gy = pose.grip.y + centerY_ + sizes[size_].anchorY - sizes[size_].side / 2 - pose.y;
+        const double gy = pose.grip.y + centerY_ + anchorY_ - side_ / 2 - pose.y;
         const double tx = hx + g * (gx + std::sin(angle) * yarn_.r * 0.85 - hx);
         const double ty = hy + g * (gy + std::cos(angle) * yarn_.r * 0.85 * se - hy);
         const double blend = std::max(1.0 - std::exp(-dt / 0.035), std::min(1.0, gripTime_ / 0.3));
@@ -140,7 +184,7 @@ void Engine::updateYarn(const cat::CatController::FrameOut& pose, double dt) {
                     yarn_.z + (ty / se - yarn_.z) * blend, dt);
     }
     yarn_.step(dt, mode_ == Mode::Holding);
-    const double groundY = centerY_ + sizes[size_].anchorY - sizes[size_].side / 2;
+    const double groundY = centerY_ + anchorY_ - side_ / 2;
     const double split = groundY + yarn_.r * 0.35;
     yarnInFront_ = yarn_.z * se > split + (yarnInFront_ ? -2.5 : 2.5);
 }
@@ -149,13 +193,13 @@ void Engine::resetCanvas(int side) {
     if (side != canvas_.width()) canvas_.resize(side, side);
     canvas_.resetState();
     canvas_.clear();
-    const double density = side / sizes[size_].side;
+    const double density = side / side_;
     canvas_.scale(density, density);
 }
 
 FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite toyImage) {
     ensureController();
-    const auto [scale, side, anchorY] = sizes[size_];
+    const double scale = scale_, side = side_, anchorY = anchorY_;
     const double half = side / 2;
     const double elapsed = std::isfinite(dtSeconds) ? std::clamp(dtSeconds, 0.0, 0.2) : 0;
     // Subdivide slow frames without drawing intermediate poses. Keep spring and paw
@@ -164,9 +208,28 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     const double dt = elapsed / steps;
     controller_->setSystemLoading(nowMs < busyUntil_);
     if (mode_ == Mode::Rolling && nowMs - releasedMs_ >= 900.0) hideToy();
-    const cat::CatController::FrameOut* pose = nullptr;
-    for (int i = 1; i <= steps; ++i) {
+    FrameInfo info{};
+    cat::CatController::FrameOut sample;
+    const cat::CatController::FrameOut* pose = &sample;
+    if (preview_) {
+        auto& p = *preview_;
+        const auto& clips = cat::CatClips::instance();
+        const auto& meta = clips.meta(p.id);
+        const double cycle = meta.duration + (meta.loop ? 0.0 : .45);
+        if (p.playing) p.time = std::fmod(p.time + elapsed, cycle);
+        info[13] = std::min(1.0, p.time / meta.duration);
+        sample.state = meta.name;
+        sample.pose = clips.eval(p.id, info[13], p.angle);
+        sample.pose.root.yaw += p.angle;
+        centerX_ = width_ * .5;
+        centerY_ = height_ * .5;
+        if (p.playing && !p.heard) {
+            detectSound(sample);
+            p.heard = pendingSound_ != 0;
+        }
+    } else for (int i = 1; i <= steps; ++i) {
         pose = &controller_->update(dt, nowMs - (steps - i) * dt * 1000);
+        detectSound(*pose);
         centerX_ = inset(pose->x, width_, 48 * scale);
         centerY_ = inset(pose->y - anchorY + half, height_, 56 * scale);
         perched_ = pose->y > height_ - (perched_ ? 27 : 20) * scale;
@@ -174,7 +237,17 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
         if (mode_ == Mode::Holding || mode_ == Mode::Rolling) updateYarn(*pose, dt);
     }
 
-    FrameInfo info{};
+    info[11] = pendingSound_;
+    pendingSound_ = 0;
+    info[12] = side;
+    // Match the resolved, blended animation state, including paw and voice
+    // overlays that can replace the base motion. Never infer this from input.
+    for (int i = 0; i < static_cast<int>(cat::ClipId::Count); ++i) {
+        if (std::string_view(pose->state) == cat::CatClips::instance().meta(static_cast<cat::ClipId>(i)).name) {
+            info[14] = i;
+            break;
+        }
+    }
     info[0] = centerX_ - half;
     info[1] = centerY_ - half;
     info[5] = hasToy() ? 0 : controller_->motionTier();

@@ -8,7 +8,8 @@ internal class TabClick(val window: Int, private val time: Long) {
     private var lastPageFrame: Long? = null
 
     fun select(at: Long) {
-        if (at - time in 0L..180L) selected = true
+        // Views may set their selected state in the handler before View.performClick posts CLICKED.
+        if (at - time in -90L..180L) selected = true
     }
 
     fun isPageFrame(at: Long, dx: Int, dy: Int, width: Int, pager: Boolean): Boolean {

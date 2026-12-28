@@ -26,12 +26,30 @@ import kotlinx.coroutines.launch
 
 internal enum class FollowMode { WINDOW, SCROLL, WALLPAPER, FULLSCREEN }
 
+internal const val COAT_COUNT = 10
+internal const val MIN_CAT_SIZE = 50f
+internal const val MAX_CAT_SIZE = 180f
+
+// Old presets were scales 0.55, 0.78 and 1.16. Preserve the physical size on upgrade.
+internal fun savedCatSize(percent: Float?, preset: Int?): Float =
+    percent?.takeIf { it.isFinite() }?.coerceIn(MIN_CAT_SIZE, MAX_CAT_SIZE) ?: when (preset) {
+        0 -> 100f * .55f / .78f
+        2 -> 100f * 1.16f / .78f
+        else -> 100f
+    }
+
 internal data class CatSettings(
     val coat: Int = 2,
-    val size: Int = 1,
+    val size: Float = 100f,
     val toy: Int = 0,
     val yarn: Boolean = true,
     val funEnabled: Boolean = true,
+    val reactions: Int = 15,
+    val sounds: Boolean = false,
+    val volume: Int = 45,
+    val blankTap: Boolean = false,
+    val followDebug: Boolean = false,
+    val scene: Int = 1,
     val powerSaving: Boolean = false,
     val hideFromRecents: Boolean = false,
     val follow: FollowMode = FollowMode.WINDOW,
@@ -59,7 +77,14 @@ private val Context.store by preferencesDataStore(
 
 class TouchCatApp : Application() {
     private val coat = intPreferencesKey("coat")
-    private val size = intPreferencesKey("size")
+    private val legacySize = intPreferencesKey("size")
+    private val size = floatPreferencesKey("size_percent")
+    private val sounds = booleanPreferencesKey("sounds")
+    private val volume = intPreferencesKey("volume")
+    private val blankTap = booleanPreferencesKey("blank_tap")
+    private val followDebug = booleanPreferencesKey("follow_debug")
+    private val scene = intPreferencesKey("play_scene")
+    private val reactions = intPreferencesKey("reactions")
     private val toy = intPreferencesKey("toy")
     private val yarn = booleanPreferencesKey("yarn")
     private val funEnabled = booleanPreferencesKey("fun")
@@ -85,6 +110,7 @@ class TouchCatApp : Application() {
     internal val scrollConnected = MutableStateFlow(false)
     internal val scrollTarget = MutableStateFlow<((CatSignal) -> Unit)?>(null)
     internal val eventTest = MutableStateFlow(false)
+    internal var onOutsidePress: (() -> Unit)? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -97,8 +123,14 @@ class TouchCatApp : Application() {
             }
             val defaults = CatSettings()
             liveSettings.value = CatSettings(
-                coat = p[coat]?.takeIf { it in 0..3 } ?: defaults.coat,
-                size = p[size]?.takeIf { it in 0..2 } ?: defaults.size,
+                coat = p[coat]?.takeIf { it in 0 until COAT_COUNT } ?: defaults.coat,
+                size = savedCatSize(p[size], p[legacySize]),
+                sounds = p[sounds] ?: defaults.sounds,
+                volume = (p[volume] ?: defaults.volume).coerceIn(1, 100),
+                blankTap = p[blankTap] ?: defaults.blankTap,
+                followDebug = p[followDebug] ?: defaults.followDebug,
+                scene = p[scene]?.takeIf { it in 0..2 } ?: defaults.scene,
+                reactions = (p[reactions] ?: defaults.reactions) and 15,
                 toy = p[toy]?.takeIf { it in 0..3 } ?: defaults.toy,
                 yarn = p[yarn] ?: defaults.yarn,
                 funEnabled = p[funEnabled] ?: defaults.funEnabled,
@@ -120,6 +152,13 @@ class TouchCatApp : Application() {
                     store.edit {
                         it[coat] = value.coat
                         it[size] = value.size
+                        it.remove(legacySize)
+                        it[sounds] = value.sounds
+                        it[volume] = value.volume
+                        it[blankTap] = value.blankTap
+                        it[followDebug] = value.followDebug
+                        it[scene] = value.scene
+                        it[reactions] = value.reactions
                         it[toy] = value.toy
                         it[yarn] = value.yarn
                         it[funEnabled] = value.funEnabled

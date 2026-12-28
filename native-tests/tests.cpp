@@ -1,6 +1,8 @@
 #include "engine.h"
 
+#ifndef TOUCHCAT_NO_PNG
 #include <png.h>
+#endif
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -52,6 +54,14 @@ void checkClips() {
     bool meow = false;
     for (int j = 0; j < 40; ++j) meow |= c.update(0.016, 1216 + j * 16).pose.fx.meow > 0.1;
     check(meow, "No MEOW after triple tap");
+    cat::CatController quiet(80, 90);
+    quiet.setFunAnimations(true, 12);
+    for (int j = 0; j < 3; ++j) quiet.press(cat::PawSide::Left, 80, 90, 900 + 100 * j);
+    quiet.scroll(0, 100, 1100);
+    for (int j = 0; j < 40; ++j) {
+        const auto& f = quiet.update(.016, 1116 + j * 16);
+        check(f.pose.fx.meow <= .1 && std::string_view(f.state) != "roll", "Disabled reaction ran");
+    }
     cat::CatController sleepy(350, 720, 0.8);
     sleepy.trigger(cat::ClipId::Sleep);
     sleepy.update(0.016, 1000);
@@ -71,7 +81,7 @@ void checkClips() {
 
 void checkEngine() {
     Engine engine(400, 600);
-    engine.configure(1, 1, 2, false);
+    engine.configure(1, 100, 2, false);
     constexpr int side = 360;
     std::vector<uint8_t> catPixels(side * side * 4), toyPixels(side * side * 4);
     const Sprite body{catPixels.data(), side, side * 4};
@@ -111,14 +121,14 @@ void checkEngine() {
     engine.input(Action::Release, 0, 0, now);
     check(tick()[4] == 0, "Pointer remained visible after release");
 
-    engine.configure(2, 1, 1, true);
+    engine.configure(2, 100, 1, true);
     engine.input(Action::Move, 150, 250, now);
     tick();
     const auto stationary = toyPixels;
     engine.input(Action::Move, 230, 250, now);
     tick();
     check(toyPixels == stationary, "Static wand bent");
-    engine.configure(2, 1, 0, true);
+    engine.configure(2, 100, 0, true);
     tick();
     engine.input(Action::Move, 300, 250, now);
     tick(32);
@@ -147,6 +157,61 @@ void checkEngine() {
     check(ball.vx < 0 && ball.x <= ball.bx1, "Missing wall bounce");
 }
 
+void checkStudio() {
+    Engine e(400, 650);
+    constexpr int side = 420;
+    std::vector<uint8_t> body(side * side * 4), toy(side * side * 4);
+    double time = 1000;
+    auto draw = [&](double dt = .016) {
+        time += dt * 1000;
+        return e.frame(time, dt, {body.data(), side, side * 4}, {toy.data(), side, side * 4});
+    };
+    // Rendering the same held pose detects a clamp to a preset, even on very
+    // small slider adjustments and without assuming a particular cat's shape.
+    std::vector<std::vector<uint8_t>> seen;
+    for (int coat = 0; coat < 10; ++coat) {
+        e.configure(coat, 100, 0, true);
+        e.preview(14, 0, false, .42);
+        const auto info = draw();
+        check(std::abs(info[13] - .42) < .001 && info[11] == 0, "Seek must be silent and exact");
+        check(std::find(seen.begin(), seen.end(), body) == seen.end(), "Duplicate cat");
+        seen.push_back(body);
+        draw(.1);
+        check(seen.back() == body, "Paused pose moved");
+    }
+    for (int coat : {4, 5}) {
+        double previous = 0;
+        for (float size : {50.f, 72.f, 100.f, 100.5f, 126.3f, 150.f, 180.f}) {
+            e.configure(coat, size, 0, true);
+            const auto info = draw();
+            const double span = info[9] - info[7];
+            check(span > previous, "Continuous size or hit bounds mismatch");
+            previous = span;
+        }
+        for (int clip = 0; clip < 21; ++clip) for (int yaw = 0; yaw < 360; yaw += 45) {
+            e.preview(clip, yaw, false, .43);
+            const auto info = draw();
+            check(info[7] > 0 && info[8] > 0 && info[9] < info[12] && info[10] < info[12] &&
+                  info[9] > info[7] && info[10] > info[8], "Clipped or empty pose");
+        }
+    }
+    for (auto [clip, cue] : {std::pair{10,1}, {15,2}, {14,4}, {12,5}}) {
+        e.preview(clip, 0, true, 0);
+        int count = 0;
+        for (int frame = 0; frame < 32; ++frame) count += draw(.06)[11] == cue;
+        check(count == 1, "Missing or repeated action preview sound");
+    }
+    e.preview(-1, 0, false);
+    e.configure(2, 100, 0, true);
+    e.input(Action::Pat, 0, 0, time);
+    bool paw = false;
+    for (int i = 0; i < 30; i++) paw |= draw()[11] == 1;
+    check(paw, "No contact sound on a positionless tap");
+    e.input(Action::BeginYarn, 200, 180, time);
+    check(draw()[11] == 3 && draw()[11] == 0, "Yarn sound should occur once");
+}
+
+#ifndef TOUCHCAT_NO_PNG
 // Same fixed poses, camera, DPI and filenames as upstream runRenderSamples.
 void exportSamples() {
     using cat::CatCoat;
@@ -161,6 +226,14 @@ void exportSamples() {
         {"13_calico_sleep.png", CatCoat::Calico, ClipId::Sleep, 0.35, -45},
         {"16_jianzhou_front.png", CatCoat::Jianzhou, ClipId::Idle, 0, 0},
         {"20_jianzhou_meow.png", CatCoat::Jianzhou, ClipId::Meow, 0.35, -20},
+        {"21_maodie_idle.png", CatCoat::MaoDie, ClipId::Idle, .1, -30},
+        {"22_maodie_hiss.png", CatCoat::MaoDie, ClipId::Meow, .4, 0},
+        {"23_melon_walk.png", CatCoat::Melon, ClipId::Walk, .36, 45},
+        {"24_melon_blep.png", CatCoat::Melon, ClipId::Meow, .42, 0},
+        {"25_golden.png", CatCoat::Golden, ClipId::Idle, .12, -35},
+        {"26_siamese.png", CatCoat::Siamese, ClipId::Sit, .35, 30},
+        {"27_tuxedo.png", CatCoat::Tuxedo, ClipId::PawLeft, .42, -30},
+        {"28_smoke.png", CatCoat::Smoke, ClipId::Walk, .25, 30},
     };
     std::filesystem::create_directories("samples");
     cat::CatRig rig;
@@ -198,6 +271,7 @@ void exportSamples() {
         check(png_image_write_to_file(&png, name.c_str(), 0, pixels.data(), 0, nullptr), png.message);
     }
 }
+#endif
 
 } // namespace
 
@@ -206,7 +280,10 @@ int main() {
         checkPixels();
         checkClips();
         checkEngine();
+#ifndef TOUCHCAT_NO_PNG
         exportSamples();
+#endif
+        checkStudio();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

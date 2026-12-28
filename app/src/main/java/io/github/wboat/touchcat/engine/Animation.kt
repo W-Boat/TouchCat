@@ -1,32 +1,31 @@
 package io.github.wboat.touchcat.engine
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.Process
 import android.view.Choreographer
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.sound.CatSounds
 import kotlin.math.roundToInt
 
 /** Local sprites. The transparent area between the toy and the cat is never rasterized. */
-internal class Sprites(private val size: Int, density: Float) {
-    private val sideDp = intArrayOf(200, 240, 300)[size]
-    private val sidePx = (sideDp * density).roundToInt().coerceIn(1, 900)
+internal class Sprites(sidePx: Int) {
     val cat = createBitmap(sidePx, sidePx)
     val toy = createBitmap(sidePx, sidePx)
-    val info = FloatArray(12)
+    val info = FloatArray(15)
     val catBounds = RectF()
     val toyBounds = RectF()
     val touchBounds = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    fun forSize(requested: Int) = size == requested
-
     fun place(density: Float) {
-        val side = density * sideDp
+        val side = density * info[12]
         val x = info[0] * density
         val y = info[1] * density
         val u = info[2] * density
@@ -55,6 +54,7 @@ internal class Sprites(private val size: Int, density: Float) {
 
 /** Owns one native handle. All JNI work is serialized off the UI thread, including disposal. */
 internal class Animation(
+    context: Context,
     widthPx: Int,
     heightPx: Int,
     private val density: Float,
@@ -78,16 +78,22 @@ internal class Animation(
     private var moveX = 0f
     private var moveY = 0f
     private var moveTime = 0L
-    // Never permanently drop detail after a transient stall. Bound memory on very dense displays.
-    private val rasterDensity = density.coerceAtMost(3f)
+    // Reuse all three buffers throughout a continuous resize. The native scale,
+    // displayed extent and hit bounds travel together in the published frame.
+    private val rasterSide = (270 * density).roundToInt().coerceIn(1, 900)
+    private val audio = AnimationAudio(context.applicationContext)
+    private var paused = false
+    private var dirty = true
     private var busy = false
     var settings = initial
         set(value) {
             if (value == field || closed) return
             val prior = field
             field = value
+            dirty = true
+            if (!value.sounds && prior.sounds) audio.stop()
             if (prior.coat != value.coat || prior.size != value.size || prior.toy != value.toy ||
-                prior.funEnabled != value.funEnabled) queue.post { configure(value) }
+                prior.funEnabled != value.funEnabled || prior.reactions != value.reactions) queue.post { configure(value) }
             if (prior.powerSaving != value.powerSaving) nextSlowFrame = 0L
         }
 
@@ -100,7 +106,16 @@ internal class Animation(
     }
 
     private fun configure(s: CatSettings) {
-        NativeCat.configure(handle, s.coat, s.size, s.toy, s.funEnabled)
+        NativeCat.configure(handle, s.coat, s.size, s.toy, s.funEnabled, s.reactions)
+    }
+
+    fun preview(clip: Int, angle: Float, playing: Boolean, seek: Float) {
+        if (closed) return
+        paused = !playing
+        if (paused) audio.stop()
+        dirty = true
+        lastFrame = 0L
+        queue.post { NativeCat.preview(handle, clip, angle, playing, seek) }
     }
 
     fun input(action: Int, x: Float, y: Float, time: Long) {
@@ -140,15 +155,15 @@ internal class Animation(
         ready?.let { frame ->
             ready = null
             busy = false
-            if (frame.forSize(settings.size)) {
-                back = retired
-                retired = front
-                front = frame
-                present(frame)
-            }
+            back = retired
+            retired = front
+            front = frame
+            val cue = frame.info[11].toInt()
+            if (cue > 0 && settings.sounds && !paused) audio.play(cue, settings.coat, settings.volume)
+            present(frame)
         }
         if (closed) return
-        if (busy) return
+        if (busy || (paused && !dirty)) return
         val now = frameTimeNanos / 1_000_000L
         if (settings.powerSaving) {
             if (frameTimeNanos + 500_000L < nextSlowFrame) return
@@ -160,12 +175,12 @@ internal class Animation(
             (frameTimeNanos - lastFrame).coerceIn(1L, 120_000_000L) / 1_000_000_000f
         lastFrame = frameTimeNanos
         busy = true
-        val size = settings.size
+        dirty = false
         val spare = back
         back = null
         drainMove()
         queue.post {
-            val frame = spare?.takeIf { it.forSize(size) } ?: Sprites(size, rasterDensity)
+            val frame = spare ?: Sprites(rasterSide)
             NativeCat.frame(handle, now, dt, frame.cat, frame.toy, frame.info)
             frame.place(density)
             ready = frame
@@ -175,6 +190,7 @@ internal class Animation(
     override fun close() {
         if (closed) return
         closed = true
+        audio.stop()
         choreographer.removeFrameCallback(this)
         queue.post {
             ready = null
@@ -184,5 +200,27 @@ internal class Animation(
         front = null
         back = null
         retired = null
+    }
+}
+
+// The wallpaper owns a separate looper. Serialize sound requests and player
+// lifetimes on the main looper for all surfaces, even during a rapid mode change.
+private class AnimationAudio(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private var player: CatSounds? = null
+
+    fun play(cue: Int, coat: Int, volume: Int) {
+        main.post {
+            val sound = player ?: CatSounds(context).also { player = it }
+            sound.play(cue, coat, volume)
+        }
+    }
+
+    fun stop() {
+        main.removeCallbacksAndMessages(null)
+        main.post {
+            player?.close()
+            player = null
+        }
     }
 }

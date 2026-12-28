@@ -42,7 +42,7 @@ class TouchCatTest {
         val handle = NativeCat.create(360f, 640f)
         val cat = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888)
         val toy = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888)
-        val values = FloatArray(12)
+        val values = FloatArray(15)
         val timings = mutableListOf<Long>()
         try {
             var time = 1000L
@@ -54,11 +54,17 @@ class TouchCatTest {
                 assertTrue(values[9] > values[7] && values[10] > values[8])
                 time += 16
             }
-            for (coat in 0..3) {
-                NativeCat.configure(handle, coat, 1, coat % 3, true)
+            assertEquals(COAT_COUNT, context.resources.getStringArray(R.array.settings_coats).size)
+            assertEquals(21, context.resources.getStringArray(R.array.studio_clips).size)
+            for (coat in 0 until COAT_COUNT) {
+                NativeCat.configure(handle, coat, 100f, coat % 3, true, 15)
+                NativeCat.preview(handle, 14, 0f, false, .4f)
                 frame()
+                assertEquals(.4f, values[13], .001f)
+                assertEquals(14f, values[14], 0f)
                 assertEquals(0, cat.getPixel(0, 0))
                 File(output, "coat-$coat.png").outputStream().use { cat.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                NativeCat.preview(handle, -1, 0f, false, -1f)
                 NativeCat.input(handle, Gesture.MOVE, 260f, 400f, time)
                 frame()
                 assertTrue(values[4] > 0f)
@@ -120,6 +126,35 @@ class TouchCatTest {
             scenario.recreate()
             waitFor("recreated settings") { device.hasObject(coat) }
             assertEquals(1, app.settings.value?.coat)
+            val studio = By.text(context.getString(R.string.cat_studio))
+            if (!device.hasObject(studio)) device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
+                device.displayWidth / 2, device.displayHeight / 2, 65)
+            device.waitForIdle(1800)
+            capture("appearance")
+            requireNotNull(device.wait(Until.findObject(studio), 5000)).click()
+            val rotate = By.desc(context.getString(R.string.studio_rotate))
+            assertTrue(device.wait(Until.hasObject(rotate), 6000))
+            scenario.onActivity { app.change(CatSettings(coat = 4, size = 146.5f)) }
+            capture("studio-maodie")
+            val stage = Rect()
+            waitFor("playing studio preview") {
+                var visible = false
+                scenario.onActivity {
+                    val v = findPreview(it.window.decorView)
+                    visible = v != null && (v.sprites?.info?.get(13) ?: 0f) > 0f && v.getGlobalVisibleRect(stage)
+                }
+                visible
+            }
+            device.click(stage.centerX(), stage.centerY())
+            assertTrue(device.wait(Until.hasObject(By.desc(context.getString(R.string.studio_play))), 5000))
+            scenario.onActivity { app.change(CatSettings(coat = 5, size = 132.25f)) }
+            requireNotNull(device.findObject(rotate)).click()
+            capture("studio-melon")
+            requireNotNull(device.findObject(By.desc(context.getString(R.string.size_reset)))).click()
+            waitFor("size reset") { app.settings.value?.size == 100f }
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(rotate), 5000))
+            scenario.onActivity { app.change(CatSettings()) }
             val about = By.text(context.getString(R.string.about_title))
             val bottom = device.displayHeight - (56 * context.resources.displayMetrics.density).toInt()
             // LazyColumn may expose the last row while it is still moving or
@@ -185,10 +220,17 @@ class TouchCatTest {
                 assertTrue(device.wait(Until.hasObject(selector), 10000))
                 val notifications = requireNotNull(context.getSystemService(NotificationManager::class.java))
                 waitFor("foreground notification") { notifications.activeNotifications.any { it.id == 1 } }
-                val notification = notifications.activeNotifications.first { it.id == 1 }.notification
-                val stop = requireNotNull(notification.actions).single()
-                assertEquals(context.getString(R.string.overlay_stop), stop.title.toString())
-                requireNotNull(stop.actionIntent).send()
+                fun sendAction(title: Int) {
+                    fun action() = notifications.activeNotifications.firstOrNull { it.id == 1 }?.notification?.actions
+                        ?.singleOrNull { it.title.toString() == context.getString(title) }
+                    waitFor("notification action") { action() != null }
+                    requireNotNull(action()?.actionIntent).send()
+                }
+                sendAction(R.string.overlay_pause)
+                waitFor("paused without stopping") { app.serviceActive.value && !device.hasObject(selector) }
+                sendAction(R.string.overlay_resume)
+                assertTrue(device.wait(Until.hasObject(selector), 9000))
+                sendAction(R.string.overlay_stop)
                 waitFor("overlay removed") { !app.serviceActive.value && !device.hasObject(selector) }
             }
         } finally {

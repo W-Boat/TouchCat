@@ -9,12 +9,34 @@
         <item>橘猫</item>
         <item>三花</item>
         <item>简州</item>
+        <item>耄耋</item>
+        <item>熊喵喵</item>
+        <item>金渐层</item>
+        <item>暹罗</item>
+        <item>奶牛猫</item>
+        <item>烟灰猫</item>
     </string-array>
-    <string name="settings_size">猫咪大小</string>
-    <string-array name="settings_sizes">
-        <item>小</item>
-        <item>中</item>
-        <item>大</item>
+    <string name="settings_size">猫咪大小  %1$d%%</string>
+    <string name="size_reset">恢复默认大小</string>
+    <string name="settings_sounds">猫咪音效</string>
+    <string name="sound_volume">音效音量  %1$d%%</string>
+    <string name="blank_tap">空白处拍爪</string>
+    <string name="blank_tap_detail">联动应用没有上报控件操作时，根据系统的按下通知原地拍爪。此通知不提供触点坐标。</string>
+    <string name="cat_studio">动作预览</string>
+    <string name="studio_clip">动作</string>
+    <string name="studio_play">播放动作</string>
+    <string name="studio_pause">暂停动作</string>
+    <string name="studio_rotate">旋转 45 度</string>
+    <string name="studio_position">动作进度</string>
+    <string name="studio_hiss">仰头哈气</string>
+    <string name="studio_blep">歪头吐舌</string>
+    <string-array name="studio_clips">
+        <item>待机</item><item>散步</item><item>奔跑</item><item>坐下</item>
+        <item>等待</item><item>趴下</item><item>打盹</item><item>睡醒</item>
+        <item>拍左爪</item><item>拍右爪</item><item>双爪拍</item>
+        <item>转晕摔倒</item><item>转圈呼噜</item><item>伸爪</item>
+        <item>喵喵叫</item><item>翻滚</item><item>摇屁股扑跳</item>
+        <item>伸懒腰</item><item>甩头</item><item>舔爪</item><item>追尾巴</item>
     </string-array>
     <string name="settings_play">互动</string>
     <string name="settings_toy">玩具</string>
@@ -27,6 +49,9 @@
     <string name="settings_yarn">长按推毛线球</string>
     <string name="yarn_drag">按住拖动毛线球，松手抛出</string>
     <string name="settings_fun">趣味动作</string>
+    <string-array name="auto_reactions">
+        <item>滚动时翻身</item><item>三连点时叫一声</item><item>来回摇晃时转圈或摔倒</item><item>闲时舔爪或追尾巴</item>
+    </string-array>
     <string name="settings_power">省电模式</string>
     <string name="settings_power_limit">动画帧率上限为每秒 30 帧</string>
     <string name="hide_from_recents">从最近任务中隐藏 TouchCat</string>

@@ -7,6 +7,7 @@
 
 #include "canvas2d.h"
 #include "cat_pose.h"
+#include "coats.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -15,16 +16,7 @@
 
 namespace cat {
 
-enum class CatCoat {
-    Black = 0,
-    Orange = 1,
-    Calico = 2,
-    Jianzhou = 3
-};
-
-// Exact port of CatRig from Resources/cat.js (3D IK + metaball SDF + marching squares
-// + shadow + orange tabby stripes + face decals + rim highlights + all FX).
-// Uses persistent scratch buffers so steady-state frame rendering does ZERO heap allocations.
+// 3D IK, metaball SDF, marching squares, coat and face projection.
 class CatRig {
 public:
     static constexpr double ELEV = 22.0 * DEG;
@@ -55,8 +47,16 @@ public:
         }
     }
 
-    void draw(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts) {
-        const CoatPalette& pal = (opts.coat == CatCoat::Orange) ? ORANGE_PAL
+    void draw(Canvas2D& ctx, const CatPose& pose, const DrawOpts& opts) {
+        const CoatStyle* style = coatStyle(opts.coat);
+        if (style) drawPose(ctx, coatPose(pose, opts.coat), opts, style);
+        else drawPose(ctx, pose, opts, nullptr);
+    }
+
+private:
+    void drawPose(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts, const CoatStyle* style) {
+        const CoatPalette& pal = style ? style->palette
+                               : (opts.coat == CatCoat::Orange) ? ORANGE_PAL
                                : (opts.coat == CatCoat::Calico) ? CALICO_PAL
                                : (opts.coat == CatCoat::Jianzhou) ? JIANZHOU_PAL
                                                                 : BLACK_PAL;
@@ -91,7 +91,13 @@ public:
         traceContours(ctx);
         ctx.fill();
 
-        if (pal.hasStripe) {
+        if (style) {
+            ctx.save();
+            ctx.clip();
+            drawCoatDetails(ctx, rig, Q, *style, hi);
+            drawCoatFace(ctx, rig, Q, *style, G, hi);
+            ctx.restore();
+        } else if (pal.hasStripe) {
             ctx.save();
             ctx.clip();
             drawStripes(ctx, rig, Q, pal, hi);
@@ -103,7 +109,8 @@ public:
             ctx.restore();
         }
 
-        drawFace(ctx, rig, Q, pal, G, hi);
+        if (!style || Q.eyes.dizzy > .5) drawFace(ctx, rig, Q, pal, G, hi);
+        drawSpinner(ctx, rig, Q, pal);
         if (opts.rim) drawRim(ctx, G, rig, pal);
         if (opts.clipNoteAlpha > 0.01) drawClipNote(ctx, rig, Q, opts.clipNoteAlpha, opts.clipNoteToss);
 
@@ -121,21 +128,12 @@ public:
         ctx.restore();
     }
 
-private:
     struct Vec3 {
         double x = 0, y = 0, z = 0;
     };
 
     struct Proj2 {
         double x = 0, y = 0, depth = 0;
-    };
-
-    struct CoatPalette {
-        RGBA fur, rim, eye, lid, mouth, stripe;
-        bool hasPupil;
-        RGBA pupil;
-        bool hasStripe;
-        uint8_t spin0[3], spin1[3];
     };
 
     static constexpr RGBA COL_INK     = RGBA::fromHex(0x050505);
@@ -257,6 +255,9 @@ private:
 
     struct SolvedRig {
         bool jianzhou = false;
+        CatCoat coat = CatCoat::Black;
+        double earLength = 1.0;
+        int tailStart = 0, beretStart = -1;
         RootFrame F;
         Vec3 root, pelvis, spine, chest, neck, head, mid, neckCtl, back;
         Vec3 hx, hy, hz;
@@ -280,7 +281,7 @@ private:
         double x, y, z, hw, th, a, b;
     };
 
-    static EarSlice earSample(double side, const CatPose::Ear& ear, double y) {
+    static EarSlice earSample(double side, const CatPose::Ear& ear, double y, double length) {
         auto curve = [](double o, double Q, double p) {
             return Q * std::pow(1.0 - std::pow(1.0 - std::min(o / 34.0, 1.0), p), 0.86);
         };
@@ -289,7 +290,7 @@ private:
         double th = 1.0 + curve(y, 9.5, 1.5);
         double J = smooth(-y, -34.0, -10.0);
         double G = 15.5 + (fo - fi) * 0.5;
-        double X = 41.0 - y;
+        double X = length == 1.0 ? 41.0 - y : 13.0 + length * (28.0 - y);
         double A = -2.5 + 0.06 * y;
         const double e = 15.0, a = 13.0, c = -2.0;
         double h = -ear.pitch * J;
@@ -330,6 +331,7 @@ private:
 
     SolvedRig solvePose(const CatPose& Q, CatCoat coat) const {
         SolvedRig res;
+        res.coat = coat;
         res.jianzhou = (coat == CatCoat::Jianzhou);
         RootFrame y;
         y.sq = clamp(Q.root.squash, 0.4, 2.0);
@@ -378,6 +380,12 @@ private:
         Vec3 D = y.vec(headRot(HEAD_SCALE, 0, 0));
         Vec3 u = y.vec(headRot(0, HEAD_SCALE, 0));
         Vec3 k = y.vec(headRot(0, 0, HEAD_SCALE));
+        if (const CoatStyle* style = coatStyle(coat)) {
+            D = add({}, D, style->width);
+            u = add({}, u, style->height);
+            k = add({}, k, style->depth);
+            res.earLength = style->earLength;
+        }
         Vec3 f = y.pt(lerpV(J, {W.x, W.y, W.z}, HEAD_PULL));
         double BA = std::sqrt((D.y * SKULL[0]) * (D.y * SKULL[0]) +
                               (u.y * SKULL[1]) * (u.y * SKULL[1]) +
@@ -497,8 +505,8 @@ private:
             res.tail[i] = UV;
         }
 
-        EarSlice elTip = earSample(1.0, Q.earL, 0.0);
-        EarSlice erTip = earSample(-1.0, Q.earR, 0.0);
+        EarSlice elTip = earSample(1.0, Q.earL, 0.0, res.earLength);
+        EarSlice erTip = earSample(-1.0, Q.earR, 0.0, res.earLength);
         res.earLTip = res.hp(elTip.x, elTip.y, elTip.z);
         res.earRTip = res.hp(erTip.x, erTip.y, erTip.z);
         return res;
@@ -642,6 +650,7 @@ private:
 
         // Tail
         b = ellCount_;
+        rig.tailStart = b;
         for (int N = 0; N <= TAIL_N; ++N) {
             pushSphere(PART_TAIL, rig.tail[N], SolvedRig::tailR(N), false, 0.0);
             if (hi && N < TAIL_N) {
@@ -672,7 +681,7 @@ private:
             for (int x = 0; x < MA; ++x) {
                 double gA = static_cast<double>(x) / (MA - 1);
                 double TA = 25.0 * (0.4 * gA + 0.6 * gA * gA);
-                EarSlice es = earSample(side, ear, TA);
+                EarSlice es = earSample(side, ear, TA, rig.earLength);
                 double ca = std::cos(es.a), sa = std::sin(es.a);
                 double cb = std::cos(es.b), sb = std::sin(es.b);
                 auto rotE = [&](double ex, double ey, double ez) -> Vec3 {
@@ -684,14 +693,29 @@ private:
                             rig.hx.y * Yq + rig.hy.y * CA + rig.hz.y * hV,
                             rig.hx.z * Yq + rig.hy.z * CA + rig.hz.z * hV};
                 };
+                // Overlap adjacent slices for the depth-sampled ear lining.
+                double radius = rig.earLength == 1.0 ? 1.0 + .03 * TA
+                                                    : 1.25 + .16 * TA * rig.earLength;
                 pushAxisEll(partId, rig.hp(es.x, es.y, es.z),
                             rotE(1, 0, 0), rotE(0, 1, 0), rotE(0, 0, 1),
-                            es.hw, 1.0 + 0.03 * TA, es.th);
+                            es.hw, radius, es.th);
             }
             parts_.push_back({partId, b, ellCount_ - 1, 3});
             b = ellCount_ - 1;
             pushAxisEll(PART_SKULL, rig.head, rig.hx, rig.hy, rig.hz, SKULL[0] * 0.995, SKULL[1] * 0.995, SKULL[2] * 0.995);
             parts_.push_back({partId, b, ellCount_ - 1, 0});
+        }
+
+        // The crown and top button participate in shadows, occlusion and the
+        // sticker outline just like the skull, even during a full forward roll.
+        if (rig.coat == CatCoat::Melon) {
+            rig.beretStart = ellCount_;
+            Vec3 x = add(rig.hx, rig.hy, -BERET_TILT);
+            Vec3 y = add(rig.hy, rig.hx, BERET_TILT);
+            Vec3 center = rig.hp(BERET.x, BERET.y, BERET.z);
+            pushAxisEll(PART_SKULL, center, x, y, rig.hz, 13.8, 7.7, 11.5);
+            pushAxisEll(PART_SKULL, add(center, y, 7.6), x, y, rig.hz, 2.3, 2.5, 2.3);
+            parts_.push_back({PART_SKULL, rig.beretStart, ellCount_ - 1, 0});
         }
     }
 
@@ -1932,6 +1956,13 @@ private:
         ctx.stroke();
     }
 
+    static constexpr Vec3 BERET{-1.3, 23.1, 7.8};
+    static constexpr double BERET_TILT = 0.25;
+    static CatPose coatPose(CatPose pose, CatCoat coat);
+    void drawCoatDetails(Canvas2D& ctx, const SolvedRig& rig, const CatPose& pose, const CoatStyle& style, bool hi);
+    void drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& pose, const CoatStyle& style, double scale, bool hi) const;
+    static void drawHiss(Canvas2D& ctx, const SolvedRig& rig, double intensity, double alpha);
+
     void drawFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& y, const CoatPalette& pal, double scale, bool hi) const {
         const auto& G = y.eyes;
         double minW = 0.95 / scale;
@@ -2005,7 +2036,7 @@ private:
 
         // Mouth (open during meow)
         double p = clamp(y.mouth.open, 0.0, 1.15);
-        if (p > 0.03) {
+        if (p > 0.03 && !coatStyle(rig.coat)) {
             auto iA = makeDecal(rig, 0.0, -0.3, 0.6);
             double W = smooth(iA.eval(0, 0).f, 0.06, 0.24);
             if (W > 0.0) {
@@ -2051,7 +2082,9 @@ private:
                 ctx.setGlobalAlpha(baseAlpha);
             }
         }
+    }
 
+    void drawSpinner(Canvas2D& ctx, const SolvedRig& rig, const CatPose& y, const CoatPalette& pal) const {
         // Loading spinner on top of head
         double R = clamp(y.spinner.alpha, 0.0, 1.0) * smooth(rig.hz.y * SE + rig.hz.z * CE, -0.5, -0.15);
         if (R > 0.01) {
@@ -2372,7 +2405,8 @@ private:
 
         // MEOW! bubble
         if (drawFront && G.meow > 0.01) {
-            drawMeowBubble(ctx, A, G, hasView, view, p);
+            if (A.coat == CatCoat::MaoDie) drawHiss(ctx, A, G.meow, p);
+            else drawMeowBubble(ctx, A, G, hasView, view, p);
         }
 
         // Purr ripples
@@ -2547,6 +2581,10 @@ private:
     size_t msContourCount_ = 0;
     std::vector<double> msSmoothTmp_;
     std::vector<float> rimT_, rimR_, rimI_, rimTmp_;
+    std::vector<uint8_t> coatSurface_;
+    std::array<std::vector<float>, 5> coatMasks_;
 };
 
 } // namespace cat
+
+#include "coat_details.h"

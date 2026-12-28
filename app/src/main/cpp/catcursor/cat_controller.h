@@ -166,7 +166,7 @@ public:
         RA_.hist.push_back({x, y, nowMs});
         if (RA_.hist.size() > 400) RA_.hist.erase(RA_.hist.begin(), RA_.hist.begin() + 200);
         if (IA_.active && std::hypot(x - IA_.px, y - IA_.py) > 18.0) IA_.active = false;
-        if (!jumped && !IA_.active && shake_.add(x, y, nowMs)) {
+        if (shakeEnabled_ && !jumped && !IA_.active && shake_.add(x, y, nowMs)) {
             checkShake(nowMs);
         }
     }
@@ -198,6 +198,7 @@ public:
     }
 
     void scroll(double dx, double dy, double nowMs) {
+        if (!rollEnabled_) return;
         double S = (std::fabs(dy) >= std::fabs(dx)) ? dy : dx;
         if (S == 0.0 || !std::isfinite(S)) return;
         // A swipe supersedes an earlier tap, including a swat queued behind a dash.
@@ -210,8 +211,19 @@ public:
         bA_.until = std::max(bA_.until, nowMs + TUNE_ROLL_QUIET * 1000.0);
     }
 
-    void setFunAnimations(bool enabled) {
+    void setFunAnimations(bool enabled, int reactions = 15) {
         funAnims_ = enabled;
+        rollEnabled_ = enabled && (reactions & 1);
+        tripleEnabled_ = enabled && (reactions & 2);
+        shakeEnabled_ = enabled && (reactions & 4);
+        idlePlayEnabled_ = enabled && (reactions & 8);
+        if (!tripleEnabled_) clickTimes_[0] = clickTimes_[1] = clickTimes_[2] = 0.0;
+        if (!shakeEnabled_) {
+            shake_.reset();
+            pendingTrick_.reset();
+            shakeRes_ = {};
+        }
+        if (!rollEnabled_) bA_ = {};
         if (!enabled) {
             bA_ = {};
             mq_ = false;
@@ -278,7 +290,7 @@ public:
             WA_ = 0.0; nA_ = ClipId::Idle;
         }
         // 2a) Rapid triple-click playfully makes the cat shout "MEOW!"
-        if (funAnims_) {
+        if (tripleEnabled_) {
             clickTimes_[clickIdx_] = nowMs;
             clickIdx_ = (clickIdx_ + 1) % 3;
             double oldest = clickTimes_[clickIdx_];
@@ -571,7 +583,7 @@ public:
                 wakeUp(U > 26.0 || S > 260.0 || mq_);
             } else if (pA_.name == ClipId::LieDown && pA_.t >= 1.0) {
                 switchState(ClipId::Sleep, 0.05);
-            } else if (pA_.name == ClipId::Sit && funAnims_ && !edgePerch_ && XA_ > 1.45 && lV_ >= nextIdlePlayMs_) {
+            } else if (pA_.name == ClipId::Sit && idlePlayEnabled_ && !edgePerch_ && XA_ > 1.45 && lV_ >= nextIdlePlayMs_) {
                 nextIdlePlayMs_ = lV_ + 20000.0;
                 idlePlayToggle_ = !idlePlayToggle_;
                 switchState(idlePlayToggle_ ? ClipId::GroomPaw : ClipId::TailChase, 0.22);
@@ -1992,6 +2004,7 @@ private:
 
     // Playful animation state & cooldowns (zero heap allocation, ~120 bytes total)
     bool funAnims_ = true;
+    bool rollEnabled_ = true, tripleEnabled_ = true, shakeEnabled_ = true, idlePlayEnabled_ = true;
     bool edgePerch_ = false;
     bool idlePlayToggle_ = false;
     double perchW_ = 0.0, perchClock_ = 0.0;

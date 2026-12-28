@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.Display
+import android.view.MotionEvent
 import android.hardware.display.DisplayManager
 import android.view.View
 import android.view.WindowInsets
@@ -21,6 +22,7 @@ import androidx.core.graphics.withTranslation
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.R
+import io.github.wboat.touchcat.TouchCatApp
 import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.CatView
 import io.github.wboat.touchcat.engine.Gesture
@@ -30,9 +32,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 internal sealed interface CatSignal {
-    data class Scroll(val dx: Int, val dy: Int) : CatSignal
-    data class Point(val x: Float, val y: Float, val hold: Boolean = false) : CatSignal
-    data class AtCat(val hold: Boolean) : CatSignal
+    data class Scroll(val dx: Int, val dy: Int, val bounds: Rect? = null, val type: Int = 0) : CatSignal
+    data class Point(val x: Float, val y: Float, val hold: Boolean = false,
+                     val bounds: Rect? = null, val type: Int = 0, val estimated: Boolean = false) : CatSignal
+    data class AtCat(val hold: Boolean, val type: Int = 0) : CatSignal
+    data object Pat : CatSignal
     data class Direct(val action: Int, val x: Float, val y: Float) : CatSignal
     data object EndSelection : CatSignal
     data class Progress(val active: Boolean) : CatSignal
@@ -63,13 +67,21 @@ internal class OverlayWindows(
     private val catArea = Rect()
     private val toyArea = Rect()
     val scrollMode = settings.follow == FollowMode.SCROLL
+    val outsidePress = scrollMode && settings.blankTap
+    val diagnostics = scrollMode && settings.followDebug
+    private val debug = if (diagnostics) FollowDebugView(context) else null
     private val passThroughAlpha = if (Build.VERSION.SDK_INT >= 31) {
         requireNotNull(context.getSystemService(InputManager::class.java))
-            .maximumObscuringOpacityForTouch.coerceIn(0f, 0.8f)
+            .maximumObscuringOpacityForTouch.coerceIn(0f, 0.8f).let { limit ->
+                // Two overlapping windows of this UID must stay below the
+                // combined limit 1 - (1 - a)^2 or Android drops touches.
+                if (diagnostics) (1f - kotlin.math.sqrt(1f - limit) - .002f).coerceAtLeast(0f) else limit
+            }
     } else 1f
     private val fixedSurface = scrollMode || Build.VERSION.SDK_INT >= 33
     private val catParams = parameters("TouchCat", fixedSurface)
     private val toyParams = parameters("TouchCat toy", true)
+    private val debugParams = parameters("TouchCat diagnostics", true)
     private val hitBounds = Rect()
     private val hitRegion = Region()
     private val origin = IntArray(2)
@@ -106,8 +118,20 @@ internal class OverlayWindows(
             cat.isClickable = false
             cat.isFocusable = false
             cat.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (outsidePress) {
+                // Reuse the NOT_TOUCHABLE cat surface. Only use the presence of the
+                // outside notification. It has no reliable cross-app coordinates.
+                catParams.flags = catParams.flags or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                val app = context.applicationContext as TouchCatApp
+                cat.setOnTouchListener { _, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                        if (!closed && !holding) app.onOutsidePress?.invoke()
+                        true
+                    } else false
+                }
+            }
         }
-        cat.renderer = Animation(screen.width(), screen.height(), density, settings, ::show)
+        cat.renderer = Animation(context, screen.width(), screen.height(), density, settings, ::show)
     }
 
     fun update(settings: CatSettings) {
@@ -153,10 +177,22 @@ internal class OverlayWindows(
                 aim(signal.x, signal.y)
                 point(signal.hold, true, now)
             }
-            is CatSignal.AtCat -> point(signal.hold, true, now)
+            is CatSignal.AtCat -> if (signal.hold) point(true, true, now) else {
+                finishHold(Gesture.RELEASE)
+                renderer.input(Gesture.PAT, 0f, 0f, now)
+            }
+            CatSignal.Pat -> {
+                if (holding || now - lastScroll <= 420L) return
+                renderer.input(Gesture.PAT, 0f, 0f, now)
+            }
             CatSignal.EndSelection -> finishHold(Gesture.RELEASE)
             is CatSignal.Scroll -> followScroll(signal.dx, signal.dy, now)
             is CatSignal.Direct -> {
+                if (signal.action == Gesture.MEOW) {
+                    renderer.input(Gesture.MEOW, 0f, 0f, now)
+                    debug?.reaction(signal, aimX, aimY)
+                    return
+                }
                 val previousX = aimX
                 val previousY = aimY
                 if (signal.action != Gesture.CANCEL) aim(signal.x, signal.y)
@@ -174,6 +210,7 @@ internal class OverlayWindows(
                 }
             }
         }
+        debug?.reaction(signal, aimX, aimY)
     }
 
     private fun followScroll(dx: Int, dy: Int, now: Long) {
@@ -254,6 +291,10 @@ internal class OverlayWindows(
         try {
             place(cat, catParams, catArea, catAdded)
             catAdded = true
+            if (debug != null) {
+                if (debug.parent == null) place(debug, debugParams, screen, false)
+                debug.frame(frame.info[14].toInt(), cat.settings.coat, holding)
+            }
             if (fixedSurface) {
                 updateHitArea(frame)
                 return
@@ -300,7 +341,7 @@ internal class OverlayWindows(
         closed = true
         handler.removeCallbacks(release)
         cat.dispose()
-        for (view in listOf(overflow, cat)) {
+        for (view in listOfNotNull(debug, overflow, cat)) {
             if (view.parent != null) {
                 try {
                     wm.removeViewImmediate(view)

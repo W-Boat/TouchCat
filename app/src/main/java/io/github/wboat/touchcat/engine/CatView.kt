@@ -139,6 +139,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
 
 internal open class PreviewView(context: Context, scale: Float = 1f) : CatView(context, scale) {
     init {
+        id = R.id.touchcat_preview
         contentDescription = context.getString(R.string.preview_description)
     }
 
@@ -166,11 +167,13 @@ internal open class PreviewView(context: Context, scale: Float = 1f) : CatView(c
         refresh()
     }
 
+    protected open fun ready(animation: Animation) = Unit
+
     private fun refresh() {
         if (!visible || !isAttachedToWindow || width <= 0 || height <= 0 || !getGlobalVisibleRect(bounds)) {
             if (renderer != null) dispose()
         } else if (renderer == null) {
-            renderer = Animation(width, height, density, settings, ::displayFrame)
+            renderer = Animation(context, width, height, density, settings, ::displayFrame).also(::ready)
         }
     }
 

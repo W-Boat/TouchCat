@@ -5,10 +5,59 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 
 /** Independent stock Android controls on the fixed-size CI emulator. No TouchCat code or permissions. */
 public final class Reader extends Activity {
+    // Isolate two event patterns common in web and toolkit-backed controls. No
+    // semantic click, physical child offsets, focus or SCROLLED events are sent.
+    private final class Virtual extends TextView {
+        private final boolean list;
+        private boolean checked;
+        private int first = 3;
+        Virtual(boolean list) {
+            super(Reader.this);
+            this.list = list;
+            setGravity(Gravity.CENTER);
+            setText(list ? "Virtual list" : "Check");
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setBackgroundColor(0xffdddddd);
+            setOnClickListener(v -> {
+                checked = !checked;
+                setBackgroundColor(checked ? 0xffaaaaaa : 0xffdddddd);
+                if (!list) report(0);
+                else {
+                    report(first);
+                    postDelayed(() -> { first = first == 3 ? 7 : 3; report(first); }, 210);
+                }
+            });
+        }
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setCheckable(!list);
+            info.setChecked(!list && checked);
+            info.setScrollable(list);
+        }
+        @Override public void sendAccessibilityEventUnchecked(AccessibilityEvent ignored) {}
+        private void report(int index) {
+            AccessibilityEvent a = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+            a.setClassName(list ? "android.widget.ListView" : "android.widget.CheckBox");
+            a.setSource(this);
+            a.setPackageName(getPackageName());
+            if (list) {
+                a.setContentChangeTypes(AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE);
+                a.setFromIndex(index);
+                a.setToIndex(index + 5);
+                a.setItemCount(30);
+            } else {
+                a.setContentChangeTypes(1 << 13); // CONTENT_CHANGE_TYPE_CHECKED, including on old SDKs
+                a.setChecked(checked);
+            }
+            getParent().requestSendAccessibilityEvent(this, a);
+        }
+    }
+
     private final FrameLayout.LayoutParams at(int x, int y, int w, int h) {
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h);
         p.leftMargin = x;
@@ -47,6 +96,8 @@ public final class Reader extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             page.addView(row, at(110, 850 + 235 * i, 800, 115));
         }
+        page.addView(new Virtual(false), at(640, 940, 360, 140));
+        page.addView(new Virtual(true), at(640, 1210, 360, 140));
         setContentView(scroll);
     }
 }

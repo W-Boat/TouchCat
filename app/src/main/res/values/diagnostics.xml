@@ -1,0 +1,25 @@
+<resources>
+    <string name="follow_debug">Follow diagnostics</string>
+    <string name="debug_hint">Show cat FPS, actions and target bounds in another overlay. A dashed marker indicates an estimate.</string>
+    <string name="debug_yarn">%1$s · Yarn</string>
+    <string name="debug_selection">Text selection</string>
+    <string name="debug_hold">Long press</string>
+    <string name="debug_select">Item selected</string>
+    <string name="debug_focus">Control focused</string>
+    <string name="debug_state">State change</string>
+    <string name="debug_click">Tap</string>
+    <string name="debug_no_position">No coordinates</string>
+    <string name="debug_estimate">Estimate (%1$d, %2$d) px</string>
+    <string name="debug_character">Character (%1$d, %2$d) px</string>
+    <string name="debug_center">Center (%1$d, %2$d) px</string>
+    <string name="debug_position">Touch (%1$d, %2$d) px</string>
+    <string name="debug_list">List update</string>
+    <string name="debug_scroll">Scroll</string>
+    <string name="debug_outside">Outside press</string>
+    <string name="debug_progress">Loading</string>
+    <string name="debug_done">Loaded</string>
+    <string name="debug_release">Released</string>
+    <string name="debug_key">Volume key</string>
+    <string name="debug_target">Scroll target</string>
+    <string name="debug_drag">Drag</string>
+</resources>

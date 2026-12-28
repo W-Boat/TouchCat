@@ -7,7 +7,7 @@
         <item>Full screen</item>
     </string-array>
     <string name="scroll_service">TouchCat across apps</string>
-    <string name="scroll_disclosure">The cat uses clicks, long presses, scrolling, selection and progress events reported by linked apps. It uses control and selection positions without extracting text, taking over gestures, saving or uploading events. Some apps report no events. Turn this off anytime in Accessibility settings.</string>
+    <string name="scroll_disclosure">The cat follows controls, scrolling and selection reported by linked apps. Optional blank taps check the active window and input focus. Diagnostics briefly mark targets on screen. No text is extracted, gestures intercepted or events stored or uploaded. Some apps report no events. Turn off in Accessibility settings.</string>
     <string name="scroll_hint">Chase controls, roll with lists and push yarn on text selection</string>
     <string name="follow_test">Test cross-app events here</string>
     <string name="test_touch">Following your finger. Enable to use only accessibility events.</string>
