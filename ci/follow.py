@@ -389,7 +389,10 @@ if 'upgrade' in sys.argv:
             adb('pull','/sdcard/upgrade-ui.xml',out/'upgrade-ui.xml')
     raise SystemExit(0)
 
-if 'play' not in sys.argv:
+if os.environ.get('GITHUB_ACTIONS') != 'true' or sh('getprop','ro.hardware') not in ('ranchu','goldfish'):
+    raise RuntimeError('Only run on the disposable Actions emulator')
+
+if sys.argv[1] in ('live','visits','follow'):
     adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
 adb('install','-r','-g','artifacts/TouchCat.apk')
 sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
@@ -399,6 +402,108 @@ sh('wm','size','1080x2160')
 sh('wm','density','360')
 time.sleep(4)
 sh('am','start','-W','-n',pkg+'/.MainActivity')
+
+def session_state(label, running, visible, timeout=10):
+    # Avoid UIAutomator during a live accessibility session. Measure the service
+    # separately from the window: while disconnected only the service should remain.
+    start = time.monotonic()
+    while True:
+        services = sh('dumpsys','activity','services',pkg)
+        windows = sh('dumpsys','window','windows')
+        assert 'MANAGER SERVICES' in services and 'WINDOW MANAGER WINDOWS' in windows
+        records = re.split(r'(?m)^\s*\*?\s*ServiceRecord\{',services)[1:]
+        active = [s for s in records if pkg+'/.overlay.CatService' in s.splitlines()[0]]
+        fg = any('isForeground=true' in s for s in active)
+        count = len(re.findall(r'(?m)^\s*Window #\d+:\s*Window\{[^\n}]* u\d+ TouchCat\}',windows))
+        elapsed = time.monotonic()-start
+        state = dict(step=label, elapsed=round(elapsed,2), records=len(active), foreground=fg, windows=count)
+        matched = (bool(active),fg,count) == (running,running,int(visible))
+        if matched or elapsed >= timeout: break
+        time.sleep(.5)
+    print('Session',state,flush=True)
+    with (out/'sessions.jsonl').open('a') as f:
+        print(json.dumps(state),file=f)
+    if not matched:
+        print([line.strip()[:180] for line in (services+'\n'+windows).splitlines()
+               if 'CatService' in line or 'TouchCat' in line or 'isForeground' in line][:15],flush=True)
+        raise AssertionError(label)
+
+def start_window():
+    tap('Floating pet')
+    time.sleep(1)
+    sh('input','keyevent','HOME')
+    session_state('started',True,True)
+
+def recovery():
+    start_window()
+    sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','ignore')
+    session_state('permission revoked',False,False)
+    sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
+    time.sleep(3)
+    session_state('permission restored without a start request',False,False)
+    restart_settings()
+    tap('Follow mode')
+    tap('Follow across apps (Beta)')
+    tap('Close')
+    toggle = find('Floating pet')
+    def connect(enabled):
+        sh('settings','put','secure','enabled_accessibility_services',
+           pkg+'/.overlay.ScrollFollowService' if enabled else 'null')
+        sh('settings','put','secure','accessibility_enabled',int(enabled))
+    connect(True)
+    time.sleep(3)
+    sh('input','tap',*toggle)
+    time.sleep(1.5)
+    sh('input','keyevent','HOME')
+    session_state('linked',True,True)
+    connect(False)
+    session_state('disconnected',True,False,6)
+    capture('short-disconnect',1)
+    connect(True)
+    session_state('connected again',True,True,7)
+    capture('reconnected',1)
+    connect(False)
+    session_state('second disconnection',True,False,6)
+    time.sleep(9)
+    session_state('still waiting',True,False,1)
+    session_state('expired',False,False,12)
+    connect(True)
+    time.sleep(4)
+    session_state('late connection does not revive a stopped session',False,False)
+
+def reboot_emulator():
+    # A broadcast alone cannot exercise Android's start restrictions. Only the
+    # disposable CI emulator above is eligible for these two actual OS reboots.
+    before = sh('cat','/proc/sys/kernel/random/boot_id')
+    adb('reboot')
+    time.sleep(5)
+    subprocess.run(['adb','wait-for-device'],check=True,timeout=150)
+    deadline = time.monotonic()+120
+    while sh('getprop','sys.boot_completed') != '1':
+        assert time.monotonic() < deadline, 'Emulator did not finish booting'
+        time.sleep(2)
+    assert sh('cat','/proc/sys/kernel/random/boot_id') != before
+    sh('input','keyevent','KEYCODE_WAKEUP')
+    sh('wm','dismiss-keyguard')
+    time.sleep(6)
+
+def boot():
+    tap('Background operation',True,True)
+    tap('Resume active pet after reboot',True)
+    capture('boot-enabled',1)
+    restart_settings()
+    start_window()
+    capture('before-boot',2)
+    reboot_emulator()
+    session_state('opted-in session after boot',True,True,45)
+    capture('after-boot',2)
+    sh('cmd','activity','stop-app',pkg)
+    session_state('system stop-app',False,False)
+    time.sleep(3)
+    reboot_emulator()
+    time.sleep(20)
+    session_state('no restart after user stop',False,False)
+    capture('after-stop-and-boot',1)
 
 def follow():
     # The position check tracks the calico's orange pixels. Keep other pets out of
@@ -648,8 +753,9 @@ def play():
 
 try:
     time.sleep(3)
-    if 'play' in sys.argv: play()
-    else: follow()
+    cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow)
+    cases[sys.argv[1]]()
 finally:
-    capture('last',.2)
-    print(sh('logcat','-d','-s','AndroidRuntime:E','ActivityManager:E')[-2500:])
+    if b'\tdevice' in adb('devices'):
+        capture('last',.2)
+        print(sh('logcat','-d','-s','AndroidRuntime:E','ActivityManager:E')[-2500:])
