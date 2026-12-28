@@ -4,5 +4,4 @@
         <item name="android:windowNoTitle">true</item>
     </style>
     <color name="window_background">#F7F7F7</color>
-    <color name="launcher_background">#F8E5C5</color>
 </resources>

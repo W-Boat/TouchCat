@@ -39,10 +39,10 @@ class WallpaperRenderTest {
         icon.draw(Canvas(bitmap))
         save("launcher", bitmap)
         assertTrue(Color.alpha(bitmap.getPixel(180, 180)) == 255)
-        assertTrue(Color.alpha(bitmap.getPixel(0, 0)) == 0)
         val pixels = IntArray(360 * 360)
         bitmap.getPixels(pixels, 0, 360, 0, 0, 360, 360)
-        assertTrue(pixels.count { Color.red(it) > 220 && Color.green(it) in 100..170 && Color.blue(it) < 128 } > 450)
+        assertTrue(pixels.count { Color.red(it) > 215 && Color.green(it) in 110..204 && Color.blue(it) < 150 } > 1000)
+        assertTrue(pixels.count { Color.red(it) > 235 && Color.green(it) > 220 && Color.blue(it) > 205 } > 3000)
     }
 
     // Read the wallpaper surface itself through PixelCopy, including while an opaque

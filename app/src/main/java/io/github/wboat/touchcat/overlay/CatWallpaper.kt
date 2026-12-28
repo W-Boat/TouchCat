@@ -65,7 +65,7 @@ class CatWallpaper : WallpaperService() {
 
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
-            if (Build.VERSION.SDK_INT >= 30) screenId = displayContext.display?.displayId ?: Display.DEFAULT_DISPLAY
+            if (Build.VERSION.SDK_INT >= 30) screenId = displayContext?.display?.displayId ?: Display.DEFAULT_DISPLAY
             displays?.registerDisplayListener(displayListener, handler)
             screenOn = displays?.getDisplay(screenId)?.state == Display.STATE_ON
             setTouchEventsEnabled(true)
