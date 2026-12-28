@@ -7,7 +7,7 @@ on:
         required: true
       scope:
         type: choice
-        options: [full, live, upgrade, follow, play, visits, lifecycle, recovery, boot]
+        options: [full, live, upgrade, follow, play, visits, lifecycle, recovery, boot, wallpaper, gallery]
 permissions:
   actions: read
   contents: read
@@ -80,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(inputs.scope == 'full' && '["follow","play","visits","recovery","boot"]' || inputs.scope == 'lifecycle' && '["recovery","boot"]' || format('["{0}"]', inputs.scope)) }}
+        scenario: ${{ fromJSON(inputs.scope == 'full' && '["follow","play","visits","recovery","boot","wallpaper","gallery"]' || inputs.scope == 'lifecycle' && '["recovery","boot"]' || format('["{0}"]', inputs.scope)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     steps:
@@ -106,7 +106,7 @@ jobs:
           cmake -S native-tests -B build/native -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
           cmake --build build/native --parallel
           ctest --test-dir build/native --output-on-failure --no-tests=error
-      - if: ${{ contains(fromJSON('["play","recovery","boot"]'), matrix.scenario) }}
+      - if: ${{ contains(fromJSON('["play","recovery","boot","wallpaper","gallery"]'), matrix.scenario) }}
         run: sudo apt-get install -y python3-pil
       - if: ${{ matrix.scenario == 'recovery' || matrix.scenario == 'boot' }}
         run: /usr/bin/python3 -B -m unittest tools.soak.test_soak
@@ -117,6 +117,7 @@ jobs:
           profile: pixel_4
           ram-size: 3072M
           disable-animations: true
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: /usr/bin/python3 -B -m ci.follow ${{ matrix.scenario }}
       - name: Verify external tap, selection and scroll positions
         if: ${{ matrix.scenario == 'follow' || matrix.scenario == 'live' }}

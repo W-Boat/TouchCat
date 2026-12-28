@@ -238,7 +238,7 @@ def swipe_live(name, x, y, end_y):
     raw_screen('/data/local/tmp/during.raw').save(out/(name+'-during.png'))
     capture(name+'-end',.78)
 
-def installed_wallpaper():
+def installed_wallpaper(wide=False):
     # Only the ephemeral CI emulator has a disposable home screen. Some system
     # images omit the picker altogether. Record that distinction in the logs.
     assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu', 'goldfish')
@@ -246,6 +246,7 @@ def installed_wallpaper():
     picker = sh('cmd','package','resolve-activity','--brief','-a',action)
     print('Wallpaper picker', picker, flush=True)
     if not picker or 'No activity' in picker:
+        assert not wide, 'Missing live wallpaper chooser'
         print('Wallpaper picker unavailable on this image',flush=True)
         return
     sh('input','swipe',750,420,750,1900,260)
@@ -264,6 +265,7 @@ def installed_wallpaper():
                      for text,n in options if text.strip().lower()==label and n.get('enabled')=='true'),None)
         if item is None:
             capture('12-wallpaper-other-picker',.25)
+            assert not wide, 'Unrecognized wallpaper picker'
             print('Wallpaper picker requires manual confirmation on this image',flush=True)
             return
         x,y,r,b = map(int,re.findall(r'\d+',item.get('bounds')))
@@ -285,6 +287,12 @@ def installed_wallpaper():
     # detached cat and a flat fallback wallpaper would lose the green lawn.
     for name in ('12-wallpaper-home','12-wallpaper-retained'):
         with Image.open(out/(name+'.png')) as shot:
+            if wide:
+                samples = shot.convert('RGB').crop((180,500,900,1420)).getdata()
+                matched = sum(any(max(abs(a-b) for a,b in zip(rgb,color)) < 24 for color in STRIPES) for rgb in samples)
+                print('Wallpaper panorama',name,matched,flush=True)
+                assert matched > 200000, 'Panorama missing from launcher'
+                continue
             lawn = sum(g-r>18 and g-b>25 for r,g,b in shot.convert('RGB').crop((180,500,900,1420)).getdata())
             print('Wallpaper garden',name,lawn,flush=True)
             assert lawn>120000, 'Missing custom wallpaper after returning home'
@@ -715,6 +723,86 @@ def follow():
     sh('input','swipe',760,430,760,1960,240)
     find('Follow mode')
 
+def gallery():
+    tap('Choose a pet')
+    find('Ginger')
+    capture('animals',.8)
+    tap('Ginger')
+    find('Choose a pet')
+    tap('Choose a pet')
+    tap('Presets')
+    find('Night Flight')
+    capture('presets',.8)
+    for name, tag in [('Cthulhu Cat','cthulhu'), ('Meowbug','meowbug'), ('Midnight Host','host')]:
+        x,y = find(name,True)
+        capture('gallery-'+tag,.6)
+        sh('input','tap',x,y)
+        find('Choose a pet')
+        capture('selected-'+tag,.7)
+        if tag != 'host':
+            tap('Choose a pet')
+            tap('Presets')
+    restart_settings()
+    tap('Appearance editor',True)
+    tap('Library')
+    find('Midnight Host')
+    capture('selected-reopened',.6)
+    print('Visual species, preset choices and restored outfit verified',flush=True)
+
+STRIPES = [(190,56,62), (52,175,73), (51,99,205)]
+
+def pick_wallpaper(name):
+    tap('Choose image or video',True)
+    try:
+        tap(name)
+    except AssertionError:
+        tap('Show roots')
+        tap('Downloads')
+        tap(name)
+    find('Reset',description_only=True)
+
+def wallpaper():
+    sample = Image.new('RGB',(2160,1440))
+    for i,color in enumerate(STRIPES): sample.paste(color,(i*720,0,i*720+720,1440))
+    sample.save(out/'Wide.png')
+    remote = '/sdcard/Download/Wide.png'
+    adb('push',out/'Wide.png',remote)
+    sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+remote)
+    tap('Follow mode')
+    tap('Live wallpaper')
+    pick_wallpaper('Wide.png')
+    tap('Scroll with home')
+    find('Preview scrolling')
+    capture('scroll-draft',.5)
+    sh('input','keyevent','BACK')
+    find('Default background',True)
+    tap('Play scenes',True)
+    find('Reset',description_only=True)
+    capture('sunroom',.6)
+    tap('Flower garden')
+    find('Reset',description_only=True)
+    capture('garden',.6)
+    tap('Moonlit pond')
+    find('Reset',description_only=True)
+    capture('pond',.6)
+    tap('Apply',description_only=True)
+    restart_settings()
+    find('Moonlit pond · Fixed',True)
+    pick_wallpaper('Wide.png')
+    tap('Scroll with home')
+    find('Preview scrolling')
+    tap('Apply',description_only=True)
+    restart_settings()
+    find('Scroll with home',True)
+    tap('Wallpaper crop',True)
+    find('Preview scrolling')
+    tap('Fixed')
+    sh('input','keyevent','BACK')
+    find('Scroll with home',True)
+    capture('scroll-restored',.5)
+    installed_wallpaper(wide=True)
+    print('Wallpaper draft, cancellation, built-ins, saved scrolling and launcher verified',flush=True)
+
 def play():
     tap('Show pointer',True)
     tap('Invitations',True)
@@ -796,15 +884,7 @@ def play():
     capture('11-wallpaper-enabled',.6)
     tap('Keep drawing when covered',True)
     sh('input','swipe',775,450,775,1950,240)
-    tap('Choose image or video')
-    try:
-        tap('Playroom.png')
-    except AssertionError:
-        # The Recent provider can still be indexing. Browse the actual download directory.
-        tap('Show roots')
-        tap('Downloads')
-        tap('Playroom.png')
-    tap('Crop wallpaper')
+    pick_wallpaper('Playroom.png')
     capture('11-crop',.8)
     tap('Reset')
     tap('Apply')
@@ -813,7 +893,8 @@ def play():
 
 try:
     time.sleep(3)
-    cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow)
+    cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow,
+                 wallpaper=wallpaper, gallery=gallery)
     cases[sys.argv[1]]()
 finally:
     if b'\tdevice' in adb('devices'):
