@@ -2,11 +2,11 @@
     <string name="follow_mode">跟随方式</string>
     <string-array name="follow_modes">
         <item>拖动悬浮猫</item>
-        <item>跨应用跟随</item>
+        <item>跨应用跟随（Beta）</item>
         <item>桌面动态壁纸</item>
         <item>全屏逗猫</item>
     </string-array>
-    <string name="scroll_service">TouchCat 跨应用跟随</string>
+    <string name="scroll_service">TouchCat 跨应用跟随（Beta）</string>
     <string name="scroll_disclosure">悬浮猫会跟随联动应用上报的控件操作、滚动和选区。开启空白处拍爪后会核对前台窗口和输入焦点。调试时会短暂标出操作位置。不提取文字、不接管手势、不保存或上传事件。部分应用不提供事件。可随时在系统无障碍设置中关闭。</string>
     <string name="scroll_hint">追向控件，随列表翻滚，选中文字时推球</string>
     <string name="follow_test">在本页测试跨应用跟随</string>
@@ -35,8 +35,10 @@
     <string name="scroll_version">需要 Android 9 或更高版本</string>
     <string name="scroll_unavailable">此设备无法打开无障碍设置</string>
     <string name="desktop_cat">TouchCat 动态壁纸</string>
-    <string name="desktop_description">在支持的桌面上跟随触摸或翻页。应用后会替换当前壁纸。</string>
+    <string name="desktop_description">应用后会替换当前壁纸，切换模式后仍保留。要停用，请在系统设置中更换壁纸。</string>
     <string name="desktop_open">设置动态壁纸</string>
+    <string name="wallpaper_keep_drawing">遮挡时持续绘制</string>
+    <string name="wallpaper_drawing_power">其他应用盖住桌面时仍播放壁纸动画，会增加耗电量。熄屏时暂停。</string>
     <string name="desktop_unavailable">未找到系统动态壁纸选择器</string>
     <string name="enter_play">进入全屏逗猫</string>
     <string name="exit_play">退出</string>

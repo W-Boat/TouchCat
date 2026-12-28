@@ -1,15 +1,17 @@
 package io.github.wboat.touchcat.overlay
 
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
+import android.view.Display
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
 import android.widget.Toast
 import io.github.wboat.touchcat.CatSettings
-import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.TouchCatApp
 import io.github.wboat.touchcat.engine.Gesture
@@ -30,9 +32,24 @@ class CatWallpaper : WallpaperService() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var density = resources.displayMetrics.density
         private val handler = Handler(Looper.getMainLooper())
+        private val displays = getSystemService(DisplayManager::class.java)
+        private var screenId = Display.DEFAULT_DISPLAY
+        private var screenOn = false
+        private val displayListener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = onDisplayChanged(displayId)
+            override fun onDisplayRemoved(displayId: Int) = onDisplayChanged(displayId)
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != screenId) return
+                val on = displays?.getDisplay(screenId)?.state == Display.STATE_ON
+                if (on != screenOn) {
+                    screenOn = on
+                    refresh()
+                }
+            }
+        }
         private var settings: CatSettings? = null
         private var renderer: WallpaperRenderer? = null
-        private var running = false
+        private var interactive = false
         private var surfaceWidth = 0
         private var surfaceHeight = 0
         private var width = 0
@@ -48,6 +65,9 @@ class CatWallpaper : WallpaperService() {
 
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
+            if (Build.VERSION.SDK_INT >= 30) screenId = displayContext.display?.displayId ?: Display.DEFAULT_DISPLAY
+            displays?.registerDisplayListener(displayListener, handler)
+            screenOn = displays?.getDisplay(screenId)?.state == Display.STATE_ON
             setTouchEventsEnabled(true)
             setOffsetNotificationsEnabled(true)
             scope.launch {
@@ -77,7 +97,7 @@ class CatWallpaper : WallpaperService() {
             if (renderer == null) {
                 renderer = WallpaperRenderer(applicationContext, holder) { uri ->
                     handler.post {
-                        if (running && uri == settings?.wallpaperUri && failedMedia != uri) {
+                        if (interactive && uri == settings?.wallpaperUri && failedMedia != uri) {
                             failedMedia = uri
                             Toast.makeText(applicationContext, R.string.wallpaper_media_error, Toast.LENGTH_LONG).show()
                         }
@@ -93,7 +113,7 @@ class CatWallpaper : WallpaperService() {
             top = (-yPixelOffset).coerceIn(0, surfaceHeight - height)
             renderer?.offset(left, top)
             // Some launchers provide only page offsets. Follow a page turn even there.
-            if (running && page.isFinite() && page != xOffset && input.pointer < 0) {
+            if (interactive && page.isFinite() && page != xOffset && input.pointer < 0) {
                 val x = if (xOffset > page) 0.18f else 0.82f
                 renderer?.input(Gesture.TRACK, x * width / density, .64f * height / density,
                     SystemClock.uptimeMillis(), fromTouch = false)
@@ -102,7 +122,7 @@ class CatWallpaper : WallpaperService() {
         }
 
         override fun onTouchEvent(event: MotionEvent) {
-            if (!running) return
+            if (!interactive) return
             val action = event.actionMasked
             if (action == MotionEvent.ACTION_DOWN) {
                 val x = (event.x - left) / density
@@ -132,12 +152,12 @@ class CatWallpaper : WallpaperService() {
         }
 
         private fun refresh(visible: Boolean = isVisible, surfaceChanged: Boolean = false) {
-            val value = settings
-            running = renderer != null && visible && width > 0 && height > 0 && value != null &&
-                (isPreview || value.follow == FollowMode.WALLPAPER)
-            if (!running) cancelInput()
-            renderer?.configure(surfaceWidth, surfaceHeight, width, height, density, left, top,
-                if (running) value else null, visible, surfaceChanged)
+            // Android owns the preview and installed engines. The mode picker only
+            // selects which controls the activity edits, never the wallpaper's lifetime.
+            val value = settings?.forWallpaper(visible, width, height, screenOn, isPreview)
+            interactive = visible && renderer != null && value != null
+            if (!interactive) cancelInput()
+            renderer?.configure(surfaceWidth, surfaceHeight, width, height, density, left, top, value, surfaceChanged)
         }
 
         private fun cancelInput() {
@@ -146,7 +166,7 @@ class CatWallpaper : WallpaperService() {
         }
 
         private fun releaseSurface() {
-            running = false
+            interactive = false
             cancelInput()
             renderer?.close()
             renderer = null
@@ -168,6 +188,7 @@ class CatWallpaper : WallpaperService() {
         }
 
         override fun onDestroy() {
+            displays?.unregisterDisplayListener(displayListener)
             scope.cancel()
             releaseSurface()
             super.onDestroy()

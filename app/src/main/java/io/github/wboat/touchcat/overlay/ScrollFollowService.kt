@@ -140,15 +140,15 @@ class ScrollFollowService : AccessibilityService() {
         event ?: return
         outside.observe(event)
         val dispatch = app.scrollTarget.value ?: return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg.isBlank() || !allowed(pkg)) return
+        if (Build.VERSION.SDK_INT >= 37 && event.displayId > Display.DEFAULT_DISPLAY) return
         if (event.isPassword || (Build.VERSION.SDK_INT >= 34 && event.isAccessibilityDataSensitive)) {
             // Never allow a pending hint to resolve over a sensitive field.
             reset()
             dispatch(CatSignal.EndSelection)
             return
         }
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg.isBlank() || !allowed(pkg)) return
-        if (Build.VERSION.SDK_INT >= 37 && event.displayId > Display.DEFAULT_DISPLAY) return
         val at = event.eventTime
         val type = event.eventType
         val window = event.windowId
@@ -163,7 +163,9 @@ class ScrollFollowService : AccessibilityService() {
             val pending = (selection != null && at - lastAction < 1150) || (tap != null && at - lastAction < 700)
             if (pending && (type == TYPE_WINDOW_CONTENT_CHANGED ||
                     (type == TYPE_WINDOW_STATE_CHANGED && event.className == "android.widget.FrameLayout"))) return
-            if (lastPackage != null) dispatch(CatSignal.EndSelection)
+            // Package changes can just be a notification or a redraw. A normal
+            // click has no selection to release and its marker should expire normally.
+            if (lastPackage != null && selection != null) dispatch(CatSignal.EndSelection)
             reset()
             lastPackage = pkg
         }
@@ -251,6 +253,11 @@ class ScrollFollowService : AccessibilityService() {
         if (type == TYPE_WINDOW_CONTENT_CHANGED && !state && !checked && changes != 0) return
         val forTap = tap?.window == window && lookup?.isActive == true && at - lastAction <= 110
         if (!forTap && (at - lastAction < 210 || at - lastScroll < 150)) return
+        // A newly selected tab can immediately move focus into its page. Do not
+        // cancel the in-flight tab lookup for that weaker, incidental event.
+        if (type == TYPE_VIEW_FOCUSED && lastSelected?.let { (id, time) ->
+                id == window && at - time in 0L..180L
+            } == true) return
         if (hint?.isActive == true && changes == 0 && type == TYPE_WINDOW_CONTENT_CHANGED) return
         hint?.cancel()
         hint = query(event, pkg, dispatch, hints, read = { node ->

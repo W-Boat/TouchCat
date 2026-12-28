@@ -55,7 +55,7 @@ def find(label, scroll=False):
             print('Closing unresponsive emulator launcher',flush=True)
             sh('input','tap',(x+r)//2,(y+b)//2)
             time.sleep(2)
-            if label=='Follow across apps':
+            if label=='Follow across apps (Beta)':
                 # The menu may have been closed by the system dialog. Inspect it
                 # again before taking any further action, while still in setup.
                 sh('uiautomator','dump','/sdcard/ui.xml')
@@ -206,7 +206,7 @@ sh('am','start','-W','-n',pkg+'/.MainActivity')
 try:
     time.sleep(3)
     tap('Follow mode')
-    tap('Follow across apps')
+    tap('Follow across apps (Beta)')
     tap('Close')
     toggle = find('Floating cat')
     # uiautomator dump temporarily suppresses accessibility services. Use only system
@@ -404,6 +404,10 @@ try:
     tap('Exit')
     tap('Follow mode')
     tap('Live wallpaper')
+    tap('Keep drawing when covered',True)
+    capture('11-wallpaper-enabled',.6)
+    tap('Keep drawing when covered',True)
+    sh('input','swipe',775,450,775,1950,240)
     tap('Choose image or video')
     try:
         tap('Playroom.png')

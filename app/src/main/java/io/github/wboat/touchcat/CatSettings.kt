@@ -60,12 +60,23 @@ internal data class CatSettings(
     val wallpaperOpacity: Int = 100,
     val wallpaperUri: String = "",
     val wallpaperVideo: Boolean = false,
+    val drawWhenCovered: Boolean = false,
     val cropX: Float = .5f,
     val cropY: Float = .5f,
     val cropZoom: Float = 1f,
     val apps: Set<String>? = null,
 ) {
     val yarnToy get() = toy == 3
+
+    // Project the current settings onto this surface without changing the saved mode.
+    fun forWallpaper(visible: Boolean, width: Int, height: Int, screenOn: Boolean, preview: Boolean): CatSettings? = when {
+        !screenOn || width <= 0 || height <= 0 -> null
+        !visible && (preview || !drawWhenCovered) -> null
+        !visible -> copy(follow = FollowMode.WALLPAPER, sounds = false, showCursor = false)
+        follow == FollowMode.WALLPAPER -> this
+        else -> copy(follow = FollowMode.WALLPAPER)
+    }
+
     val opacity get() = when (follow) {
         FollowMode.WINDOW -> windowOpacity
         FollowMode.SCROLL -> scrollOpacity
@@ -112,6 +123,7 @@ class TouchCatApp : Application() {
     private val wallpaperOpacity = intPreferencesKey("wallpaper_opacity")
     private val wallpaperUri = stringPreferencesKey("wallpaper_uri")
     private val wallpaperVideo = booleanPreferencesKey("wallpaper_video")
+    private val drawWhenCovered = booleanPreferencesKey("wallpaper_draw_when_covered")
     private val cropX = floatPreferencesKey("crop_x")
     private val cropY = floatPreferencesKey("crop_y")
     private val cropZoom = floatPreferencesKey("crop_zoom")
@@ -161,6 +173,7 @@ class TouchCatApp : Application() {
                 wallpaperOpacity = (p[wallpaperOpacity] ?: 100).coerceIn(10, 100),
                 wallpaperUri = p[wallpaperUri].orEmpty(),
                 wallpaperVideo = p[wallpaperVideo] ?: false,
+                drawWhenCovered = p[drawWhenCovered] ?: false,
                 cropX = p[cropX] ?: .5f,
                 cropY = p[cropY] ?: .5f,
                 cropZoom = p[cropZoom] ?: 1f,
@@ -192,6 +205,7 @@ class TouchCatApp : Application() {
                         it[wallpaperOpacity] = value.wallpaperOpacity
                         it[wallpaperUri] = value.wallpaperUri
                         it[wallpaperVideo] = value.wallpaperVideo
+                        it[drawWhenCovered] = value.drawWhenCovered
                         it[cropX] = value.cropX
                         it[cropY] = value.cropY
                         it[cropZoom] = value.cropZoom

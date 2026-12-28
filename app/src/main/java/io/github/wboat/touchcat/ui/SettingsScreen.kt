@@ -289,6 +289,12 @@ private fun SettingsHome(
                                             summary = stringResource(R.string.desktop_description),
                                             onClick = applyWallpaper,
                                         )
+                                        SwitchPreference(
+                                            title = stringResource(R.string.wallpaper_keep_drawing),
+                                            summary = stringResource(R.string.wallpaper_drawing_power),
+                                            checked = settings.drawWhenCovered,
+                                            onCheckedChange = { onSettingsChange(settings.copy(drawWhenCovered = it)) },
+                                        )
                                     } else {
                                         ArrowPreference(title = stringResource(R.string.enter_play),
                                             onClick = { navigate(Page.PLAY) })

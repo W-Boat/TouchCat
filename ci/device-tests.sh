@@ -106,4 +106,5 @@ else
     fi
 fi
 run_tests interactive -e class "$package.TouchCatTest" || status=1
+run_tests wallpaper -e class "$package.WallpaperRenderTest" || status=1
 exit "$status"

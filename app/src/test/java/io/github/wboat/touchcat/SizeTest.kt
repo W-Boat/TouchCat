@@ -1,9 +1,37 @@
 package io.github.wboat.touchcat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SizeTest {
+    @Test fun appliedWallpaperRetainsItsMediaAndOpacityInEveryMode() {
+        val installed = CatSettings(follow = FollowMode.WALLPAPER, wallpaperOpacity = 63,
+            wallpaperUri = "content://test/pond", wallpaperVideo = true, cropX = .32f, cropZoom = 1.7f)
+        for (mode in FollowMode.entries) {
+            val selected = installed.copy(follow = mode)
+            val desktop = selected.forWallpaper(true, 1080, 2160, screenOn = true, preview = false)
+            assertEquals(installed, desktop)
+            assertEquals(63, desktop?.opacity)
+            assertEquals(mode, selected.follow)
+            assertNull(selected.forWallpaper(false, 1080, 2160, true, false))
+            assertNull(selected.forWallpaper(true, 0, 2160, true, false))
+            assertNull(selected.forWallpaper(true, 1080, 0, true, false))
+        }
+    }
+
+    @Test fun drawingWhenCoveredIsOptInSilentAndLimitedToTheInstalledWallpaper() {
+        val value = CatSettings(follow = FollowMode.SCROLL, sounds = true, showCursor = true)
+        assertNull(value.forWallpaper(false, 1080, 2160, true, false))
+        val enabled = value.copy(drawWhenCovered = true)
+        assertEquals(enabled.copy(follow = FollowMode.WALLPAPER, sounds = false, showCursor = false),
+            enabled.forWallpaper(false, 1080, 2160, true, false))
+        assertEquals(enabled.copy(follow = FollowMode.WALLPAPER), enabled.forWallpaper(true, 1080, 2160, true, false))
+        assertNull(enabled.forWallpaper(false, 1080, 2160, true, true))
+        assertNull(enabled.forWallpaper(false, 1080, 2160, false, false))
+        assertNull(enabled.forWallpaper(true, 1080, 2160, false, false))
+    }
+
     @Test fun independentOpacityForAllFourTargets() {
         var value = CatSettings()
         for ((i, mode) in FollowMode.entries.withIndex()) {

@@ -63,7 +63,7 @@ class PreviewOnlyTest {
 
 private val savedSettings = CatSettings(coat = 5, size = 132.75f, toy = 2, yarn = false, funEnabled = false,
     sounds = true, volume = 27, blankTap = true, powerSaving = true, scene = 2, followDebug = true, reactions = 7,
-    showCursor = true, windowOpacity = 40, scrollOpacity = 58, wallpaperOpacity = 78, playOpacity = 91)
+    showCursor = true, drawWhenCovered = true, windowOpacity = 40, scrollOpacity = 58, wallpaperOpacity = 78, playOpacity = 91)
 
 /** CI force-stops the process between PreviewOnlyTest and this check. */
 @RunWith(AndroidJUnit4::class)

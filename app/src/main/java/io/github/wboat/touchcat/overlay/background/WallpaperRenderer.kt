@@ -27,7 +27,7 @@ internal class WallpaperRenderer(
     private val queue = Handler(thread.looper)
     private val clock by lazy { Choreographer.getInstance() }
     @Volatile private var closed = false
-    private var visible = false
+    private var drawing = false
     private var canvas: WallpaperCanvas? = null
     private var media: WallpaperMedia? = null
     private var animation: Animation? = null
@@ -48,14 +48,14 @@ internal class WallpaperRenderer(
     private var requestedRate = 0f
 
     fun configure(sw: Int, sh: Int, w: Int, h: Int, dpi: Float, x: Int, y: Int,
-        value: CatSettings?, show: Boolean, surfaceChanged: Boolean) {
+        value: CatSettings?, surfaceChanged: Boolean) {
         queue.post {
             if (closed) return@post
             val resized = surfaceWidth != sw || surfaceHeight != sh || surfaceChanged
-            visible = show && sw > 0 && sh > 0 && holder.surface.isValid
-            if (!visible || resized) release()
-            if (!visible) return@post
-            if (width != w || height != h || density != dpi || value == null) stopCat()
+            drawing = value != null && sw > 0 && sh > 0 && holder.surface.isValid
+            if (!drawing || resized) release()
+            if (!drawing || value == null) return@post
+            if (width != w || height != h || density != dpi) stopCat()
             surfaceWidth = sw
             surfaceHeight = sh
             width = w
@@ -67,11 +67,11 @@ internal class WallpaperRenderer(
                 canvas = try { WallpaperCanvas(holder.surface) } catch (_: RuntimeException) { null }
             }
             val gl = canvas
-            if (settings?.wallpaperUri != value?.wallpaperUri || settings?.wallpaperVideo != value?.wallpaperVideo ||
-                (gl != null && media == null && !value?.wallpaperUri.isNullOrBlank())) {
+            if (settings?.wallpaperUri != value.wallpaperUri || settings?.wallpaperVideo != value.wallpaperVideo ||
+                (gl != null && media == null && value.wallpaperUri.isNotBlank())) {
                 media?.close()
                 media = null
-                if (value != null && value.wallpaperUri.isNotBlank()) {
+                if (value.wallpaperUri.isNotBlank()) {
                     if (gl == null) reportFailure(value.wallpaperUri) else {
                         media = WallpaperMedia(context, queue, gl, ::schedule, reportFailure).also {
                             it.open(value.wallpaperUri, value.wallpaperVideo, sw, sh)
@@ -80,15 +80,13 @@ internal class WallpaperRenderer(
                 }
             }
             settings = value
-            if (value?.showCursor != true) pointer = null
-            if (value != null) {
-                val current = animation
-                if (current != null) current.settings = value else {
-                    animation = Animation(context, w, h, dpi, value) { sprites ->
-                        frame = sprites
-                        changed = true
-                        schedule()
-                    }
+            if (!value.showCursor) pointer = null
+            val current = animation
+            if (current != null) current.settings = value else {
+                animation = Animation(context, w, h, dpi, value) { sprites ->
+                    frame = sprites
+                    changed = true
+                    schedule()
                 }
             }
             nextFrame = 0L
@@ -144,7 +142,7 @@ internal class WallpaperRenderer(
     // Video frames and sprite frames can arrive at different rates. Compose at most once per vsync.
     private val draw = Choreographer.FrameCallback { time ->
         scheduled = false
-        if (closed || !visible || !holder.surface.isValid) return@FrameCallback
+        if (closed || !drawing || !holder.surface.isValid) return@FrameCallback
         if (settings?.powerSaving == true) {
             if (time + 500_000L < nextFrame) {
                 schedule()
@@ -173,7 +171,7 @@ internal class WallpaperRenderer(
     }
 
     private fun schedule() {
-        if (closed || !visible || scheduled) return
+        if (closed || !drawing || scheduled) return
         scheduled = true
         clock.postFrameCallback(draw)
     }
