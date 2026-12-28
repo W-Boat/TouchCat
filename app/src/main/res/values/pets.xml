@@ -12,6 +12,7 @@
     <string name="pet_hero">Hero effect</string>
     <string name="pet_presets">Library</string>
     <string name="pet_photo">Photo cat</string>
+    <string name="pet_photo_studio">Photo coat studio</string>
     <string name="pet_credits">Open source credits</string>
     <string name="pet_credits_cursor">SpaceX-Vision · Desktop cat interactions</string>
     <string name="pet_credits_native">Nemo-TuTu · Native rig, animation and rendering</string>

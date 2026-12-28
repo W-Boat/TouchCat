@@ -53,7 +53,7 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
 
 ### 用自己的猫
 
-1. 用 [Solstica 的照片贴图工坊](https://github.com/Solstica/CatCursorNew#照片贴图工坊)在本地制作并导出 `.cattex`，也可以试用[公开样例](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254/examples)。
+1. 在预览区打开选宠，进入「照片贴图工坊」。选照片、调整选区和眼色，生成并预览后点「应用到 TouchCat」。工坊内置于应用，离线运行，源自 [Solstica 的照片贴图工坊](https://github.com/Solstica/CatCursorNew#照片贴图工坊)。也可以试用[公开样例](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254/examples)。
 2. 在 TouchCat 预览区打开选宠，选「导入照片猫贴图 (.cattex)」。支持 CATUV101 的六区贴图和左右独立眼色。选内置物种即可恢复普通毛色。换肤前可先在角色库用加号保存照片猫。
 3. 含照片猫的角色库会导出 ZIP，内含角色清单和去重后的贴图，换手机后可直接导入。分享前请确认愿意公开贴图中的猫咪花纹。应用不会索取制作贴图时的原始照片。
 

@@ -12,6 +12,7 @@
     <string name="pet_hero">英雄效果</string>
     <string name="pet_presets">角色库</string>
     <string name="pet_photo">照片猫</string>
+    <string name="pet_photo_studio">照片贴图工坊</string>
     <string name="pet_credits">开源致谢</string>
     <string name="pet_credits_cursor">SpaceX-Vision · 桌面猫与互动设计</string>
     <string name="pet_credits_native">Nemo-TuTu · 原生骨架、动画与绘制</string>
