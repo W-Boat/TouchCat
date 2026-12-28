@@ -56,18 +56,19 @@ private object Portraits {
             cached(look)?.let { return@withLock it }
             val handle = NativeCat.create(320f, 320f)
             try {
-                val pet = createBitmap(224, 224)
-                val toy = createBitmap(224, 224)
+                val pet = createBitmap(480, 480)
+                val toy = createBitmap(480, 480)
                 val info = FloatArray(15)
-                NativeCat.applySettings(handle, CatSettings(coat = look.coat, style = look.style), false)
-                NativeCat.preview(handle, 3, 12f, false, .38f)
+                // Long trails and shadows should not determine the scale of a portrait.
+                NativeCat.applySettings(handle, CatSettings(coat = look.coat, style = look.style.copy(hero = 0)), false)
+                NativeCat.preview(handle, 3, 2f, false, .38f)
                 NativeCat.frame(handle, 1500L, 0f, pet, toy, info)
                 toy.recycle()
                 val scale = pet.width / info[12].coerceAtLeast(1f)
-                val left = (info[7] * scale - 5).toInt().coerceIn(0, pet.width - 1)
-                val top = (info[8] * scale - 5).toInt().coerceIn(0, pet.height - 1)
-                val right = (info[9] * scale + 6).toInt().coerceIn(left + 1, pet.width)
-                val bottom = (info[10] * scale + 6).toInt().coerceIn(top + 1, pet.height)
+                val left = (info[7] * scale - 12).toInt().coerceIn(0, pet.width - 1)
+                val top = (info[8] * scale - 8).toInt().coerceIn(0, pet.height - 1)
+                val right = (info[9] * scale + 15).toInt().coerceIn(left + 1, pet.width)
+                val bottom = (info[10] * scale + 13).toInt().coerceIn(top + 1, pet.height)
                 val crop = android.graphics.Bitmap.createBitmap(pet, left, top, right - left, bottom - top)
                 if (crop !== pet) pet.recycle()
                 crop.asImageBitmap().also { frames.put(look, it) }

@@ -272,8 +272,25 @@ def installed_wallpaper(wide=False):
         sh('input','tap',(x+r)//2,(y+b)//2)
         time.sleep(2)
     assert applied(), 'Live wallpaper not installed'
+    def launcher(name):
+        # The launcher can show its transition snapshot until the first frame
+        # reaches SurfaceFlinger. Wait for actual photo pixels on this visit.
+        start = time.monotonic()
+        for attempt in range(8):
+            capture(name,1.25 if not attempt else .65)
+            with Image.open(out/(name+'.png')) as shot:
+                patch = shot.convert('RGB').crop((180,500,900,1420)).resize((36,46))
+                if wide:
+                    good = sum(any(max(abs(a-b) for a,b in zip(rgb,color)) < 24 for color in STRIPES)
+                               for rgb in patch.getdata())
+                else:
+                    good = sum(g-r>18 and g-b>25 for r,g,b in patch.getdata())
+                if good > 420:
+                    print('Wallpaper ready',name,round(time.monotonic()-start,2),'seconds',flush=True)
+                    return
+        raise AssertionError('First launcher visit never displayed the selected wallpaper: '+name)
     sh('input','keyevent','HOME')
-    capture('12-wallpaper-home',2)
+    launcher('12-wallpaper-home')
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     time.sleep(1)
     sh('input','swipe',750,420,750,1900,260)
@@ -281,7 +298,7 @@ def installed_wallpaper(wide=False):
     tap('Drag the pet')
     capture('12-mode-changed',.8)
     sh('input','keyevent','HOME')
-    capture('12-wallpaper-retained',2)
+    launcher('12-wallpaper-retained')
     assert applied(), 'Switching mode replaced the live wallpaper'
     # The selected garden photo must fill the launcher in both captures. A
     # detached cat and a flat fallback wallpaper would lose the green lawn.

@@ -45,6 +45,7 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
     private val sprites: Program
     private val video by lazy { Program(external = true) }
     private var movieReady = false
+    val backgroundReady get() = picture.width > 0 || movieReady
     val videoMatrix = FloatArray(16)
     val maxTextureSide: Int
 

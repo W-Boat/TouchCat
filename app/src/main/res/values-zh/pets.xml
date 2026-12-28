@@ -36,7 +36,7 @@
     <string name="pet_slot_scarf">围巾</string>
     <string name="pet_slot_neck">领结与颈饰</string>
     <string name="pet_slot_costume">上衣</string>
-    <string name="pet_slot_cape">披风</string>
+    <string name="pet_slot_cape">披风与变身</string>
     <string name="pet_slot_tail">尾饰</string>
     <string name="pet_gear_100">织纹帽</string>
     <string name="pet_gear_101">星纹帽</string>
@@ -44,10 +44,10 @@
     <string name="pet_gear_103">学士帽</string>
     <string name="pet_gear_104">豆荚贝雷帽</string>
     <string name="pet_gear_105">蜜糖王冠</string>
-    <string name="pet_gear_106">夜场高礼帽</string>
-    <string name="pet_gear_107">拼格八角报童帽</string>
-    <string name="pet_gear_108">航海帽</string>
-    <string name="pet_gear_109">羽饰宽檐帽</string>
+    <string name="pet_gear_106">月牙高礼帽</string>
+    <string name="pet_gear_107">格纹报童帽</string>
+    <string name="pet_gear_108">罗盘航海帽</string>
+    <string name="pet_gear_109">翠羽宽檐帽</string>
     <string name="pet_gear_110">琥珀圆框镜</string>
     <string name="pet_gear_111">潮汐护目镜</string>
     <string name="pet_gear_112">莓果墨镜</string>
@@ -68,8 +68,8 @@
     <string name="pet_gear_160">羽翎披风</string>
     <string name="pet_gear_161">暮色披风</string>
     <string name="pet_gear_162">珊瑚披风</string>
-    <string name="pet_gear_163">卷须披风</string>
-    <string name="pet_gear_164">嫩叶披风</string>
+    <string name="pet_gear_163">克苏鲁猫</string>
+    <string name="pet_gear_164">喵喵虫</string>
     <string name="pet_gear_170">流苏尾结</string>
     <string name="pet_gear_171">珠环尾饰</string>
     <string name="pet_gear_172">叶形尾旗</string>

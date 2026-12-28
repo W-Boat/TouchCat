@@ -40,6 +40,8 @@ public:
         uint32_t eyeColor = 0, furColor = 0, accentColor = 0;
         int pattern = 0;
         bool replaceHat = false;
+        int transformation = 0;
+        uint32_t costumeColor = 0;
     };
 
     CatRig() {
@@ -65,6 +67,16 @@ private:
                                : (opts.coat == CatCoat::Calico) ? CALICO_PAL
                                : (opts.coat == CatCoat::Jianzhou) ? JIANZHOU_PAL
                                                                 : BLACK_PAL;
+        if (opts.transformation == 163 && opts.coat == CatCoat::Black) {
+            pal.fur=RGBA::fromHex(0x162438); pal.lid=RGBA::fromHex(0x99ecd2); pal.rim=RGBA::fromHex(0x345269);
+            pal.eye=RGBA::fromHex(0x99ecd2); pal.pupil=RGBA::fromHex(0x0c1327); pal.hasPupil=true;
+        } else if (opts.transformation == 164 && opts.coat == CatCoat::Orange) {
+            // Use the existing tabby surface bands so the larva pattern follows
+            // the spine, limbs and tail even in a curl or a roll.
+            pal.fur=RGBA::fromHex(0xd6e880); pal.lid=RGBA::fromHex(0x475528); pal.rim=RGBA::fromHex(0x85a949);
+            pal.stripe=RGBA::fromHex(opts.costumeColor ? opts.costumeColor : 0x87af45);
+            pal.pupil=RGBA::fromHex(0x303621); pal.eye=RGBA::fromHex(0xfffae0);
+        }
         if (opts.furColor) pal.fur = RGBA::fromHex(opts.furColor);
         if (opts.eyeColor) pal.eye = RGBA::fromHex(opts.eyeColor);
         if (opts.accentColor) pal.stripe = RGBA::fromHex(opts.accentColor);
@@ -272,6 +284,7 @@ private:
         double eyeScale = 1;
         int pattern = 0;
         bool replaceHat = false;
+        bool segmentedTail = false;
         int tailStart = 0, beretStart = -1;
         RootFrame F;
         Vec3 root, pelvis, spine, chest, neck, head, mid, neckCtl, back;
@@ -291,6 +304,7 @@ private:
             return mix(TAIL_R0, TAIL_R1, std::pow(i / TAIL_N, 0.9));
         }
         double radius(double i) const {
+            if (segmentedTail) return (7.4 - i*.3) * (.93+.07*std::cos(i*PI));
             const double t = i / TAIL_N;
             switch (coat) {
                 case CatCoat::RedFox: return 3.1 + 6.9 * std::sin(3.05 * t);
@@ -438,6 +452,7 @@ private:
         res.neck = lerpV(res.neckCtl, f, 0.45);
         res.head = f;
         res.hx = D; res.hy = u; res.hz = k;
+        res.segmentedTail = opts.transformation == 164 && coat == CatCoat::Orange;
         res.back = y.dir(p);
         res.up = e;
         res.sl = A;
@@ -1436,7 +1451,7 @@ private:
             int D = static_cast<int>(std::floor(m));
             Vec3 u = lerpV(rig.tail[D], rig.tail[D + 1], m - D);
             Vec3 k = nrm(sub(rig.tail[D + 1], rig.tail[D]), {0, 1, 0});
-            drawStripeBand(ctx, ringFn(u, k, {0, SE, CE}, SolvedRig::tailR(m), 1.75), 1.25, 10, 2.0, false);
+            drawStripeBand(ctx, ringFn(u, k, {0, SE, CE}, rig.radius(m), 1.75), rig.segmentedTail ? 2.05 : 1.25, 10, 2.0, false);
         }
         ctx.fill();
 
@@ -1448,7 +1463,7 @@ private:
                 int k = std::min(TAIL_N - 1, static_cast<int>(std::floor(u)));
                 Proj2 f = project(lerpV(rig.tail[k], rig.tail[k + 1], u - k));
                 ctx.moveTo(f.x + 3.2, f.y);
-                ctx.arc(f.x, f.y, SolvedRig::tailR(u) + 0.9, 0.0, TAU);
+                ctx.arc(f.x, f.y, rig.radius(u) + 0.9, 0.0, TAU);
             }
             ctx.fill();
         }
@@ -2093,6 +2108,13 @@ private:
                 }
             }
             strokeDecal(ctx, qA, true, EYE_W * mix(1.0, 1.12, c), minW);
+            if (pal.hasPupil && (rig.segmentedTail || rig.coat == CatCoat::Black) && i < .22) {
+                auto light = W.eval(-.34*I,.31*I);
+                if (light.ok) {
+                    ctx.setFillStyle(RGBA::fromHex(0xffffff)); ctx.beginPath();
+                    ctx.arc(light.u,light.v,1.3*rig.eyeScale,0,TAU); ctx.fill();
+                }
+            }
         }
         ctx.setGlobalAlpha(baseAlpha);
 

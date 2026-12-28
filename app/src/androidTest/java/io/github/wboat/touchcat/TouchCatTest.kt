@@ -120,7 +120,7 @@ class TouchCatTest {
             assertTrue(failed.exceptionOrNull() is java.io.IOException)
             assertEquals(saved, context.characters().first())
             context.editCharacters { it.remove(first.id) }
-            assertEquals(11, context.characters().first().characters.size)
+            assertEquals(saved.remove(first.id), context.characters().first())
         } finally {
             context.editCharacters { before }
         }

@@ -46,6 +46,7 @@ internal class WallpaperRenderer(
     private var top = 0
     private var page = Float.NaN
     private var nextFrame = 0L
+    private var waitForImageUntil = 0L
     private var requestedRate = 0f
 
     fun configure(sw: Int, sh: Int, w: Int, h: Int, dpi: Float, x: Int, y: Int,
@@ -74,6 +75,9 @@ internal class WallpaperRenderer(
                 settings?.wallpaperScene != value.wallpaperScene || (gl != null && media == null && hasSource)) {
                 media?.close()
                 media = null
+                // Avoid swapping a bare clear color into the launcher while a local
+                // still is decoding. A slow provider must not hold up the pet indefinitely.
+                waitForImageUntil = if (hasSource && !value.wallpaperVideo) System.nanoTime() + 400_000_000L else 0L
                 if (hasSource) {
                     if (gl == null) reportFailure(value.wallpaperUri) else {
                         media = WallpaperMedia(context, queue, gl, ::schedule, reportFailure).also {
@@ -166,6 +170,10 @@ internal class WallpaperRenderer(
             drawFallback()
         } else {
             media?.latchVideoFrame()
+            if (!gl.backgroundReady && time < waitForImageUntil) {
+                schedule()
+                return@FrameCallback
+            }
             try {
                 gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings, pointer,
                     page, time / 1_000_000L, cap <= 30)

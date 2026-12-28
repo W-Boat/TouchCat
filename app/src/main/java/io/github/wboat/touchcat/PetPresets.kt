@@ -8,10 +8,11 @@ internal val petPresets: List<PetLook> by lazy {
     val chinese = Locale.getDefault().language == "zh"
     val looks = mutableListOf<PetLook>()
     fun look(zh: String, en: String, coat: Int, color: Int, effect: Int, vararg pieces: Int,
-        eyes: Int = 0, ear: Float = 1f, tail: Float = 1f, pattern: Int = 0) {
+        eyes: Int = 0, ear: Float = 1f, tail: Float = 1f, pattern: Int = 0, trim: Int = 0) {
         val gear = MutableList(8) { 0 }
         for (piece in pieces) gear[piece / 10 - 10] = piece
-        val theme = PetStyle(gear = gear, colors = gear.map { if (it == pieces.first()) color else 0 },
+        val colors = gear.map { if (it == pieces.first()) color else if (it != 0) trim else 0 }
+        val theme = PetStyle(gear = gear, colors = colors,
             hero = effect, heroColor = color, strength = 52, cooldownMs = 1200, eyeColor = eyes,
             earScale = ear, tailScale = tail, pattern = pattern)
         val id = "5ee40210-1a90-42e1-8cda-" + (looks.size + 1).toString().padStart(12, '0')
@@ -29,11 +30,11 @@ internal val petPresets: List<PetLook> by lazy {
     look("栗子", "Chestnut", 15, 0xba6437, 0, 100, 120)
     look("火花", "Ember", 16, 0xe56539, 2, 162, 171, tail = 1.13f)
     look("墨雨", "Ink Rain", 17, 0x376567, 5, 102, 132, eyes = 0x844c2e)
-    look("午夜司仪", "Midnight Host", 0, 0x222c4b, 5, 106, 140, eyes = 0xe9b44c, ear = .96f)
-    look("雾巷信使", "Fog Lane Courier", 4, 0x688655, 4, 107, 110)
-    look("潮汐领航员", "Tide Navigator", 6, 0x285680, 1, 108, 151, eyes = 0xa7d6d3)
-    look("云游诗人", "Roving Poet", 8, 0x7d4e79, 3, 109, 160, tail = 1.1f)
-    look("克苏鲁猫", "Cthulhu Cat", 0, 0x248d9a, 1, 163, eyes = 0x87e3d0, tail = 1.12f)
-    look("喵喵虫", "Meowbug", 1, 0x86b852, 4, 164, eyes = 0xd2e679, ear = 1.08f)
+    look("午夜司仪", "Midnight Host", 0, 0x253253, 5, 106, 140, eyes = 0xf7bf52, ear = .96f, trim = 0xc43648)
+    look("雾巷信使", "Fog Lane Courier", 4, 0x728751, 4, 107, 110, trim = 0x724028)
+    look("潮汐领航员", "Tide Navigator", 6, 0x254c75, 1, 108, 151, eyes = 0x4f9aab, trim = 0x30699a)
+    look("云游诗人", "Roving Poet", 8, 0x834979, 3, 109, 160, tail = 1.1f, trim = 0x378980)
+    look("克苏鲁猫", "Cthulhu Cat", 0, 0x21848e, 3, 163, eyes = 0x8ff1cc, tail = 1.12f)
+    look("喵喵虫", "Meowbug", 1, 0x91bf50, 4, 164, eyes = 0xfff8cc, ear = 1.08f)
     looks.toList()
 }
