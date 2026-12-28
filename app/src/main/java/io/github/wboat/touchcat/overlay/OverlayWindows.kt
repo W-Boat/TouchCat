@@ -12,7 +12,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.Display
-import android.view.MotionEvent
 import android.hardware.display.DisplayManager
 import android.view.View
 import android.view.WindowInsets
@@ -37,7 +36,7 @@ internal sealed interface CatSignal {
                      val bounds: Rect? = null, val type: Int = 0, val estimated: Boolean = false) : CatSignal
     data class AtCat(val hold: Boolean, val type: Int = 0) : CatSignal
     data object Pat : CatSignal
-    data class Direct(val action: Int, val x: Float, val y: Float) : CatSignal
+    data class Direct(val action: Int, val x: Float, val y: Float, val targetBounds: Rect? = null) : CatSignal
     data object EndSelection : CatSignal
     data class Progress(val active: Boolean) : CatSignal
 }
@@ -123,12 +122,7 @@ internal class OverlayWindows(
                 // outside notification. It has no reliable cross-app coordinates.
                 catParams.flags = catParams.flags or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
                 val app = context.applicationContext as TouchCatApp
-                cat.setOnTouchListener { _, event ->
-                    if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                        if (!closed && !holding) app.onOutsidePress?.invoke()
-                        true
-                    } else false
-                }
+                cat.outsidePress = { if (!closed && !holding) app.onOutsidePress?.invoke() }
             }
         }
         cat.renderer = Animation(context, screen.width(), screen.height(), density, settings, ::show)

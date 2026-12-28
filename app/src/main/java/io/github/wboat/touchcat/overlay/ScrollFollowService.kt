@@ -187,6 +187,7 @@ class ScrollFollowService : AccessibilityService() {
             TYPE_VIEW_SCROLLED -> scroll(event, pkg, dispatch)
             TYPE_WINDOW_CONTENT_CHANGED, TYPE_VIEW_SELECTED, TYPE_VIEW_FOCUSED, TYPE_VIEW_TARGETED_BY_SCROLL ->
                 observeHint(event, pkg, dispatch)
+            else -> return
         }
     }
 
@@ -232,7 +233,9 @@ class ScrollFollowService : AccessibilityService() {
         }) { located ->
             val point = located.point
             if (type == TYPE_VIEW_TARGETED_BY_SCROLL) {
-                if (at > maxOf(lastAction, lastScroll)) dispatch(CatSignal.Direct(Gesture.TRACK, point.x, point.y))
+                if (at > maxOf(lastAction, lastScroll)) {
+                    dispatch(CatSignal.Direct(Gesture.TRACK, point.x, point.y, located.bounds))
+                }
                 return@query
             }
             nearby = located

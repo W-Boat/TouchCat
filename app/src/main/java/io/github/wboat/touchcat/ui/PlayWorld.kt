@@ -73,7 +73,11 @@ internal fun PlayWorld(scene: Int, saving: Boolean) {
     LaunchedEffect(art, lifecycle, saving) {
         if (saving) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val interval = when (art.scene) { 1 -> 40L; 2 -> 50L; else -> 100L }
+            val interval = when (art.scene) {
+                1 -> 40L
+                2 -> 50L
+                else -> 100L
+            }
             var previous = SystemClock.uptimeMillis()
             while (isActive) {
                 delay(interval)
@@ -106,13 +110,17 @@ internal fun PlayWorld(scene: Int, saving: Boolean) {
 // Both passes share the illustrated coordinate system. Turn the whole top-down world
 // in landscape and keep both banks in view on short, almost square displays.
 private inline fun DrawScope.inWorld(scene: Int, draw: DrawScope.() -> Unit) {
-    val scale = maxOf(size.minDimension / 1440f, size.maxDimension / 2880f)
-    val along = if (scene == 0) scale else minOf(scale, size.maxDimension / 2040f)
+    val across = maxOf(size.minDimension / 1440f, size.maxDimension / 2880f)
+    val along = if (scene == 0) across else minOf(across, size.maxDimension / 2040f)
+    if (along == 0f) return
+    // On 16:10 screens favor the moon while keeping the lower fish in the frame.
+    val trim = 1440f - size.maxDimension / (2f * along)
+    val lift = if (scene == 2) minOf(trim - 130f, 418f - trim).coerceAtLeast(0f) else 0f
     withTransform({
         translate(center.x, center.y)
         if (size.width > size.height) rotate(90f, Offset.Zero)
-        scale(scale, along, Offset.Zero)
-        translate(-720f, -1440f)
+        scale(across, along, Offset.Zero)
+        translate(-720f, -1440f + lift)
     }, draw)
 }
 
@@ -219,29 +227,29 @@ private class WorldDetails {
 
     fun DrawScope.pond(t: Float) {
         val phase = .244f * t + .15f * sin(.53f * t) + .93f
-        koi(t, phase, 630f, 1f, Color(0xFFF56A39))
-        koi(t + 1.7f, phase + 2.94f, 630f, .67f, Color(0xFFEFB339))
-        koi(t + 3.4f, .208f * t + 3.88f, 2280f, 1.1f, Color(0xFFE8573C))
+        koi(t, phase, Offset(714f, 630f), 1f, Color(0xFFF56A39))
+        koi(t + 1.7f, phase + 2.94f, Offset(714f, 630f), .67f, Color(0xFFEFB339))
+        koi(t + 3.4f, .208f * t + 3.88f, Offset(653f, 2270f), 1.1f, Color(0xFFE8573C))
         repeat(3) { i ->
             val f = (t * .25f + i / 3f) % 1f
             drawCircle(Color(0xFFDAF5F5), 109f + f * 141f, Offset(891f, 274f),
                 alpha = .37f * sin(f * 3.14159f), style = ripple)
         }
         repeat(13) { i ->
-            val phase = i * 7.81f + .73f * t
-            val p = Offset(96f + (i * 773 % 1268) + 74f * sin(phase),
-                (if (i % 2 == 0) 315f else 2066f) + (i * 197 % 601) + 76f * cos(phase * .77f))
-            val glow = .55f + .45f * sin(phase * 2.3f + i)
+            val drift = i * 7.81f + .73f * t
+            val p = Offset(96f + (i * 773 % 1268) + 74f * sin(drift),
+                (if (i % 2 == 0) 315f else 2066f) + (i * 197 % 601) + 76f * cos(drift * .77f))
+            val glow = .55f + .45f * sin(drift * 2.3f + i)
             drawCircle(Color(0xFFFFDF66), 16f + 6f * glow, p, alpha = .12f * glow)
             drawCircle(Color(0xFFFFEF73), 10f, p, alpha = .28f * glow)
             drawCircle(cream, 4.6f, p, alpha = glow)
         }
     }
 
-    private fun DrawScope.koi(t: Float, phase: Float, cy: Float, k: Float, color: Color) {
+    private fun DrawScope.koi(t: Float, phase: Float, origin: Offset, k: Float, color: Color) {
         // Tangent to the swim path. The tail follows the spine with a phase lag.
-        val x = 714f + 294f * cos(phase)
-        val y = cy + 104f * sin(phase)
+        val x = origin.x + 294f * cos(phase)
+        val y = origin.y + 104f * sin(phase)
         val angle = atan2(104f * cos(phase), -294f * sin(phase)) * 57.296f
         val wave = t * 4.7f + .3f * sin(phase)
         val bend = 13f * sin(wave)

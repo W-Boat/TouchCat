@@ -16,6 +16,7 @@ import io.github.wboat.touchcat.R
 internal open class CatView(context: Context, scale: Float = 1f) : View(context) {
     protected val density = resources.displayMetrics.density * scale
     internal var renderer: Animation? = null
+    internal var outsidePress: (() -> Unit)? = null
     var sprites: Sprites? = null
     var offsetX = 0
     var offsetY = 0
@@ -72,6 +73,14 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
                 (offsetY + height / 2f) / density, SystemClock.uptimeMillis())
         }
         return true
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            outsidePress?.invoke()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

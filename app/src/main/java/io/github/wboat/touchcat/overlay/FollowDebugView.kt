@@ -148,9 +148,13 @@ internal class FollowDebugView(context: Context) : View(context) {
             is CatSignal.Direct -> when (signal.action) {
                 Gesture.MEOW -> R.string.debug_key
                 Gesture.CANCEL, Gesture.RELEASE -> R.string.debug_release
-                Gesture.TRACK -> {
+                Gesture.TRACK -> if (signal.targetBounds != null) {
+                    markBounds(signal.targetBounds)
                     mark(aimX, aimY, R.string.debug_center)
                     R.string.debug_target
+                } else {
+                    mark(aimX, aimY, R.string.debug_position)
+                    R.string.debug_down
                 }
                 else -> {
                     mark(aimX, aimY, R.string.debug_position)

@@ -8,6 +8,7 @@
     <string name="debug_focus">Control focused</string>
     <string name="debug_state">State change</string>
     <string name="debug_click">Tap</string>
+    <string name="debug_down">Touch down</string>
     <string name="debug_no_position">No coordinates</string>
     <string name="debug_estimate">Estimate (%1$d, %2$d) px</string>
     <string name="debug_character">Character (%1$d, %2$d) px</string>

@@ -78,10 +78,24 @@ if [ "$api" = 37 ]; then
             grep -F "uid=$1 operation=NOTIFICATIONS exit=$2" "reports/root-$1.txt"
         }
         probe 2000 77
-        trap 'adb unroot && adb wait-for-device' EXIT
+        # adbd changes transport as it drops privileges. wait-for-device can
+        # return while the old root transport is still briefly visible.
+        restore_shell() {
+            adb unroot || true
+            for attempt in {1..16}; do
+                if timeout 8 adb wait-for-device && [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 2000 ]; then
+                    return 0
+                fi
+                sleep 1
+            done
+            return 1
+        }
+        trap restore_shell EXIT
         adb root
         adb wait-for-device
         probe 0 0
+        restore_shell
+        trap - EXIT
     )
     adb shell appops get "$package" SYSTEM_ALERT_WINDOW | grep -i allow
     adb shell dumpsys package "$package" | grep -F 'android.permission.POST_NOTIFICATIONS: granted=true'

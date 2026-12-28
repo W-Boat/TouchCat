@@ -75,7 +75,11 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
     val clip = when (choice) { 0 -> -1; 1 -> sequence[index]; else -> choice - 2 }
     LaunchedEffect(choice, paused, open, settings.coat) {
         if (choice == 1 && !paused && !open) while (true) {
-            delay(3200L)
+            // Sit, idle, sleep and the dizzy fall have longer native cycles.
+            delay(when (sequence[index]) {
+                0, 3, 6, 11 -> 4150L
+                else -> 3250L
+            })
             index = (index + 1) % sequence.size
         }
     }
@@ -109,6 +113,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
         )
         BoxWithConstraints(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 16.dp)) {
             val spacing = if (maxWidth < 340.dp) 3.dp else 9.dp
+            val maxPanel = (maxHeight * .43f).coerceAtMost(300.dp)
             Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 TooltipBox(text = start) {
                     IconButton(onClick = {
@@ -142,7 +147,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                     modifier = Modifier.size(19.dp), tint = ink)
             }
             AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) {
-                Card(modifier = Modifier.widthIn(max = 390.dp).heightIn(max = (maxHeight * .43f).coerceAtMost(300.dp))) {
+                Card(modifier = Modifier.widthIn(max = 390.dp).heightIn(max = maxPanel)) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         CoatPreference(settings, onSettingsChange)
                         OverlayDropdownPreference(title = stringResource(R.string.studio_clip), items = actions,

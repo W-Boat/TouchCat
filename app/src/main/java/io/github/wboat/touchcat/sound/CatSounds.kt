@@ -1,6 +1,7 @@
 package io.github.wboat.touchcat.sound
 
 import android.app.NotificationManager
+import android.app.Application
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -17,7 +18,7 @@ import kotlin.random.Random
 /** Main-thread handle. The last cat to close releases the shared SoundPool. */
 internal class CatSounds(context: Context) : AutoCloseable {
     private val owner = SoundOwner()
-    private val bank = shared ?: SoundBank(context.applicationContext).also { shared = it }
+    private val bank = shared ?: SoundBank(context.applicationContext as Application).also { shared = it }
 
     init {
         bank.users++
@@ -41,7 +42,7 @@ internal class CatSounds(context: Context) : AutoCloseable {
     }
 }
 
-private class SoundBank(private val context: Context) : SoundMixer.Output {
+private class SoundBank(private val context: Application) : SoundMixer.Output {
     var users = 0 // Main thread only.
     private val latest = AtomicReference<SoundRequest?>()
     private val mixer = SoundMixer(this)

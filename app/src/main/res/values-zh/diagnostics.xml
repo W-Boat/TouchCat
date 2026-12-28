@@ -8,6 +8,7 @@
     <string name="debug_focus">控件获焦</string>
     <string name="debug_state">控件状态变化</string>
     <string name="debug_click">点击</string>
+    <string name="debug_down">按下</string>
     <string name="debug_no_position">无坐标</string>
     <string name="debug_estimate">估算位置 (%1$d, %2$d) px</string>
     <string name="debug_character">选区端点 (%1$d, %2$d) px</string>

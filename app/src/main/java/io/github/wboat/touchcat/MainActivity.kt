@@ -123,15 +123,15 @@ class MainActivity : ComponentActivity() {
 
     // React only to keys delivered to this activity. Leave volume and auto-repeat
     // handling to Android, including when the preview is off screen.
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0 &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) &&
             app.settings.value?.funEnabled == true) {
             val preview = window.decorView.findViewById<PreviewView>(R.id.touchcat_preview)
             if (preview?.renderer != null) preview.renderer?.input(Gesture.MEOW, 0f, 0f, event.eventTime)
             else app.scrollTarget.value?.invoke(CatSignal.Direct(Gesture.MEOW, 0f, 0f))
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
     }
 
     private val holdMs = ViewConfiguration.getLongPressTimeout().toLong()

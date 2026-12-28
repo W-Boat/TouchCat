@@ -115,7 +115,9 @@ internal fun SettingsScreen(
                 Page.STUDIO -> CatStudio(settings, onSettingsChange) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
-                    PlayScene(settings, onSettingsChange) { page = Page.HOME }
+                    // The immersive scene lays out its own insets. Miuix renders the
+                    // coat and action dropdowns in the enclosing Scaffold's popup host.
+                    Scaffold { _ -> PlayScene(settings, onSettingsChange) { page = Page.HOME } }
                 }
                 Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
                     scrollConnected, openAccessibility, applyWallpaper, selectMedia, testing, testEvents, listState, { next ->
