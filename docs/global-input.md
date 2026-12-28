@@ -14,11 +14,22 @@
 
 点击标签后，部分应用还会上报由程序产生的横向翻页。以 [Android 15 系统时钟的事件记录](https://github.com/W-Boat/TouchCat/actions/runs/52168678039/job/161318376678)为例，点击和选中事件同一时刻到达，196 毫秒后 `android.view.ViewGroup` 报告横移 1080 像素，最大滚动距离字段却为 0。另一次翻页分两次报告了 2085 和 75 像素的位移。
 
-TouchCat 先计算列表的位移，再根据窗口、选中事件、方向和时间判断是否为自动翻页。连续横移中相邻两次通知间隔不超过 360 毫秒时，猫可保留点击目标，最长到点击后 950 毫秒。纵向滚动仍然生效。紧接着点标签又主动横滑时，猫也可能暂时留在标签上。
+TouchCat 先计算列表的位移，再根据窗口、选中事件、方向和时间判断是否为自动翻页。连续横移中相邻两次通知间隔不超过 360 毫秒时，猫可保留点击目标，通常到点击后 950 毫秒为止。0.6.0 还处理只报选中的标签。只有选中后接近整屏的横向移动或恰好补齐整页的尾帧才可延长至 1.25 秒。纵向滚动仍然生效。紧接着点标签又主动横滑时，猫也可能暂时留在标签上。
 
 下文讨论的是其他应用继续正常操作时，猫能否精确追踪指尖。[Android 对 onMotionEvent 的说明](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))指出，服务订阅的输入来源会停止向系统其余部分传递。因此本版未订阅触屏原始事件。更完整的同步跟手仍需要受系统支持的输入接口。
 
 0.2.0 已接入可选的 [Root 与 Shizuku 权限管理](../README.md#权限管理)。它们能验证执行身份并为 TouchCat 单独申请悬浮窗和通知。应用只在用户选中操作后调用，未接入跨应用输入读取。下文比较的是被动跟手能力。
+
+## 0.6.0 的事件判断与调试
+
+| 依据 | 实现和边界 |
+| --- | --- |
+| [TalkBack 的滚动解释器](https://github.com/google/talkback/blob/229212fdf5842191d0a93fc95d9ca1423b346866/utils/src/main/java/com/google/android/accessibility/utils/input/ScrollEventInterpreter.java#L207-L259) 和 [WebView 可滚动性判断](https://github.com/google/talkback/blob/229212fdf5842191d0a93fc95d9ca1423b346866/utils/src/main/java/com/google/android/accessibility/utils/AccessibilityNodeInfoUtils.java#L1855-L1871) | 优先使用滚动增量。只报告子树变化时核对滚动能力，比较绝对位置、有效可见区间和行边界。单纯重绘和最后一行变化不触发滚动。缺少方向的首帧最多等 140 毫秒。 |
+| [Compose 的勾选通知](https://github.com/androidx/androidx/blob/81a15b38f0c76e5c8f3c242ba72e4bcda1daaa32/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/platform/AndroidComposeViewAccessibilityDelegateCompat.android.kt#L2913-L2927) 和 [Chromium 的虚拟节点](https://github.com/chromium/chromium/blob/2491f919e93b1e82e267cd84d94f78a81f88ae8e/content/public/android/java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityImpl.java#L2612-L2667) | 处理独立的勾选、选中与状态变化，合并同一控件连续发出的焦点和点击事件。缺少选区索引时读取选区偏移，过滤空选区及插入光标。 |
+| [GKD 的事件生命周期](https://github.com/gkd-kit/gkd/blob/301e7e0a2aeb6ede954dcb93dbf53e56ae45a57d/gkd-app/src/androidMain/kotlin/li/gkd/app/matching/input/A11yEvent.kt#L29-L75) | 使用短时事件副本，点击和选区查询与列表抽样分开。缺少源节点时延迟 32 毫秒重试一次。超过 850 毫秒的旧事件及已失效的结果丢弃。 |
+| [HomeBar](https://github.com/h28716331-netizen/HomeBar) 和 [Android 15 InputDispatcher](https://android.googlesource.com/platform/frameworks/native/+/android-15.0.0_r1/services/inputflinger/dispatcher/InputDispatcher.cpp) | 只在开启「空白处拍爪」时为穿透猫窗加 `FLAG_WATCH_OUTSIDE_TOUCH`，只判断 `ACTION_OUTSIDE`。跨 UID 的坐标无效。等待 310 毫秒给控件事件优先权。核对前台窗口、锁屏、名单与输入焦点，系统键盘可见或目标不明确时丢弃。按下与之后的长按不能完全区分。 |
+
+调试窗口与猫窗都使用 `FLAG_NOT_TOUCHABLE` 和 `FLAG_NOT_FOCUSABLE`。在 Android 12 及以上按[多窗口合成不透明度](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_NOT_TOUCHABLE)分配额度。出帧率统计每秒交给悬浮猫视图的完整帧，不代表屏幕刷新率或其他应用的帧率。调试标记只反映已派发给猫的操作，不改变系统无障碍焦点，也不请求 TalkBack。屏幕上显示的控件中心、字符边界与估算点都可能偏离实际指尖。
 
 ## 什么才算被动跟手
 
