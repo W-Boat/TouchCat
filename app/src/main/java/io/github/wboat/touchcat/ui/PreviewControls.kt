@@ -1,6 +1,9 @@
 package io.github.wboat.touchcat.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,12 +57,12 @@ internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit, pr
                 OverlayIconDropdownMenu(
                     entry = DropdownEntry(coats.mapIndexed { index, coat ->
                         DropdownItem(text = coat, selected = index == settings.coat,
-                            onClick = { change(settings.copy(coat = index)) })
+                            onClick = { if (index in coats.indices) change(settings.copy(coat = index)) })
                     }),
                     minWidth = 48.dp, minHeight = 48.dp,
                 ) {
                     Icon(MiuixIcons.Theme, contentDescription = coatLabel,
-                        modifier = Modifier.size(26.dp).semantics { stateDescription = coats[settings.coat] })
+                        modifier = Modifier.size(26.dp).semantics { stateDescription = coats.getOrElse(settings.coat) { coats.firstOrNull() ?: "" } })
                 }
             }
             if (expanded) {
@@ -72,7 +75,7 @@ internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit, pr
                 )
             } else {
                 Text(
-                    text = stringResource(when {
+                    text = if (settings.toy >= 4) stringArrayResource(R.array.toy_gestures)[settings.toy] else stringResource(when {
                         settings.yarnToy -> R.string.yarn_drag
                         settings.yarn -> R.string.settings_gestures_yarn
                         else -> R.string.settings_gestures
@@ -83,10 +86,11 @@ internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit, pr
                     textAlign = TextAlign.Center,
                 )
             }
+            if (!expanded) InviteAction(settings, change)
             IconAction(if (expanded) MiuixIcons.Basic.Close else MiuixIcons.Tune,
                 if (expanded) R.string.settings_close else R.string.preview_adjust) { expanded = !expanded }
         }
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(visible = expanded, enter = expandVertically(tween(180)), exit = shrinkVertically(tween(160))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (tab == 0) {

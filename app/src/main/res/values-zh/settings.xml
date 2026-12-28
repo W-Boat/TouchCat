@@ -3,7 +3,7 @@
     <string name="settings_gestures">轻点拍爪，滑动逗猫</string>
     <string name="settings_overlay">悬浮猫</string>
     <string name="settings_appearance">外观</string>
-    <string name="settings_coat">猫咪花色</string>
+    <string name="settings_coat">物种</string>
     <string-array name="settings_coats">
         <item>黑猫</item>
         <item>橘猫</item>
@@ -15,6 +15,14 @@
         <item>暹罗</item>
         <item>奶牛猫</item>
         <item>烟灰猫</item>
+        <item>棕狗</item>
+        <item>巴哥</item>
+        <item>腊肠</item>
+        <item>金毛</item>
+        <item>灰兔</item>
+        <item>金丝熊</item>
+        <item>赤狐</item>
+        <item>小熊</item>
     </string-array>
     <string name="settings_size">猫咪大小  %1$d%%</string>
     <string name="size_reset">恢复默认大小</string>
@@ -40,13 +48,18 @@
         <item>踩奶</item><item>仰头扑虫</item><item>打哈欠</item>
     </string-array>
     <string name="settings_play">互动</string>
+    <string name="studio_call">叫一声</string>
     <string name="settings_toy">玩具</string>
     <string-array name="settings_toys">
         <item>弹性逗猫棒</item>
         <item>直杆逗猫棒</item>
         <item>小红点</item>
         <item>毛线球</item>
+        <item>发条鼠</item><item>羽毛</item><item>毛绒鱼</item><item>弹球</item>
+        <item>蝴蝶</item><item>泡泡</item><item>飞盘</item><item>纸箱</item>
     </string-array>
+    <string name="toy_auto">空闲时主动追玩具</string>
+    <string name="toy_energy">玩具活跃度</string>
     <string name="settings_yarn">长按推毛线球</string>
     <string name="yarn_drag">按住拖动毛线球，松手抛出</string>
     <string name="settings_fun">趣味动作</string>

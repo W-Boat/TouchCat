@@ -156,6 +156,39 @@ internal class SoundMixerTest : SoundMixer.Output {
         assertEquals(group + group, played)
     }
 
+    @Test fun eachAnimalUsesItsOwnVoiceAndContactWithoutACatPurr() {
+        for (coat in 10..17) {
+            request(4, coat)
+            mixer.loaded(loaded.size, true)
+            time += 2500
+            request(1, coat)
+            mixer.loaded(loaded.size, true)
+            time += 2500
+            request(5, coat)
+        }
+        assertEquals(16, played.size)
+        assertEquals(16, played.map { it.first }.distinct().size)
+        assertTrue(played.none { it.first in Effect.entries.take(7) })
+    }
+
+    @Test fun guestRepliesDuringHostCooldownButCannotFloodTheMixer() {
+        request(4, 16)
+        mixer.loaded(1, true)
+        time += 1200
+        mixer.request(SoundRequest(pet, 4, 14, 50, time, respond = true))
+        mixer.loaded(2, true)
+        time += 170
+        mixer.request(SoundRequest(pet, 4, 15, 50, time, respond = true))
+        assertEquals(listOf(Effect.Fox, Effect.Rabbit), loaded)
+        assertEquals(.385f, played.last().second, .001f)
+    }
+
+    @Test fun voiceMutedLeavesOnlyTheQuietPawOnSpecialCoats() {
+        mixer.request(SoundRequest(pet, 1, 4, 37, time, voiceVolume = 0))
+        mixer.loaded(1, true)
+        assertEquals(listOf(Effect.Paw to .37f), played)
+    }
+
     @Test fun surfacesShareRateLimitsAndClosingOneOnlyStopsItsStreams() {
         val other = SoundOwner()
         request(7)

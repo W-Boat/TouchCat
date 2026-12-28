@@ -17,6 +17,7 @@ import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
@@ -26,8 +27,18 @@ import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.MainActivity
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.TouchCatApp
+import io.github.wboat.touchcat.VisitMode
+import io.github.wboat.touchcat.runtime.NotificationAction
+import io.github.wboat.touchcat.runtime.NotificationAction.INVITE
+import io.github.wboat.touchcat.runtime.NotificationAction.PAUSE
+import io.github.wboat.touchcat.runtime.NotificationAction.RESUME
+import io.github.wboat.touchcat.runtime.NotificationAction.STOP
+import io.github.wboat.touchcat.runtime.ScrollReconnect
+import io.github.wboat.touchcat.runtime.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -40,6 +51,12 @@ class CatService : Service() {
     private var started = false
     private var paused = false
     private var screenOff = false
+    private val reconnect = ScrollReconnect()
+    private var accessTimeout: Job? = null
+    private var retry: Job? = null
+    private var failures = 0
+    private var lastLoss = 0L
+    private var canInvite = false
     private val ops by lazy { requireNotNull(getSystemService(AppOpsManager::class.java)) }
     private val permissionListener = AppOpsManager.OnOpChangedListener { _, _ ->
         scope.launch { if (!Settings.canDrawOverlays(this@CatService)) stopCat() }
@@ -54,25 +71,32 @@ class CatService : Service() {
     override fun onBind(intent: Intent) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent == null || intent.action == STOP || !Settings.canDrawOverlays(this)) {
+        val action = intent?.action
+        val restore = intent == null || action == RESTORE
+        if (NotificationAction.shouldStop(action, started, Settings.canDrawOverlays(this)) ||
+            (restore && !started && !Session.mayResume(this, fromBoot = action == RESTORE))) {
             stopCat()
             return START_NOT_STICKY
         }
-        if (intent.action == PAUSE || intent.action == RESUME) {
-            if (!started) {
-                stopSelf()
-                return START_NOT_STICKY
+        if (action == INVITE) {
+            if (!paused && windows != null) app.settings.value?.let {
+                if (it.visits.mode != VisitMode.OFF) app.change(it.copy(visitRequest = SystemClock.uptimeMillis()))
             }
-            paused = intent.action == PAUSE
-            refresh()
-            if (started && (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED)) {
-                getSystemService(NotificationManager::class.java)?.notify(1, createNotification())
-            }
-            return START_NOT_STICKY
+            return if (paused) START_NOT_STICKY else START_STICKY
         }
-        if (started) return START_NOT_STICKY
+        if (action == PAUSE || action == RESUME) {
+            val requestedPause = action == PAUSE
+            if (requestedPause != paused) {
+                paused = requestedPause
+                Session.pause(this, paused)
+                refresh()
+                updateNotification()
+            }
+            return if (paused || !started) START_NOT_STICKY else START_STICKY
+        }
+        if (started) return if (paused) START_NOT_STICKY else START_STICKY
         paused = false
+        canInvite = app.settings.value?.visits?.mode?.let { it != VisitMode.OFF } == true
         val notification = createNotification()
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -94,12 +118,20 @@ class CatService : Service() {
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionListener)
         started = true
+        Session.started(this, restore)
         app.serviceActive.value = true
         scope.launch {
             combine(app.settings, app.settingsVisible, app.scrollConnected) { _, _, _ -> Unit }
                 .collect { refresh() }
         }
-        return START_NOT_STICKY
+        return if (started) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun updateNotification() {
+        if (started && (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            getSystemService(NotificationManager::class.java)?.notify(1, createNotification())
+        }
     }
 
     private fun refresh() {
@@ -107,30 +139,83 @@ class CatService : Service() {
         if (!Settings.canDrawOverlays(this)) return stopCat()
         val settings = app.settings.value
         val scroll = settings?.follow == FollowMode.SCROLL
-        if (settings != null && ((scroll && !app.scrollConnected.value) ||
-                settings.follow == FollowMode.FULLSCREEN || settings.follow == FollowMode.WALLPAPER)) {
-            return stopCat()
+        if (settings?.follow == FollowMode.FULLSCREEN || settings?.follow == FollowMode.WALLPAPER) return stopCat()
+        if (settings != null && canInvite != (settings.visits.mode != VisitMode.OFF)) {
+            canInvite = !canInvite
+            updateNotification()
         }
+        when (reconnect.update(scroll, paused, app.scrollConnected.value, SystemClock.elapsedRealtime())) {
+            ScrollReconnect.Result.EXPIRED -> return fail()
+            ScrollReconnect.Result.WAIT -> {
+                // Reconnection will recreate the window. An older retry would count it twice.
+                cancelWindowRetry()
+                hide()
+                if (accessTimeout == null) {
+                    Session.status.value = Session.status.value.copy(waiting = true)
+                    accessTimeout = scope.launch {
+                        delay(ScrollReconnect.TIMEOUT_MS)
+                        refresh()
+                    }
+                }
+                return
+            }
+            ScrollReconnect.Result.RECOVERED -> recovered()
+            ScrollReconnect.Result.IDLE -> if (accessTimeout != null) {
+                Session.status.value = Session.status.value.copy(waiting = false)
+            }
+        }
+        accessTimeout?.cancel()
+        accessTimeout = null
         if (settings == null || paused || (!scroll && app.settingsVisible.value) || screenOff ||
             getSystemService(PowerManager::class.java)?.isInteractive != true ||
             getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
         ) {
+            if (paused) cancelWindowRetry()
             hide()
             return
         }
+        if (retry != null) return
         if (windows?.scrollMode != scroll || windows?.outsidePress != (scroll && settings.blankTap) ||
             windows?.diagnostics != (scroll && settings.followDebug)) hide()
         if (windows == null) {
             val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-                ?: return fail()
+                ?: return onWindowLost()
             val displayContext = createDisplayContext(display)
             val context = if (Build.VERSION.SDK_INT >= 30) {
                 displayContext.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
             } else displayContext
-            val surface = OverlayWindows(context, settings, ::fail)
+            val surface = try { OverlayWindows(context, settings, ::onWindowLost) }
+                catch (_: WindowManager.InvalidDisplayException) { return onWindowLost() }
+                catch (_: SecurityException) { return fail() }
             windows = surface
             if (scroll) app.scrollTarget.value = surface::follow
         } else windows?.update(settings)
+    }
+
+    private fun recovered() {
+        val status = Session.status.value
+        Session.status.value = status.copy(waiting = false, restores = status.restores + 1)
+    }
+
+    private fun cancelWindowRetry() {
+        retry?.cancel()
+        retry = null
+    }
+
+    private fun onWindowLost() {
+        hide()
+        if (!started || retry != null) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastLoss > 30_000) failures = 0
+        lastLoss = now
+        if (!Settings.canDrawOverlays(this) || failures >= 2) return fail()
+        failures++
+        retry = scope.launch {
+            delay(if (failures == 1) 500L else 2_000L)
+            retry = null
+            refresh()
+            if (windows != null) recovered()
+        }
     }
 
     private fun hide() {
@@ -148,9 +233,11 @@ class CatService : Service() {
     private fun fail() {
         Toast.makeText(this, R.string.overlay_failed, Toast.LENGTH_LONG).show()
         stopCat()
+        Session.status.value = Session.Status(error = true)
     }
 
     private fun stopCat() {
+        Session.disarm(this)
         release()
         stopSelf()
     }
@@ -160,6 +247,11 @@ class CatService : Service() {
         app.eventTest.value = false
         if (started) {
             started = false
+            cancelWindowRetry()
+            accessTimeout?.cancel()
+            accessTimeout = null
+            reconnect.reset()
+            Session.status.value = Session.Status()
             unregisterReceiver(screen)
             ops.stopWatchingMode(permissionListener)
         }
@@ -193,15 +285,18 @@ class CatService : Service() {
             .setShowWhen(false)
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notification),
                 getString(if (paused) R.string.overlay_resume else R.string.overlay_pause), change).build())
+            .apply {
+                if (canInvite && !paused) addAction(Notification.Action.Builder(Icon.createWithResource(this@CatService,
+                    R.drawable.ic_notification), getString(R.string.invite_now), PendingIntent.getService(this@CatService,
+                    3, Intent(this@CatService, CatService::class.java).setAction(INVITE), flags)).build())
+            }
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notification),
                 getString(R.string.overlay_stop), stop).build())
             .build()
     }
 
-    private companion object {
-        const val CHANNEL = "floating_cat"
-        const val STOP = "io.github.wboat.touchcat.STOP"
-        const val PAUSE = "io.github.wboat.touchcat.PAUSE"
-        const val RESUME = "io.github.wboat.touchcat.RESUME"
+    companion object {
+        internal const val RESTORE = "io.github.wboat.touchcat.RESTORE"
+        private const val CHANNEL = "floating_cat"
     }
 }

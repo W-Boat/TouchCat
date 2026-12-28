@@ -134,6 +134,57 @@ def hiss(times, noise):
                           + .3 * teeth(noise(), 6050))
 
 
+# Each entry defines the timing of individual exhalations, then the source pitch,
+# throat resonance, proportion of air noise and the impacts of a paw landing.
+ANIMALS = {
+    'puppy': ([(0, 164, 1.), (208, 116, .62)], 312, 973, .41, [(0, 1.), (20, .62)], 315),
+    'pug': ([(0, 78, .6), (94, 238, 1.)], 178, 765, .80, [(0, 1.), (11, .65), (31, .38)], 255),
+    'dachshund': ([(0, 215, 1.), (236, 85, .43)], 241, 1150, .44, [(0, 1.), (34, .52)], 374),
+    'retriever': ([(0, 312, 1.)], 159, 634, .5, [(0, 1.), (14, .48)], 189),
+    'rabbit': ([(0, 91, .94), (131, 76, .72)], 735, 1770, .23, [(0, .33), (46, 1.)], 228),
+    'hamster': ([(0, 54, .7), (68, 81, 1.), (176, 49, .41)], 1237, 2381, .14, [(0, 1.), (19, .7), (52, .38)], 585),
+    'fox': ([(0, 192, 1.), (253, 128, .7)], 580, 1411, .38, [(0, 1.), (22, .51)], 456),
+    'bear': ([(0, 367, 1.)], 108, 429, .69, [(0, 1.), (31, .58), (60, .26)], 134),
+}
+
+
+def animal(kind, times, noise):
+    steps = kind.endswith('_step')
+    name = kind.removesuffix('_step')
+    pulses, pitch, centre, roughness, impacts, weight = ANIMALS[name]
+    chest, mouth, snout, breath = band(123), band(287), band(472), band(1530)
+    if steps:
+        for t in times:
+            soft = sum(level * impact(t - delay, 27 if weight < 250 else 15) for delay, level in impacts)
+            claw = sum(level * impact(t - delay, 4) for delay, level in impacts)
+            grain = noise()
+            yield (chest(soft * grain, weight + 65 * soft) + .59 * mouth(soft * grain, 320 + weight)
+                   + .32 * snout(claw * grain, 1690 + weight) + .11 * breath(noise() * soft, 3100))
+        return
+
+    phase = drift = bias = 0.
+    for t in times:
+        level = jaw = 0.
+        for start, length, pressure in pulses:
+            u = (t - start) / length
+            if 0 <= u < 1:
+                jaw = curve(u, (0, .06), (.21, 1), (.51, .72), (1, .03))
+                level = pressure * curve(u, (0, 0), (.12, .82), (.27, 1), (.6, .53), (1, 0))
+                break
+        drift += .037 * (noise() - drift)
+        rise = .75 + .58 * jaw + .05 * math.sin(.086 * t) + roughness * drift
+        phase = (phase + math.tau * pitch * rise / RATE) % math.tau
+        voice = sum(math.sin(h * phase) / h ** 1.07 for h in range(1, 7))
+        air = noise() * (.37 + jaw) * roughness
+        source = voice * (1 + roughness * .43 * math.sin(.19 * t)) + air
+        tone = (.21 * voice + .62 * chest(source, 1.33 * pitch) + 1.28 * mouth(source, centre * (.7 + .43 * jaw))
+                + .66 * snout(source, centre * 1.73 + 391 * jaw) + .79 * breath(air, 2520 + 718 * jaw))
+        sample = level * math.tanh(tone)
+        # Remove the DC offset introduced by asymmetric glottal pressure and saturation.
+        bias += .018 * (sample - bias)
+        yield sample - bias
+
+
 def render(kind, ms, target_db):
     rng = Random('touchcat:' + kind)
     times = [1000 * i / RATE for i in range(ms * RATE // 1000)]
@@ -147,8 +198,10 @@ def render(kind, ms, target_db):
         signal = call(kind, times, noise)
     elif kind == 'purr':
         signal = purr(times, noise)
-    else:
+    elif kind == 'hiss':
         signal = hiss(times, noise)
+    else:
+        signal = animal(kind, times, noise)
 
     # Set loudness first, then preserve headroom even for sharp transients.
     samples = [x * curve(t, (0, 0), (2, 1), (ms - 14, 1), (ms - 1, 0))
@@ -160,7 +213,7 @@ def render(kind, ms, target_db):
     mean = sum(pcm) / len(pcm) / 32768
     db = 10 * math.log10(sum(x * x for x in pcm) / len(pcm) / 32768 ** 2)
     if pcm[0] or pcm[-1] or abs(mean) > .001 or peak > .451 or not -34 < db < -18:
-        raise ValueError(f'Invalid waveform for {kind}')
+        raise ValueError(f'Invalid waveform for {kind}: {peak=}, {mean=}, {db=}')
     print(f'{kind:6} {ms:3} ms  peak {peak:.3f}  RMS {db:5.1f} dBFS  DC {mean:+.6f}')
     out = io.BytesIO()
     with wave.open(out, 'wb') as wav:
@@ -175,13 +228,16 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if not args.check:
         RAW.mkdir(parents=True, exist_ok=True)
-    for name, duration, dbfs in [('paw', 121, -23), ('roll', 306, -26), ('yarn', 270, -24),
-                                 ('meow', 590, -23), ('purr', 952, -21), ('hiss', 379, -29),
-                                 ('chirp', 241, -25)]:
+    effects = [('paw', 121, -23), ('roll', 306, -26), ('yarn', 270, -24),
+               ('meow', 590, -23), ('purr', 952, -21), ('hiss', 379, -29), ('chirp', 241, -25)]
+    for name, (pulses, *_) in ANIMALS.items():
+        duration = max(start + length for start, length, _ in pulses) + 6
+        effects += [(name, duration, -27 if name in ('hamster', 'rabbit') else -24), (name + '_step', 155, -27)]
+    for name, duration, dbfs in effects:
         path = RAW / f'cat_{name}.wav'
         data = render(name, duration, dbfs)
         if args.check:
             if not path.exists() or path.read_bytes() != data:
                 raise SystemExit(f'Regenerate {path.name} with python tools/cat_sounds.py')
-        else:
+        elif not path.exists() or path.read_bytes() != data:
             path.write_bytes(data)

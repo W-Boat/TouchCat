@@ -61,7 +61,10 @@ class PreviewOnlyTest {
     }
 }
 
-private val savedSettings = CatSettings(coat = 5, size = 132.75f, toy = 2, yarn = false, funEnabled = false,
+private val savedSettings = CatSettings(coat = 16, size = 132.75f, toy = 11, yarn = false, funEnabled = false,
+    visits = VisitSettings(mode = VisitMode.MANUAL, preferred = 13, limit = 3, relay = false, stay = true),
+    style = PetStyle(gear = listOf(101, 0, 0, 130, 0, 0, 0, 0), hero = 6, eyeColor = 0x0046cb,
+        earScale = 1.16f, headScale = 1.1f, pattern = 3), voiceVolume = 40, actionVolume = 56,
     sounds = true, volume = 27, blankTap = true, powerSaving = true, scene = 2, followDebug = true, reactions = 7,
     showCursor = true, drawWhenCovered = true, windowOpacity = 40, scrollOpacity = 58, wallpaperOpacity = 78, playOpacity = 91)
 

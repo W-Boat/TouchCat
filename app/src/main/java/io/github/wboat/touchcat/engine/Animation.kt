@@ -11,6 +11,7 @@ import android.os.Process
 import android.view.Choreographer
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.sound.CatSounds
 import kotlin.math.roundToInt
 
@@ -22,6 +23,18 @@ internal class Sprites(sidePx: Int) {
     val catBounds = RectF()
     val toyBounds = RectF()
     val touchBounds = RectF()
+    class Friend(side: Int) {
+        val bitmap = createBitmap(side, side)
+        val bounds = RectF()
+        var alpha = 0f
+        var coat = -1
+    }
+    val friends = arrayOfNulls<Friend>(4)
+    var guestCount = 0
+    var reply = -1
+    var powerLimit = 240
+    var activeVisit = false
+    var owner = -1
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     fun place(density: Float) {
@@ -37,11 +50,39 @@ internal class Sprites(sidePx: Int) {
     }
 
     fun draw(canvas: Canvas, opacity: Int = 100) {
+        drawGuests(canvas, opacity)
         if (info[6] == 0f) drawToy(canvas)
         paint.alpha = (opacity * 255 + 50) / 100
         canvas.drawBitmap(cat, null, catBounds, paint)
         paint.alpha = 255
         if (info[6] != 0f) drawToy(canvas)
+    }
+
+    fun visitors(handle: Long, visit: Visits, density: Float) {
+        guestCount = 0
+        reply = visit.reply
+        activeVisit = false
+        for (g in visit.guests) {
+            if (g.opacity <= 0f) continue
+            val index = guestCount++
+            val image = friends[index] ?: Friend((140 * density).roundToInt().coerceIn(96, 320)).also { friends[index] = it }
+            image.alpha = g.opacity
+            image.coat = g.coat
+            val half = g.size * .5f
+            image.bounds.set((g.x - half) * density, (g.y - half) * density,
+                (g.x + half) * density, (g.y + half) * density)
+            if (g.clip != 3 && g.clip != 6) activeVisit = true
+            NativeCat.guest(handle, g.coat, g.clip, g.phase, g.yaw, image.bitmap)
+        }
+    }
+
+    fun drawGuests(canvas: Canvas, opacity: Int) {
+        for (i in 0 until guestCount) {
+            val image = friends[i] ?: continue
+            paint.alpha = (image.alpha * opacity * 2.55f).roundToInt().coerceIn(0, 255)
+            canvas.drawBitmap(image.bitmap, null, image.bounds, paint)
+        }
+        paint.alpha = 255
     }
 
     fun drawToy(canvas: Canvas) {
@@ -74,10 +115,16 @@ internal class Animation(
     private var closed = false
     private var lastFrame = 0L
     private var nextSlowFrame = 0L
-    private var pendingMove = -1
-    private var moveX = 0f
-    private var moveY = 0f
-    private var moveTime = 0L
+    private var delayed = false
+    private var wakeUntil = 0L
+    private var statsStart = 0L
+    private var frameCount = 0
+    private val pacing = FramePacing(context.applicationContext)
+    private val visits = Visits(width, height, initialRequest = initial.visitRequest)
+    private var inStudio = false
+    private var restricted = false
+    private val displayHz = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+        ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.roundToInt()?.coerceIn(24, 240) ?: 60
     // Reuse all three buffers throughout a continuous resize. The native scale,
     // displayed extent and hit bounds travel together in the published frame.
     private val rasterSide = (270 * density).roundToInt().coerceIn(1, 900)
@@ -90,11 +137,13 @@ internal class Animation(
             if (value == field || closed) return
             val prior = field
             field = value
-            dirty = true
-            if (!value.sounds && prior.sounds) audio.stop()
+            wake()
+            if (prior.sounds && (!value.sounds || prior.coat != value.coat ||
+                    value.voiceVolume == 0 && prior.voiceVolume != 0 || value.actionVolume == 0 && prior.actionVolume != 0)) audio.stop()
             if (prior.coat != value.coat || prior.size != value.size || prior.toy != value.toy ||
-                prior.funEnabled != value.funEnabled || prior.reactions != value.reactions) queue.post { configure(value) }
-            if (prior.powerSaving != value.powerSaving) nextSlowFrame = 0L
+                prior.funEnabled != value.funEnabled || prior.reactions != value.reactions ||
+                prior.motion != value.motion || prior.style != value.style || prior.play != value.play ||
+                prior.powerSaving != value.powerSaving || prior.follow != value.follow) queue.post { configure(value) }
         }
 
     init {
@@ -107,39 +156,42 @@ internal class Animation(
 
     private fun configure(s: CatSettings) {
         NativeCat.configure(handle, s.coat, s.size, s.toy, s.funEnabled, s.reactions)
+        with(s.style) {
+            val options = (gear + colors + listOf(hero, strength, cooldownMs, if (reduceFlash) 1 else 0,
+                heroColor, eyeColor, furColor, accentColor, pattern)).toIntArray()
+            NativeCat.customize(handle, options, floatArrayOf(eyeScale, earScale, tailScale, headScale, trail),
+                s.motion.encode(), s.play.encode(), s.powerSaving || restricted, s.follow == FollowMode.SCROLL)
+        }
+    }
+
+    private fun wake() {
+        if (delayed || paused && !busy) {
+            choreographer.removeFrameCallback(this)
+            choreographer.postFrameCallback(this)
+            delayed = false
+        }
+        dirty = true
+        nextSlowFrame = 0L
     }
 
     fun preview(clip: Int, angle: Float, playing: Boolean, seek: Float) {
         if (closed) return
-        paused = !playing
+        wake()
+        paused = clip >= 0 && !playing
         if (paused) audio.stop()
-        dirty = true
         lastFrame = 0L
-        queue.post { NativeCat.preview(handle, clip, angle, playing, seek) }
+        queue.post {
+            inStudio = clip >= 0
+            visits.reset()
+            NativeCat.preview(handle, clip, angle, playing, seek)
+        }
     }
 
     fun input(action: Int, x: Float, y: Float, time: Long) {
-        if (closed) return
-        // Keep the newest location when input is faster than presentation. Drain it
-        // before ordered actions so a quick flick cannot arrive after its release.
-        if (action == Gesture.MOVE || action == Gesture.TRACK) {
-            pendingMove = action
-            moveX = x
-            moveY = y
-            moveTime = time
-            return
-        }
-        drainMove()
-        send(action, x, y, time)
-    }
-
-    private fun drainMove() {
-        if (pendingMove < 0) return
-        send(pendingMove, moveX, moveY, moveTime)
-        pendingMove = -1
-    }
-
-    private fun send(action: Int, x: Float, y: Float, time: Long) {
+        if (closed || !x.isFinite() || !y.isFinite()) return
+        // Preserve historical samples and their event clock, including reversals inside a vsync.
+        if (time > wakeUntil) wake()
+        wakeUntil = time + 850
         queue.post {
             // Scroll arguments are signed distances, not a location on the play surface.
             if (action == Gesture.SCROLL) NativeCat.input(handle, action, x, y, time)
@@ -149,7 +201,7 @@ internal class Animation(
 
     override fun doFrame(frameTimeNanos: Long) {
         if (closed) return
-        choreographer.postFrameCallback(this)
+        delayed = false
         // Publish before this vsync's traversal. Leave one full display interval between
         // retiring a bitmap and handing it back to the rasterizer.
         ready?.let { frame ->
@@ -159,30 +211,80 @@ internal class Animation(
             retired = front
             front = frame
             val cue = frame.info[11].toInt()
-            if (cue > 0 && settings.sounds && !paused) audio.play(cue, settings.coat, settings.volume)
+            if (settings.sounds && !paused && frame.owner == settings.coat) {
+                val voice = settings.volume * settings.voiceVolume / 100
+                val volume = if (cue >= 4) voice else settings.volume * settings.actionVolume / 100
+                if (frame.reply >= 0 && voice > 0 && settings.visits.mode != io.github.wboat.touchcat.VisitMode.OFF) {
+                    audio.play(4, frame.reply, voice, respond = true)
+                } else if (cue > 0 && volume > 0) audio.play(cue, frame.owner, volume, voiceVolume = voice)
+            }
+            if (statsStart == 0L) statsStart = frameTimeNanos
+            frameCount++
+            if (frameTimeNanos - statsStart >= 1_000_000_000L) {
+                FrameStats.fps = (frameCount * 1e9 / (frameTimeNanos - statsStart)).roundToInt()
+                statsStart = frameTimeNanos
+                frameCount = 0
+            }
             present(frame)
         }
         if (closed) return
-        if (busy || (paused && !dirty)) return
+        if (busy) { choreographer.postFrameCallback(this); return }
+        if (paused && !dirty) return
         val now = frameTimeNanos / 1_000_000L
-        if (settings.powerSaving) {
-            if (frameTimeNanos + 500_000L < nextSlowFrame) return
-            val interval = 1_000_000_000L / 30
+        val current = front
+        val cap = minOf(current?.powerLimit ?: 240, if (settings.powerSaving) 30 else 240)
+        val target = when {
+            now < wakeUntil || current == null || current.info[5] < 1f -> cap
+            current.activeVisit -> minOf(cap, 30)
+            current.info[5] < 2f -> minOf(cap, 45)
+            current.info[14] == 6f -> minOf(cap, if (cap <= 30) 5 else 10)
+            else -> minOf(cap, if (cap <= 30) 15 else 24)
+        }
+        FrameStats.targetFps = minOf(target, displayHz)
+        if (target < 240) {
+            if (frameTimeNanos + 500_000L < nextSlowFrame) {
+                val wait = (nextSlowFrame - frameTimeNanos) / 1_000_000L - 1000 / displayHz
+                delayed = wait > 0
+                if (delayed) choreographer.postFrameCallbackDelayed(this, wait) else choreographer.postFrameCallback(this)
+                return
+            }
+            val interval = 1_000_000_000L / target
             nextSlowFrame = if (nextSlowFrame == 0L || frameTimeNanos - nextSlowFrame >= interval)
                 frameTimeNanos + interval else nextSlowFrame + interval
-        } else nextSlowFrame = 0L // Always use the current display's vsync during motion.
+        } else nextSlowFrame = 0L
         val dt = if (lastFrame == 0L) 1f / 60f else
-            (frameTimeNanos - lastFrame).coerceIn(1L, 120_000_000L) / 1_000_000_000f
+            (frameTimeNanos - lastFrame).coerceIn(1L, 200_000_000L) / 1_000_000_000f
         lastFrame = frameTimeNanos
         busy = true
         dirty = false
         val spare = back
         back = null
-        drainMove()
+        val value = settings
+        choreographer.postFrameCallback(this)
         queue.post {
             val frame = spare ?: Sprites(rasterSide)
+            frame.owner = value.coat
+            frame.powerLimit = pacing.limit(now)
+            if (restricted != (frame.powerLimit <= 30)) {
+                restricted = !restricted
+                configure(value)
+            }
             NativeCat.frame(handle, now, dt, frame.cat, frame.toy, frame.info)
             frame.place(density)
+            if (!inStudio) {
+                val toy = frame.info[4] > .1f
+                visits.tick(now, value.coat, value.visits, value.visitRequest,
+                    frame.catBounds.centerX() / density, frame.catBounds.centerY() / density, value.size / 100f,
+                    idle = frame.info[5] >= 1f && value.funEnabled, called = value.funEnabled && frame.info[11] == 4f,
+                    toyX = if (toy) frame.toyBounds.centerX() / density else null,
+                    toyY = if (toy) frame.toyBounds.centerY() / density else null)
+                if (visits.hostCalls) NativeCat.call(handle)
+                frame.visitors(handle, visits, density)
+            } else {
+                frame.reply = -1
+                frame.guestCount = 0
+                frame.activeVisit = false
+            }
             ready = frame
         }
     }
@@ -209,10 +311,10 @@ private class AnimationAudio(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var player: CatSounds? = null
 
-    fun play(cue: Int, coat: Int, volume: Int) {
+    fun play(cue: Int, coat: Int, volume: Int, respond: Boolean = false, voiceVolume: Int = volume) {
         main.post {
             val sound = player ?: CatSounds(context).also { player = it }
-            sound.play(cue, coat, volume)
+            sound.play(cue, coat, volume, respond, voiceVolume)
         }
     }
 

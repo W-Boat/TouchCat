@@ -76,6 +76,7 @@ class CatWallpaper : WallpaperService() {
                     if (next?.size != settings?.size || next?.yarn != settings?.yarn || next?.toy != settings?.toy) cancelInput()
                     settings = next
                     input.allowYarn = next?.yarn == true
+                    input.sensitivity = next?.motion?.sensitivity ?: 1f
                     refresh()
                 }
             }
@@ -143,7 +144,13 @@ class CatWallpaper : WallpaperService() {
             val x = (event.getX(i) - left) / density
             val y = (event.getY(i) - top) / density
             when (action) {
-                MotionEvent.ACTION_MOVE -> input.move(x, y, event.eventTime)
+                MotionEvent.ACTION_MOVE -> {
+                    for (h in (event.historySize - 16).coerceAtLeast(0) until event.historySize) {
+                        input.move((event.getHistoricalX(i, h) - left) / density,
+                            (event.getHistoricalY(i, h) - top) / density, event.getHistoricalEventTime(h))
+                    }
+                    input.move(x, y, event.eventTime)
+                }
                 MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> if (event.actionIndex == i) {
                     handler.removeCallbacks(hold)
                     input.up(x, y, event.eventTime)

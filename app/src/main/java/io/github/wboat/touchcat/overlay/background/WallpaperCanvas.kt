@@ -29,6 +29,7 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
     private val movie = Texture(GL_TEXTURE_EXTERNAL_OES)
     private val cat = Texture(GL.GL_TEXTURE_2D)
     private val toy = Texture(GL.GL_TEXTURE_2D)
+    private val guests = Array(4) { Texture(GL.GL_TEXTURE_2D) }
     private val arrow = Texture(GL.GL_TEXTURE_2D)
     private var arrowBitmap: Bitmap? = null
     private val sprites: Program
@@ -114,8 +115,14 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
             fun drawSprite(texture: Texture, rect: RectF, opacity: Float) {
                 sprites.blit(texture, x + rect.left, y + rect.top, rect.width(), rect.height(), opacity)
             }
+            val opacity = (settings?.wallpaperOpacity ?: 100) / 100f
+            for (i in 0 until frame.guestCount) {
+                val guest = frame.friends[i] ?: continue
+                if (changed) guests[i].upload(guest.bitmap)
+                drawSprite(guests[i], guest.bounds, guest.alpha * opacity)
+            }
             if (alpha > 0f && frame.info[6] == 0f) drawSprite(toy, frame.toyBounds, alpha)
-            drawSprite(cat, frame.catBounds, (settings?.wallpaperOpacity ?: 100) / 100f)
+            drawSprite(cat, frame.catBounds, opacity)
             if (alpha > 0f && frame.info[6] != 0f) drawSprite(toy, frame.toyBounds, alpha)
         }
         if (pointer != null && pointer.visible) {

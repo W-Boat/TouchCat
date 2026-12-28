@@ -1,0 +1,47 @@
+package io.github.wboat.touchcat
+
+import io.github.wboat.touchcat.profiles.PetLibraryCodec
+
+// Stable native IDs, ordered from head to tail. Zero means use the animal's own color or no gear.
+internal val gearBySlot = listOf(100..105, 110..113, 120..122, 130..132, 140..143, 150..152, 160..162, 170..172)
+
+internal data class PetStyle(
+    val gear: List<Int> = List(8) { 0 },
+    val colors: List<Int> = List(8) { 0 },
+    val hero: Int = 0,
+    val strength: Int = 70,
+    val cooldownMs: Int = 800,
+    val reduceFlash: Boolean = false,
+    val heroColor: Int = 0,
+    val trail: Float = 1f,
+    val eyeScale: Float = 1f,
+    val earScale: Float = 1f,
+    val tailScale: Float = 1f,
+    val headScale: Float = 1f,
+    val eyeColor: Int = 0,
+    val furColor: Int = 0,
+    val accentColor: Int = 0,
+    val pattern: Int = 0,
+) {
+    init {
+        require(gear.size == gearBySlot.size && colors.size == gear.size)
+        require(gear.indices.all { gear[it] == 0 || gear[it] in gearBySlot[it] })
+        require(colors.all { it in 0..0xffffff } && heroColor in 0..0xffffff && eyeColor in 0..0xffffff &&
+            furColor in 0..0xffffff && accentColor in 0..0xffffff)
+        require(hero in 0..6 && strength in 0..100 && cooldownMs in 350..5000 && pattern in 0..3)
+        require(listOf(trail, eyeScale, earScale, tailScale, headScale).all { it in .6f..1.6f })
+    }
+
+    fun encode(): String = PetLibraryCodec.style(this).toString()
+
+    companion object {
+        // A bad local preference must not prevent the rest of the settings from loading.
+        fun decode(text: String): PetStyle = if (text.isBlank()) PetStyle() else try {
+            PetLibraryCodec.decodeStyle(text)
+        } catch (_: IllegalArgumentException) {
+            PetStyle()
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            PetStyle()
+        }
+    }
+}

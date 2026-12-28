@@ -195,12 +195,12 @@ void checkStudio() {
     // Rendering the same held pose detects a clamp to a preset, even on very
     // small slider adjustments and without assuming a particular cat's shape.
     std::vector<std::vector<uint8_t>> seen;
-    for (int coat = 0; coat < 10; ++coat) {
+    for (int coat = 0; coat < 18; ++coat) {
         e.configure(coat, 100, 0, true);
         e.preview(14, 0, false, .42);
         const auto info = draw();
         check(std::abs(info[13] - .42) < .001 && info[11] == 0, "Seek must be silent and exact");
-        check(std::find(seen.begin(), seen.end(), body) == seen.end(), "Duplicate cat");
+        check(std::find(seen.begin(), seen.end(), body) == seen.end(), "Duplicate pet");
         seen.push_back(body);
         draw(.1);
         check(seen.back() == body, "Paused pose moved");
@@ -236,6 +236,91 @@ void checkStudio() {
     check(paw, "No contact sound on a positionless tap");
     e.input(Action::BeginYarn, 200, 180, time);
     check(draw()[11] == 3 && draw()[11] == 0, "Yarn sound should occur once");
+}
+
+// Exercise the exact bridge used by Animation, including independent raster sizes and
+// alternating calls. A stale canvas must never change the next host frame or hit box.
+void checkWardrobe() {
+    using namespace cat;
+    constexpr int side = 164;
+    Canvas2D c;
+    c.resize(side, side);
+    CatRig rig;
+    auto render = [&](Dress d, double yaw, bool burst = false) {
+        c.resetState(); c.clear();
+        CatPose p = CatClips::instance().eval(ClipId::Walk, .39, yaw);
+        p.root.yaw += yaw;
+        Wardrobe w;
+        w.draw(c, rig, p, {82,111,1.,CatCoat::Black,true,{0,0,side,side}},d,1320,1,burst,false);
+        return std::vector<uint32_t>(c.pixels(), c.pixels() + side * side);
+    };
+    constexpr int count[] = {6,4,3,3,4,3,3,3};
+    auto front = render({},0.), sideView = render({},-80.*DEG);
+    for (int slot = 0; slot < 8; ++slot) for (int variant = 0; variant < count[slot]; ++variant) {
+        Dress d;
+        d.gear[slot] = 100 + 10 * slot + variant;
+        if (render(d,0.) == front && render(d,-80.*DEG) == sideView)
+            throw std::runtime_error("Invisible accessory " + std::to_string(d.gear[slot]));
+    }
+    std::vector<std::vector<uint32_t>> effects;
+    for (int id = 1; id <= 6; ++id) {
+        Dress d; d.hero = id;
+        auto normal = render(d,0.);
+        check(normal != front && normal != render(d,0.,true), "Inactive hero or missing response");
+        check(std::find(effects.begin(),effects.end(),normal) == effects.end(), "Duplicate hero");
+        effects.push_back(normal);
+        d.reduceFlash = true;
+        check(render(d,0.) == render(d,0.,true), "Reduced motion still flashes");
+        d.reduceFlash = false; d.lowPower = true;
+        check(render(d,0.) == render(d,0.,true), "Low power still flashes");
+        d.strength = 0;
+        check(render(d,0.,true) == front, "Zero intensity still draws effects");
+    }
+}
+
+void checkVisitorsAndStyle() {
+    Engine e(360, 640);
+    constexpr int side = 320, small = 160;
+    std::vector<uint8_t> body(side * side * 4), guest(small * small * 4), toy(side * side * 4);
+    const Sprite bodySprite{body.data(), side, side * 4}, guestSprite{guest.data(), small, small * 4},
+                 toySprite{toy.data(), side, side * 4};
+    e.configure(16, 100, 0, true);
+    e.preview(3, 0, false, .35);
+    const auto plain = e.frame(1000, .016, bodySprite, toySprite);
+    const auto original = body;
+    for (int coat = 0; coat < 18; ++coat) {
+        for (int clip : {1, 2, 3, 6, 10, 14}) {
+            e.guest(coat, clip, .39f, .45f, guestSprite);
+            int solid = 0;
+            for (size_t i = 3; i < guest.size(); i += 4) solid += guest[i] >= 115;
+            check(solid > 120 && solid < small * small / 2, "Empty or corrupt visitor bitmap");
+            check(guest[3] == 0 && guest.back() == 0, "Uncleared visitor background");
+        }
+    }
+    const auto again = e.frame(2000, .016, bodySprite, toySprite);
+    check(original == body && plain == again, "Visitor changed paused host pixels or hit bounds");
+    const float sizes[] = {1, 1, 1, 1, 1};
+    int options[25]{};
+    options[0] = 100;
+    options[8] = 0x2288e2;
+    e.customize(options, sizes, nullptr, 0, nullptr, 0, false, false);
+    e.frame(2200, .016, bodySprite, toySprite);
+    check(original != body, "Wardrobe not connected to engine");
+    e.preview(-1, 0, true);
+    e.call();
+    int calls = 0;
+    for (int i = 0; i < 50; ++i) calls += e.frame(2300 + i * 20, .02, bodySprite, toySprite)[11] == 4;
+    check(calls == 1, "Host calling a friend should vocalize once");
+    for (int id = 4; id <= 11; ++id) {
+        e.configure(10, 100, id, true);
+        e.input(Action::Move, 160, 180, 1000 * id);
+        const auto frame = e.frame(1000 * id + 20, .02, bodySprite, toySprite);
+        check(frame[4] > 0 && std::isfinite(frame[2]) && std::isfinite(frame[3]), "Missing physical toy");
+        check(std::any_of(toy.begin(), toy.end(), [](auto b) { return b != 0; }), "No physical toy pixels");
+        e.input(Action::BeginYarn, 160, 180, 1000 * id + 35);
+        check(e.frame(1000 * id + 40, .02, bodySprite, toySprite)[11] == 3, "Long press must retain yarn priority");
+        e.input(Action::Cancel, 0, 0, 1000 * id + 60);
+    }
 }
 
 #ifndef TOUCHCAT_NO_PNG
@@ -314,6 +399,8 @@ int main() {
         exportSamples();
 #endif
         checkStudio();
+        checkWardrobe();
+        checkVisitorsAndStyle();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -54,6 +54,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
                 if (field.showCursor && !value.showCursor) clearPointer()
                 field = value
                 gesture.allowYarn = value.yarn
+                gesture.sensitivity = value.motion.sensitivity
                 renderer?.settings = value
             }
         }
@@ -67,7 +68,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
 
     open fun displayFrame(frame: Sprites) {
         sprites = frame
-        val active = !settings.powerSaving
+        val active = !settings.powerSaving && frame.powerLimit > 30 && frame.info[5] == 0f
         if (Build.VERSION.SDK_INT >= 35 && active != highRate) {
             highRate = active
             setRequestedFrameRate(if (active) REQUESTED_FRAME_RATE_CATEGORY_HIGH else REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
@@ -126,6 +127,13 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 showPointer(x * density, y * density, held = true)
+                // Apply the same raw-to-window translation to the entire Android input batch.
+                val dx = event.rawX - event.x - originX
+                val dy = event.rawY - event.y - originY
+                for (h in (event.historySize - 16).coerceAtLeast(0) until event.historySize) {
+                    gesture.move((event.getHistoricalX(index, h) + dx) / density,
+                        (event.getHistoricalY(index, h) + dy) / density, event.getHistoricalEventTime(h))
+                }
                 gesture.move(x, y, event.eventTime)
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> if (event.actionIndex == index) {

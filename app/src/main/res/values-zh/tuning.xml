@@ -1,0 +1,16 @@
+<resources>
+    <string name="motion_controls">触摸与动作</string>
+    <string-array name="motion_controls">
+        <item>触摸灵敏度</item><item>动作幅度</item><item>动作速度</item>
+        <item>抛球力度</item><item>跟随速度</item><item>跟随阻尼</item>
+    </string-array>
+    <string name="voice_volume">动物叫声</string>
+    <string name="action_volume">动作音量</string>
+    <string name="runtime_controls">后台运行</string>
+    <string name="resume_boot">开机恢复上次运行的悬浮宠物</string>
+    <string name="runtime_off">悬浮宠物已停止</string>
+    <string name="runtime_reading">已运行 %1$d 分钟 · 恢复 %2$d 次 · %3$d / %4$d 帧每秒</string>
+    <string name="waiting_access">正在等候无障碍服务重连</string>
+    <string name="battery_settings">电池优化设置</string>
+    <string name="battery_help">若宠物频繁消失，可在系统设置中检查后台活动和自启动限制。</string>
+</resources>

@@ -24,7 +24,8 @@ class SizeTest {
         val value = CatSettings(follow = FollowMode.SCROLL, sounds = true, showCursor = true)
         assertNull(value.forWallpaper(false, 1080, 2160, true, false))
         val enabled = value.copy(drawWhenCovered = true)
-        assertEquals(enabled.copy(follow = FollowMode.WALLPAPER, sounds = false, showCursor = false),
+        assertEquals(enabled.copy(follow = FollowMode.WALLPAPER, sounds = false, showCursor = false,
+            powerSaving = true, visits = VisitSettings(mode = VisitMode.OFF)),
             enabled.forWallpaper(false, 1080, 2160, true, false))
         assertEquals(enabled.copy(follow = FollowMode.WALLPAPER), enabled.forWallpaper(true, 1080, 2160, true, false))
         assertNull(enabled.forWallpaper(false, 1080, 2160, true, true))

@@ -107,9 +107,9 @@ public:
         vz += (dz * inv - vz) * u;
     }
 
-    void releaseVelocity() {
+    void releaseVelocity(double force = 1.0) {
         double spd = std::hypot(vx, vz);
-        double factor = (spd < 60.0) ? 0.0 : std::min(1.0, 1100.0 / spd);
+        double factor = (spd < 60.0) ? 0.0 : std::min(1.0, 1100.0 / spd) * force;
         vx *= factor;
         vz *= factor;
     }

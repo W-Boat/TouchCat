@@ -3,7 +3,7 @@
     <string name="settings_gestures">Tap to swat, drag to play</string>
     <string name="settings_overlay">Floating cat</string>
     <string name="settings_appearance">Appearance</string>
-    <string name="settings_coat">Coat</string>
+    <string name="settings_coat">Species</string>
     <string-array name="settings_coats">
         <item>Black</item>
         <item>Ginger</item>
@@ -15,6 +15,14 @@
         <item>Siamese</item>
         <item>Tuxedo</item>
         <item>Smoke</item>
+        <item>Brown dog</item>
+        <item>Pug</item>
+        <item>Dachshund</item>
+        <item>Golden retriever</item>
+        <item>Lop rabbit</item>
+        <item>Golden hamster</item>
+        <item>Red fox</item>
+        <item>Cub</item>
     </string-array>
     <string name="settings_size">Cat size  %1$d%%</string>
     <string name="size_reset">Restore default size</string>
@@ -29,6 +37,7 @@
     <string name="studio_rotate">Rotate by 45 degrees</string>
     <string name="studio_position">Animation position</string>
     <string name="studio_hiss">Hiss</string>
+    <string name="studio_call">Call</string>
     <string name="studio_blep">Head tilt and blep</string>
     <item name="touchcat_preview" type="id" />
     <string-array name="studio_clips">
@@ -47,7 +56,11 @@
         <item>Rigid wand</item>
         <item>Red dot</item>
         <item>Yarn ball</item>
+        <item>Wind-up mouse</item><item>Feather</item><item>Plush fish</item><item>Bouncy ball</item>
+        <item>Butterfly</item><item>Bubble</item><item>Flying disc</item><item>Cardboard box</item>
     </string-array>
+    <string name="toy_auto">Chase toys when idle</string>
+    <string name="toy_energy">Toy activity</string>
     <string name="settings_yarn">Hold to roll yarn</string>
     <string name="yarn_drag">Drag the ball and release to toss it</string>
     <string name="settings_fun">Playful animations</string>

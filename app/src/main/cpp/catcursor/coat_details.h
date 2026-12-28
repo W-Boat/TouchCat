@@ -27,7 +27,24 @@ inline CatPose CatRig::coatPose(CatPose p, CatCoat coat) {
     p.tail.curlSide = mix(p.tail.curlSide, p.tail.curlSide * .35 + 54 * DEG, upright);
     p.tail.curlUp = mix(p.tail.curlUp, p.tail.curlUp * .48 + 60 * DEG, upright);
 
-    if (coat == CatCoat::MaoDie) {
+    if (coat >= CatCoat::BrownDog) {
+        const auto a = anatomy(coat);
+        // Scale leg targets and spine together. Raised paws keep their reach relative to the shoulder.
+        const double ratio = mix(1., a.back, 1. - smooth(p.chest.y - p.pelvis.y, 10., 25.));
+        const double front = p.chest.z * (ratio - 1), rear = p.pelvis.z * (ratio - 1);
+        p.head.y += p.chest.y * (a.height - 1.);
+        p.pelvis.y *= a.height; p.chest.y *= a.height;
+        p.pelvis.z += rear; p.chest.z += front;
+        p.head.z += front;
+        p.head.pitch -= (6 * awake + 10 * reaction) * DEG;
+        for (int i=0; i<4; ++i) {
+            p.leg(i).z += i < 2 ? front : rear;
+            p.leg(i).y *= a.height;
+        }
+        if (coat == CatCoat::Pug) { p.tail.curlUp += 150 * DEG; p.tail.lift += 32 * DEG; }
+        if (coat == CatCoat::RedFox) p.tail.lift -= 12 * DEG;
+        if (canine(coat)) p.head.roll += awake * 5 * DEG;
+    } else if (coat == CatCoat::MaoDie) {
         p.head.pitch = mix(p.head.pitch - 7.0 * DEG * awake, -26.0 * DEG, reaction);
         p.head.y += 2.7 * reaction;
         for (auto ear : {&p.earL, &p.earR}) {
@@ -222,6 +239,50 @@ inline void CatRig::drawCoatDetails(Canvas2D& ctx, const SolvedRig& rig, const C
                     }
                 }
             }
+            if (coat >= CatCoat::BrownDog) {
+                const bool fox = coat == CatCoat::RedFox, rabbit = coat == CatCoat::DwarfRabbit;
+                const bool bear = coat == CatCoat::BrownBear, hamster = coat == CatCoat::SyrianHamster;
+                const bool pug = coat == CatCoat::Pug, dach = coat == CatCoat::Dachshund;
+                if (part == PART_SKULL) {
+                    Vec3 v = sub(world, rig.head);
+                    double a = std::abs(dot(v,hx)), b = dot(v,hy), z = dot(v,hz);
+                    double snout = std::min(z - 6, 10.2 - std::hypot(a * .67, b + 7));
+                    dark = -2; light = snout;
+                    if (fox || hamster || rabbit) {
+                        light = std::max(light, std::min(z + 2., -b - 8. + .39 * a));
+                        if (!fox) light = std::max(light, std::min(z - 7., (hamster ? 6.4 : 3.4) - a - b * .12));
+                    } else if (pug) {
+                        dark = std::min(z - 5., std::max(snout + 2., 8.7 - std::hypot(a-12., b-2.)));
+                        light = -2;
+                        dark = std::max(dark, std::min(10.-a, 1.4 - std::abs(b - 11. + .22*a)));
+                    } else if (dach || bear) {
+                        light = std::min(z - 9., 8.3 - std::hypot(a*.71, b + 6.));
+                        if (dach) light = std::max(light, std::min(z-6., 2.7-std::hypot((a-11)*.72,b-10.)));
+                    } else if (coat == CatCoat::BrownDog) {
+                        light = std::max(light, std::min(z - 6., 5.1 - a - b * .14));
+                        dark = std::min(z - 5., 10. - std::hypot(dot(v,hx)-13., b-5.));
+                    }
+                } else if (part >= PART_EARL && !fox) {
+                    dark = rabbit || hamster ? -2 : 2;
+                    double x0 = mq_ + x*uq_ - ex_[i], y0 = sy - ey_[i];
+                    double r = x0*x0*invXX_[i] + 2*x0*y0*invXY_[i] + y0*y0*invYY_[i];
+                    pink = canine(coat) ? -2 : std::min((.46-r)*12., (project(rig.hz).depth-.06)*18.);
+                } else if (part == PART_TAIL && (fox || rabbit)) light = rabbit ? 2 : (i-rig.tailStart)*(hi ? 1. : 2.)-15;
+                else if (part > 0 && part < PART_TAIL && (fox || bear || pug)) {
+                    dark = fox ? 10. - dot(sub(world, rig.legs[part-1].foot),legAxis[part-1]) : -2;
+                    light = -2;
+                } else if (part == PART_BODY && (bear || dach || pug)) light = -2;
+            }
+            if (rig.pattern > 0 || coat < CatCoat::MaoDie) {
+                if (part == PART_BODY) {
+                    auto v = sub(world, rig.spine);
+                    double u = dot(v, spine), w = dot(v, right);
+                    dark = rig.pattern == 2 ? 2.1 - std::abs(std::remainder(u - w*w*.015, 10.)) :
+                        rig.pattern == 3 || rig.pattern == 0 ? 5.6 - std::hypot(std::remainder(u + .44*w, 17.), std::remainder(w, 13.)) : -2;
+                    dark = std::min(dark, dot(v,rig.back) + 6.);
+                    light = -2;
+                } else if (coat < CatCoat::BrownDog && part <= PART_SKULL) dark = light = -2;
+            }
             coatMasks_[0][k] = field(dark);
             coatMasks_[1][k] = field(light);
             coatMasks_[2][k] = field(pink);
@@ -297,8 +358,10 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
         if (melon && side < 0) happy *= 1.0 - mouth;
         double open = clamp(p.eyes.open, 0, 1.14) * (1.0 - happy);
         double tilt = side * (hiss ? .12 + .23 * mouth : seal ? .17 : .045);
-        double width = melon ? 6.3 : 6.0;
-        double height = (seal ? 4.9 : hiss ? 5.1 - mouth * 1.6 : 5.9) * open;
+        const bool animal = rig.coat >= CatCoat::BrownDog;
+        double size = rig.eyeScale * (animal && rig.coat != CatCoat::Pug ? .78 : 1.);
+        double width = (melon ? 6.3 : 6.0) * size;
+        double height = (seal ? 4.9 : hiss ? 5.1 - mouth * 1.6 : 5.9) * open * size;
         RGBA lid = melon && side < 0 ? pal.eye : pal.lid;
         if (open < .17) {
             path(eye, 12, [=](double t) {
@@ -319,7 +382,7 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
         double dx = clamp(p.eyes.lookX, -1, 1) * 1.2;
         double dy = clamp(p.eyes.lookY, -1, 1) * height * .12 + dx * tilt;
         double pupil = hiss ? 2.3 + mouth * 1.35 : melon ? 4.15 : seal ? 2.9 : 3.55;
-        oval(eye, dx, dy, pupil, height * .88, pal.pupil);
+        oval(eye, dx, dy, (animal ? 4.45 : pupil) * size, height * .88, pal.pupil);
         if (height > 2.0) {
             oval(eye, dx - 1.45, dy + height * .4, 1.28, 1.22, RGBA::fromHex(0xFFFEF1));
             if (hi) oval(eye, dx + 1.3, dy - height * .36, .58, .58, RGBA::fromHex(0xDCE8E6));
@@ -329,6 +392,17 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
     auto face = makeDecal(rig, 0, -.245, .45);
     auto nose = face.eval(0, 2.65);
     double visible = smooth(nose.f, .045, .29);
+    const double snout = anatomy(rig.coat).muzzle;
+    if (snout > 0 && visible < 1) {
+        auto tip = project(rig.hp(0, -3.6, 22.3 + snout));
+        double side = smooth(project(rig.hz).depth, -.45, -.02);
+        if (side > 0 && depthAt(tip.x, tip.y, 0) < tip.depth + 6.5) {
+            ctx.setGlobalAlpha(alpha * side * (1-visible));
+            ctx.beginPath(); ctx.arc(tip.x, tip.y, vlen(rig.hy)*3.65, 0, TAU);
+            ctx.setFillStyle(style.nose); ctx.fill();
+            ctx.setGlobalAlpha(alpha);
+        }
+    }
     if (visible > 0) {
         ctx.setGlobalAlpha(alpha * visible);
         const double w = (hiss ? 9.6 : 7.1) * std::sqrt(mouth);
@@ -369,9 +443,11 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
                 oval(face, s * 12.6, -.82, .52, .50, pal.rim);
             }
         }
-        path(face, 16, [](double t) {
+        const double noseSize = canine(rig.coat) || rig.coat == CatCoat::BrownBear ? 1.57 : 1.;
+        path(face, 16, [noseSize](double t) {
             double sn = std::sin(TAU * t);
-            return std::pair{2.85 * std::cos(TAU * t) * (1.0 + .47 * sn), 2.65 + sn * 1.94};
+            return std::pair{noseSize * 2.85 * std::cos(TAU * t) * (1.0 + (noseSize > 1 ? .36 : .47) * sn),
+                             2.65 + sn * 1.94 * noseSize};
         }, style.nose);
     }
     ctx.setGlobalAlpha(alpha);

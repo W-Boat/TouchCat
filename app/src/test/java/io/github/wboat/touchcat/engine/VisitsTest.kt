@@ -1,0 +1,290 @@
+package io.github.wboat.touchcat.engine
+
+import io.github.wboat.touchcat.COAT_COUNT
+import io.github.wboat.touchcat.VisitMode
+import io.github.wboat.touchcat.VisitSettings
+import kotlin.random.Random
+import org.junit.Assert.*
+import org.junit.Test
+
+class VisitsTest {
+    private val manual = VisitSettings(mode = VisitMode.MANUAL)
+    private val visitors = Visits(360f, 500f, Random(13))
+
+    private fun Visits.step(ms: Long, options: VisitSettings = VisitSettings(), request: Long = 0L,
+        coat: Int = 10, called: Boolean = false, idle: Boolean = true) =
+        tick(ms, coat, options, request, 180f, 240f, 1f, idle, called)
+
+    @Test fun allHostsCanCallAndEachNewcomerCanInviteOnce() {
+        for (coat in 0 until COAT_COUNT) {
+            val scene = Visits(360f, 500f, Random(coat))
+            val responses = mutableSetOf<Int>()
+            for (ms in 1000L..26000L step 32) {
+                scene.step(ms, VisitSettings(limit = 4), coat = coat, called = ms == 1000L)
+                if (scene.reply >= 0) responses.add(scene.reply)
+                assertTrue(scene.guests.size <= 4)
+            }
+            assertEquals(4, scene.guests.size)
+            assertEquals(listOf(-1, 0, 1, 2), scene.guests.map { it.caller })
+            assertEquals(4, responses.size)
+            assertFalse(coat in responses)
+            assertTrue(scene.guests.all { it.x in 0f..360f && it.y in 0f..500f && it.opacity == 1f })
+        }
+    }
+
+    @Test fun manualSkipsAutoAndUsesPreferredThenRespectsLimits() {
+        val options = manual.copy(preferred = 15, relay = false)
+        visitors.step(50, options)
+        visitors.step(70000, options, called = true)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(71000, options, 71000)
+        assertTrue(visitors.hostCalls)
+        assertEquals(15, visitors.guests.single().coat)
+        visitors.step(79000, options, 71000)
+        assertEquals(1, visitors.guests.size)
+        visitors.step(80000, options, 80000)
+        visitors.step(90000, options, 90000)
+        assertEquals(2, visitors.guests.size)
+        visitors.step(92000, options.copy(limit = 1))
+        assertEquals(1, visitors.guests.size)
+        visitors.step(93000, options.copy(mode = VisitMode.OFF), 93000)
+        assertTrue(visitors.guests.isEmpty())
+    }
+
+    @Test fun inputNewerThanVsyncIsConsumedExactlyOnceOnTheNextFrame() {
+        visitors.step(1000, manual, 1006)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(1016, manual, 1006)
+        assertTrue(visitors.hostCalls)
+        visitors.step(2016, manual, 1006)
+        assertFalse(visitors.hostCalls)
+        assertEquals(1, visitors.guests.size)
+    }
+
+    @Test fun idleVisitEndsAndDoesNotLoopOrReplayOnRecreation() {
+        visitors.step(1000)
+        visitors.step(19100, idle = false)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(19200)
+        assertTrue(visitors.hostCalls)
+        visitors.step(52000)
+        visitors.step(53000)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(55000)
+        assertTrue(visitors.guests.isEmpty())
+        val recreated = Visits(5f, 5f, initialRequest = 55000)
+        recreated.step(55100, manual, 55000)
+        assertTrue(recreated.guests.isEmpty())
+        recreated.step(55200, manual, 55200)
+        recreated.step(57100, manual, 55200)
+        assertTrue(recreated.guests.single().x.isFinite())
+    }
+
+    @Test fun stayUntilSentHomeAndIsolateOtherSurfaces() {
+        val options = VisitSettings(stay = true, limit = 1)
+        visitors.step(6000, options, called = true)
+        visitors.step(99999, options)
+        assertEquals(1, visitors.guests.size)
+        val other = Visits(300f, 400f)
+        other.step(100000)
+        assertTrue(other.guests.isEmpty())
+        visitors.step(100001, options, -100001)
+        visitors.step(101000, options, -100001)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(101500, options, 80000)
+        assertTrue(visitors.guests.isEmpty())
+    }
+
+    @Test fun lateArrivalHasTimeToJoinAndAnExplicitDepartureCannotImmediatelyRestart() {
+        val v = VisitSettings(relay = false)
+        visitors.step(1000, v, 1000)
+        visitors.step(32500, v, 32500)
+        visitors.step(34500, v)
+        assertEquals(2, visitors.guests.size)
+        assertTrue(visitors.guests.all { it.leaveAt == Long.MAX_VALUE })
+        visitors.step(35200, v, -35200)
+        visitors.step(37200, v)
+        visitors.step(39000, v, called = true)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(39500, v, 39500)
+        assertEquals(1, visitors.guests.size)
+    }
+
+    @Test fun turningOffStayDoesNotRemoveAVisibleGroupInTheSameFrame() {
+        visitors.step(1000, manual.copy(stay = true), 1000)
+        visitors.step(64000, manual)
+        assertEquals(Long.MAX_VALUE, visitors.guests.single().leaveAt)
+        visitors.step(96100, manual)
+        visitors.step(97100, manual)
+        assertTrue(visitors.guests.isEmpty())
+    }
+
+    @Test fun fullGroupAnswersEachAcceptedManualCallOnceAfter400ms() {
+        val v = manual.copy(limit = 1)
+        visitors.step(1000, v, 1000)
+        val guest = visitors.guests.single()
+        visitors.step(2400, v)
+        assertEquals(guest.coat, visitors.reply)
+        visitors.step(4000, v, 4000)
+        assertTrue(visitors.hostCalls)
+        assertEquals(-1, visitors.reply)
+        visitors.step(4399, v, 4000)
+        assertEquals(-1, visitors.reply)
+        visitors.step(4400, v, 4000)
+        assertEquals(guest.coat, visitors.reply)
+        assertEquals(4400L, guest.calling)
+        visitors.step(4401, v, 4000)
+        assertEquals(-1, visitors.reply)
+        visitors.step(4950, v, 4950)
+        visitors.step(6000, v, 6000) // A dropped frame must not lose the earlier answer.
+        assertEquals(guest.coat, visitors.reply)
+        assertTrue(visitors.hostCalls)
+        visitors.step(6400, v, 6000)
+        assertEquals(guest.coat, visitors.reply)
+        visitors.step(6500, v, 6000)
+        assertEquals(-1, visitors.reply)
+        assertSame(guest, visitors.guests.single())
+    }
+
+    @Test fun firstGreetingAndFullCallFromTheSameGuestProduceOnlyOneReply() {
+        val v = manual.copy(limit = 1)
+        visitors.step(1000, v, 1000)
+        visitors.step(1950, v, 1950)
+        visitors.step(2349, v, 1950)
+        assertEquals(-1, visitors.reply)
+        visitors.step(2350, v, 1950)
+        assertEquals(visitors.guests.single().coat, visitors.reply)
+        visitors.step(2366, v, 1950)
+        assertEquals(-1, visitors.reply)
+    }
+
+    @Test fun naturalCallNeedsANewEdgeAndNeverCallsBackAtCapacity() {
+        val v = VisitSettings(relay = false, stay = true)
+        for (ms in 1000L..10000L step 100) visitors.step(ms, v, called = true)
+        assertEquals(1, visitors.guests.size)
+        visitors.step(10100, v)
+        visitors.step(10200, v, called = true)
+        assertEquals(2, visitors.guests.size)
+        visitors.step(12000, v)
+        val lastResponse = visitors.guests.first().calling
+        visitors.step(15000, v, called = true)
+        assertEquals(lastResponse, visitors.guests.first().calling)
+        visitors.step(15400, v)
+        assertEquals(-1, visitors.reply)
+        visitors.step(15500, v, 15500)
+        assertTrue(visitors.hostCalls)
+    }
+
+    @Test fun echoedHostCallAndDebouncedRequestsCannotStartAnotherInvitation() {
+        val v = VisitSettings(relay = false)
+        visitors.step(1000, v, 1000)
+        assertTrue(visitors.hostCalls)
+        visitors.step(1016, v, 1000, called = true)
+        visitors.step(1800, v, 1800)
+        visitors.step(2800, v, 1800, called = true)
+        assertFalse(visitors.hostCalls)
+        assertEquals(1, visitors.guests.size)
+        visitors.step(4000, v)
+        visitors.step(4016, v, 4016, called = true)
+        assertFalse(visitors.hostCalls)
+        assertEquals(2, visitors.guests.size)
+    }
+
+    @Test fun lateFrameDeliversOneVoiceAtATimeThenRelaysOnlyOnce() {
+        val v = manual.copy(limit = 3)
+        visitors.step(1000, v, 1000)
+        visitors.step(2000, v, 2000)
+        val (first, second) = visitors.guests
+        visitors.step(8000, v)
+        assertEquals(first.coat, visitors.reply)
+        assertFalse(second.answered)
+        visitors.step(8016, v)
+        assertEquals(second.coat, visitors.reply)
+        assertFalse(second.relayed)
+        visitors.step(8032, v)
+        assertEquals(second.coat, visitors.reply)
+        assertTrue(second.relayed)
+        assertEquals(listOf(-1, -1, 1), visitors.guests.map { it.caller })
+        visitors.step(9000, v.copy(limit = 2))
+        visitors.step(15000, v)
+        assertEquals(-1, visitors.reply)
+        assertEquals(2, visitors.guests.size)
+    }
+
+    @Test fun fullReplyAndAnotherArrivalAreSerializedAndSendingHomeCancelsPendingReply() {
+        val v = manual.copy(relay = false)
+        visitors.step(1000, v, 1000)
+        visitors.step(2500, v, 2500)
+        visitors.step(3500, v, 3500)
+        visitors.step(3900, v)
+        assertEquals(visitors.guests.first().coat, visitors.reply)
+        visitors.step(3916, v)
+        assertEquals(visitors.guests.last().coat, visitors.reply)
+        visitors.step(3932, v)
+        assertEquals(-1, visitors.reply)
+        visitors.step(5000, v, 5000)
+        visitors.step(5400, v, -5400)
+        assertEquals(-1, visitors.reply)
+        visitors.step(5500, v, 5500)
+        assertEquals(1, visitors.guests.size)
+        assertEquals(-1, visitors.reply)
+        visitors.step(6000, v)
+        assertEquals(-1, visitors.reply)
+    }
+
+    @Test fun reopeningAndEnablingSocialStartANewIdleWindowWithoutReplayingCommands() {
+        val off = VisitSettings(mode = VisitMode.OFF)
+        visitors.step(1000, manual, 1000)
+        visitors.step(1100, off, 1000)
+        visitors.step(1200, off)
+        visitors.step(2200, manual, 1000)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(50000)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(68000)
+        assertTrue(visitors.hostCalls)
+        visitors.step(70000, off)
+        visitors.step(120000)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(138000)
+        assertEquals(1, visitors.guests.size)
+    }
+
+    @Test fun sendingHomeKeepsCooldownAcrossManualAndSocialModes() {
+        visitors.step(1000, request = 1000)
+        visitors.step(2000, request = -2000, called = true)
+        visitors.step(3000, manual)
+        visitors.step(4000, called = true)
+        visitors.step(48999)
+        assertTrue(visitors.guests.isEmpty())
+        visitors.step(49000, called = true)
+        assertEquals(1, visitors.guests.size)
+    }
+
+    @Test fun turningOffOrChangingHostDropsPendingFullReply() {
+        val v = manual.copy(limit = 1)
+        for (switchOff in listOf(false, true)) {
+            val scene = Visits(360f, 500f, Random(13))
+            scene.step(1000, v, 1000)
+            scene.step(2400, v)
+            scene.step(3000, v, 3000)
+            if (switchOff) scene.step(3100, v.copy(mode = VisitMode.OFF))
+            val coat = if (switchOff) 10 else 11
+            scene.step(3200, v, 3200, coat)
+            scene.step(3400, v, 3200, coat)
+            assertEquals(-1, scene.reply)
+            assertFalse(scene.guests.single().answered)
+        }
+    }
+
+    @Test fun arrivalRunsTowardsTheToyAndRaisesPaws() {
+        visitors.step(1000, manual, 1000)
+        val motion = mutableSetOf<Int>()
+        for (t in 1100L..4900L step 16) {
+            visitors.tick(t, 10, manual, 1000, 180f, 240f, 1f, false, false, 80f, 410f)
+            motion.add(visitors.guests.single().clip)
+        }
+        assertTrue(motion.containsAll(listOf(2, 14, 10)))
+        assertEquals(410f, visitors.guests.single().y, 1f)
+    }
+}

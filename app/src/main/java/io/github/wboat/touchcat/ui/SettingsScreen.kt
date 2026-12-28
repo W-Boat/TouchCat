@@ -64,7 +64,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO }
+private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO, EDITOR }
 
 @Composable
 internal fun SettingsScreen(
@@ -110,6 +110,7 @@ internal fun SettingsScreen(
                 Page.APPS -> AppList(settings.apps, { onSettingsChange(settings.copy(apps = it)) }) { page = Page.HOME }
                 Page.CROP -> WallpaperCrop(settings, { onSettingsChange(it); page = Page.HOME }) { page = Page.HOME }
                 Page.STUDIO -> CatStudio(settings, onSettingsChange) { page = Page.HOME }
+                Page.EDITOR -> PetEditorPage(settings, onSettingsChange, preview) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
                     // The immersive scene lays out its own insets. Miuix renders the
@@ -315,6 +316,7 @@ private fun SettingsHome(
                                 SectionTitle(stringResource(R.string.settings_appearance))
                                 Card {
                                     CoatPreference(settings, onSettingsChange)
+                                    ArrowPreference(title = stringResource(R.string.pet_editor), onClick = { navigate(Page.EDITOR) })
                                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                                         Text(stringResource(R.string.pet_opacity, settings.opacity),
                                             style = MiuixTheme.textStyles.body1)
@@ -323,7 +325,12 @@ private fun SettingsHome(
                                     SizePreference(settings, onSettingsChange)
                                     ArrowPreference(title = stringResource(R.string.cat_studio),
                                         onClick = { navigate(Page.STUDIO) })
+                                    MotionPanel(settings, onSettingsChange)
                                 }
+                            }
+                            item(key = "visitors") {
+                                SectionTitle(stringResource(R.string.visitor_title))
+                                Card { VisitPanel(settings, onSettingsChange) }
                             }
                             item(key = "play") {
                                 SectionTitle(stringResource(R.string.settings_play))
@@ -344,11 +351,14 @@ private fun SettingsHome(
                                         checked = settings.funEnabled,
                                         onCheckedChange = { onSettingsChange(settings.copy(funEnabled = it)) },
                                     )
+                                    PlayPanel(settings, onSettingsChange)
                                     SoundPreferences(settings, onSettingsChange)
+                                    if (settings.sounds) SoundPanel(settings, onSettingsChange)
                                 }
                             }
                             item(key = "general") {
                                 Card {
+                                    if (showWindow) RuntimePanel()
                                     SwitchPreference(
                                         title = stringResource(R.string.settings_power),
                                         summary = stringResource(R.string.settings_power_limit),

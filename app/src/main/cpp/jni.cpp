@@ -86,6 +86,39 @@ Java_io_github_wboat_touchcat_engine_NativeCat_configure(JNIEnv* env, jobject, j
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_io_github_wboat_touchcat_engine_NativeCat_customize(JNIEnv* env, jobject, jlong handle,
+    jintArray style, jfloatArray proportions, jfloatArray motion, jintArray play, jboolean lowPower, jboolean indirect) {
+    checked(env, [&] {
+        if (!style || !proportions || !motion || !play || env->GetArrayLength(style) != 25 ||
+            env->GetArrayLength(proportions) != 5 || env->GetArrayLength(motion) > 64 || env->GetArrayLength(play) > 32)
+            throw std::invalid_argument("Invalid pet settings");
+        jint options[25], behavior[32]{};
+        jfloat sizes[5], tuning[64]{};
+        const auto m = env->GetArrayLength(motion), p = env->GetArrayLength(play);
+        env->GetIntArrayRegion(style, 0, 25, options);
+        env->GetFloatArrayRegion(proportions, 0, 5, sizes);
+        env->GetFloatArrayRegion(motion, 0, m, tuning);
+        env->GetIntArrayRegion(play, 0, p, behavior);
+        if (!env->ExceptionCheck()) engine(handle).customize(options, sizes, tuning, m, behavior, p, lowPower, indirect);
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_wboat_touchcat_engine_NativeCat_call(JNIEnv* env, jobject, jlong handle) {
+    checked(env, [&] { engine(handle).call(); });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_wboat_touchcat_engine_NativeCat_guest(JNIEnv* env, jobject, jlong handle,
+        jint coat, jint clip, jfloat phase, jfloat yaw, jobject target) {
+    checked(env, [&] {
+        if (!target) throw std::invalid_argument("Missing visitor bitmap");
+        LockedBitmap output(env, target);
+        engine(handle).guest(coat, clip, phase, yaw, output.sprite);
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_preview(JNIEnv* env, jobject, jlong handle,
                                                       jint clip, jfloat angle, jboolean playing, jfloat seek) {
     checked(env, [&] { engine(handle).preview(clip, angle, playing == JNI_TRUE, seek); });
@@ -116,7 +149,7 @@ Java_io_github_wboat_touchcat_engine_NativeCat_frame(JNIEnv* env, jobject, jlong
         }
         {
             LockedBitmap catImage(env, cat);
-            LockedBitmap toyImage(env, renderer.hasToy() ? toy : nullptr);
+            LockedBitmap toyImage(env, renderer.mayDrawToy() ? toy : nullptr);
             output = renderer.frame(nowMs, dtSeconds, catImage.sprite, toyImage.sprite);
         }
         env->SetFloatArrayRegion(info, 0, static_cast<jsize>(output.size()), output.data());

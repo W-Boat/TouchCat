@@ -1,0 +1,16 @@
+<resources>
+    <string name="motion_controls">Touch and motion</string>
+    <string-array name="motion_controls">
+        <item>Touch sensitivity</item><item>Motion range</item><item>Action speed</item>
+        <item>Throw power</item><item>Follow response</item><item>Damping</item>
+    </string-array>
+    <string name="voice_volume">Animal calls</string>
+    <string name="action_volume">Action sounds</string>
+    <string name="runtime_controls">Background operation</string>
+    <string name="resume_boot">Resume active pet after reboot</string>
+    <string name="runtime_off">Floating pet is off</string>
+    <string name="runtime_reading">%1$d min · %2$d recoveries · %3$d of %4$d fps</string>
+    <string name="waiting_access">Waiting for the accessibility service</string>
+    <string name="battery_settings">Battery optimization</string>
+    <string name="battery_help">If the pet keeps disappearing, check background activity and auto-start in your device settings.</string>
+</resources>

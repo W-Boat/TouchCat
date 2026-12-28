@@ -7,6 +7,7 @@
 
 #include "cat_clips.h"
 #include "cat_rig.h"
+#include "tuning.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -125,6 +126,25 @@ public:
         hasLastOut_ = false;
         hasPrevPtr_ = false;
         headAimHold_ = 0.0;
+    }
+
+    void setMotionTuning(MotionTuning value) { tuning_ = sanitize(value); }
+
+    // Scale offsets from the authored neutral pose. Keep the footprint, the facing angle and
+    // the aiming target fixed, including during a mid-gesture settings change.
+    void express(CatPose& pose) const {
+        const double gain = tuning_.amplitude;
+        if (gain == 1.) return;
+        pose.root.y *= gain;
+        pose.root.squash = 1. + (pose.root.squash - 1.) * gain;
+        pose.head.roll *= gain;
+        pose.chest.roll *= gain;
+        pose.tail.wave *= gain;
+        pose.tail.side *= gain;
+        for (int i = 0; i < 4; ++i) {
+            auto& leg = pose.leg(i);
+            if (leg.y > 0) leg.y *= gain;
+        }
     }
 
     void setScale(double s) {
@@ -493,7 +513,7 @@ public:
         const auto& meta = clips.meta(pA_.name);
         double dur = (kA_ && isTrick(pA_.name)) ? 1.5 : meta.duration;
         if (pA_.name == ClipId::SpinFall) {
-            pA_.t += dt / dur;
+            pA_.t += dt * tuning_.speed / dur;
             XA_ = 0.0; Sq_ = {RA_.x, RA_.y};
             if (pA_.t >= 1.0) {
                 switchState(ClipId::Idle, 0.12);
@@ -502,7 +522,7 @@ public:
                 if (std::hypot(wq(RA_.x) - t_.x, Bq(RA_.y) - t_.z) > oA_ + 30.0) startDash();
             }
         } else if (pA_.name == ClipId::Purr360) {
-            pA_.t += dt / dur;
+            pA_.t += dt * tuning_.speed / dur;
             XA_ = 0.0; Sq_ = {RA_.x, RA_.y};
             pA_.farTime = (std::hypot(wq(RA_.x) - pA_.hx, Bq(RA_.y) - pA_.hz) > std::max(80.0, pA_.len * 1.2)) ? (pA_.farTime + dt) : 0.0;
             bool CA = pA_.farTime > 0.14;
@@ -512,7 +532,7 @@ public:
                 n_ = lV_ + 1200.0;
             }
         } else if (pA_.name == ClipId::PounceWiggle) {
-            pA_.t += dt / meta.duration;
+            pA_.t += dt * tuning_.speed / meta.duration;
             XA_ = 0.0;
             double distNow = std::hypot(wq(RA_.x) - t_.x, Bq(RA_.y) - t_.z) - oA_;
             // Aim eagerly at the distant target while wiggling
@@ -528,7 +548,7 @@ public:
                 startDash();
             }
         } else if (pA_.name == ClipId::BigStretch) {
-            pA_.t += dt / meta.duration;
+            pA_.t += dt * tuning_.speed / meta.duration;
             if (D || mq_) {
                 switchState(ClipId::Idle, 0.14);
                 nA_ = ClipId::Idle; WA_ = 0.0; XA_ = 0.0; Sq_ = {RA_.x, RA_.y}; FA_ = 0.0;
@@ -541,7 +561,7 @@ public:
                 }
             }
         } else if (pA_.name == ClipId::HeadShake) {
-            pA_.t += dt / meta.duration;
+            pA_.t += dt * tuning_.speed / meta.duration;
             if (D || mq_) {
                 switchState(ClipId::Idle, 0.12);
                 nA_ = ClipId::Idle; WA_ = 0.0;
@@ -550,7 +570,7 @@ public:
                 nA_ = ClipId::Idle; WA_ = 0.0;
             }
         } else if (isIdlePlay(pA_.name)) {
-            pA_.t += dt / meta.duration;
+            pA_.t += dt * tuning_.speed / meta.duration;
             if (D || mq_) {
                 switchState(ClipId::Idle, 0.14);
                 nA_ = ClipId::Idle; WA_ = 0.0; XA_ = 0.0; Sq_ = {RA_.x, RA_.y}; FA_ = 0.0;
@@ -560,7 +580,7 @@ public:
             }
         } else if (pA_.name == ClipId::Wake) {
             bool fast = !pA_.full;
-            pA_.t += dt / (fast ? (0.16 / riseAt_) : meta.duration);
+            pA_.t += dt * tuning_.speed / (fast ? (0.16 / riseAt_) : meta.duration);
             if (fast) {
                 // Smoothly turn gaze/body toward the cursor while standing up in place (zero belly-slide!)
                 double aimYaw = std::atan2(wq(RA_.x) - t_.x, Bq(RA_.y) - t_.z);
@@ -579,7 +599,7 @@ public:
                 }
             }
         } else if (isRestClip(pA_.name)) {
-            pA_.t += dt / meta.duration;
+            pA_.t += dt * tuning_.speed / meta.duration;
             if (D || (mq_ && !j_.active)) {
                 wakeUp(U > 26.0 || S > 260.0 || mq_);
             } else if (pA_.name == ClipId::LieDown && pA_.t >= 1.0) {
@@ -592,7 +612,7 @@ public:
                 switchState(ClipId::LieDown, 0.12, sitAt_);
             }
         } else if (pA_.name == ClipId::Loading) {
-            pA_.t += dt / meta.duration;
+            pA_.t += dt * tuning_.speed / meta.duration;
         } else if (pA_.name == ClipId::Roll) {
             XA_ = 0.0;
             double sq = u ? (bA_.dir * mix(1.15, 3.0, ss(250.0, 4500.0, bA_.rate)))
@@ -929,7 +949,7 @@ public:
         }
 
         // Overlay paw swat
-        if (j_.active) applyPawOverlay(pose, dt);
+        if (j_.active) applyPawOverlay(pose, dt * tuning_.speed);
 
         // Overlay yarn grab / stretch / window-resize tug
         if (mA_.active) {
@@ -1162,7 +1182,8 @@ public:
 
         hq_ = std::max(0.0, hq_ - dt / 0.3);
         double QV = kA_ ? 0.0 : (4.5 * ss(9.0, 15.0, std::fabs(V_)) * (KA == ClipId::Idle ? 1.0 : 0.0));
-        double hV = kA_ ? 0.0 : (oq_ + 11.0 * std::sin(PI * hq_) + QV + bonusHop);
+        if (!kA_ && !mA_.active) express(pose);
+        double hV = kA_ ? 0.0 : tuning_.amplitude * (oq_ + 11.0 * std::sin(PI * hq_) + QV + bonusHop);
         if (hV > 0.0) {
             pose.root.y += hV;
             pose.shadow.scale *= 1.0 - 0.012 * hV;
@@ -1645,8 +1666,8 @@ private:
         if (std::fabs(N) > 2.4 && r_ != 0.0 && sgnN != r_) N += TAU * r_;
         else r_ = (std::fabs(N) > 0.6) ? sgnN : 0.0;
 
-        constexpr double O = 21.0;
-        double H = O * O * N - 2.0 * O * V_;
+        const double O = 21.0 * std::sqrt(tuning_.followStiffness);
+        double H = O * O * N - 2.0 * O * tuning_.followDamping * V_;
         V_ = clamp(V_ + H * dt, -17.0, 17.0);
         q_ = CatPose::wrap(q_ + V_ * dt);
 
@@ -1669,9 +1690,9 @@ private:
                 if (gA < 5.0) w_.active = false;
             } else {
                 // Smooth velocity-bounded chase (eliminates hard 34-unit leash teleport on sharp turns/flicks)
-                double targetSpd = mix(720.0, 2400.0, ss(35.0, 380.0, x));
-                chaseV_ = std::min(targetSpd, chaseV_ + 6800.0 * dt);
-                double wantStep = x * (1.0 - std::exp(-dt / 0.028));
+                double targetSpd = mix(720.0, 2400.0, ss(35.0, 380.0, x)) * tuning_.speed;
+                chaseV_ = std::min(targetSpd, chaseV_ + 6800.0 * dt * tuning_.followStiffness);
+                double wantStep = x * (1.0 - std::exp(-dt * tuning_.followStiffness / (0.028 * tuning_.followDamping)));
                 double maxStep = chaseV_ * dt;
                 gA = std::max(0.0, x - std::min(wantStep, maxStep));
             }
@@ -1973,6 +1994,7 @@ private:
     int rootYawBlendIdx_ = 3;
 
     // Config & bounds
+    MotionTuning tuning_{};
     double GA_ = 1.0;
     bool kA_ = false;
     double PA_ = 1e30, Uq_ = 1e30;

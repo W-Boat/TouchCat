@@ -3,6 +3,8 @@
 #include "catcursor/cat_controller.h"
 #include "catcursor/wand.h"
 #include "catcursor/yarn.h"
+#include "catcursor/dress.h"
+#include "catcursor/play/play.h"
 #include "sprite.h"
 
 namespace touchcat {
@@ -17,6 +19,11 @@ class Engine {
 public:
     Engine(double width, double height);
     void configure(int coat, float sizePercent, int toy, bool funEnabled, int reactions = 15);
+    void customize(const int* style, const float* proportions, const float* motion, size_t motionCount,
+                   const int* play, size_t playCount, bool lowPower, bool indirect);
+    void guest(int coat, int clip, float phase, float yaw, Sprite output);
+    void call() { if (!preview_) { ensureController(); controller_->meow(); } }
+    bool mayDrawToy() const { return hasToy() || toyId_ >= 4; }
     void preview(int clip, double degrees, bool playing, double seek = -1.0);
     void input(Action action, double x, double y, double timeMs);
     FrameInfo frame(double nowMs, double dtSeconds, Sprite catImage, Sprite toyImage);
@@ -48,7 +55,16 @@ private:
     Mode mode_ = Mode::Hidden;
     std::optional<cat::CatController> controller_;
     cat::CatRig rig_;
+    cat::CatRig::DrawOpts appearance_{};
+    cat::Wardrobe wardrobe_;
+    cat::Dress dress_;
+    cat::MotionTuning tuning_{};
+    cat::play::Playground play_;
+    int toyId_ = 0;
+    bool indirect_ = false;
+    double lastTouch_ = -1e9;
     cat::Canvas2D canvas_;
+    cat::Canvas2D guestCanvas_;
     cat::Wand wand_;
     cat::YarnBall yarn_;
     bool grabbed_ = false, yarnInFront_ = false, perched_ = false;

@@ -16,10 +16,13 @@ internal class Gesture(
     var pointer = -1
         private set
     var allowYarn = true
+    var sensitivity = 1f
+    private var threshold = slop
 
     fun down(id: Int, x: Float, y: Float, time: Long, yarnToy: Boolean = false) {
         cancel(time)
         pointer = id
+        threshold = slop / sensitivity.coerceIn(.4f, 2.5f)
         startX = x
         startY = y
         started = time
@@ -35,9 +38,9 @@ internal class Gesture(
     }
 
     fun move(x: Float, y: Float, time: Long) {
-        if (mode == Mode.IDLE) return
+        if (mode == Mode.IDLE || time < started) return
         if (mode == Mode.PENDING) {
-            if (hypot(x - startX, y - startY) < slop) {
+            if (hypot(x - startX, y - startY) < threshold) {
                 hold(time)
                 if (mode == Mode.PENDING) return
             } else mode = Mode.CHASE

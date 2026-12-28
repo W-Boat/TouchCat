@@ -3,6 +3,7 @@
 // Copyright (c) 2026 CatCursor contributors (upstream SpaceX-Vision/CatCursor)
 // SPDX-License-Identifier: MIT
 #include "engine.h"
+#include <stdexcept>
 #include <string_view>
 
 namespace touchcat {
@@ -30,10 +31,12 @@ void Engine::ensureController() {
     controller_.emplace(x, y, scale_);
     controller_->setBounds(width_, height_);
     controller_->setFunAnimations(funEnabled_, reactions_);
+    controller_->setMotionTuning(tuning_);
 }
 
 void Engine::configure(int coat, float sizePercent, int toy, bool funEnabled, int reactions) {
-    const auto nextCoat = static_cast<cat::CatCoat>(std::clamp(coat, 0, 9));
+    const auto nextCoat = static_cast<cat::CatCoat>(std::clamp(coat, 0, 17));
+    if (nextCoat != coat_) wardrobe_ = {};
     if (coat_ != nextCoat && preview_) {
         preview_->heard = false;
         if (preview_->playing) preview_->time = 0;
@@ -41,6 +44,7 @@ void Engine::configure(int coat, float sizePercent, int toy, bool funEnabled, in
     coat_ = nextCoat;
     const double ratio = std::isfinite(sizePercent) ? std::clamp(sizePercent, 50.f, 180.f) / 100.0 : 1;
     if (scale_ != .78 * ratio) {
+        play_.cancel();
         scale_ = .78 * ratio;
         // Leave enough space for a wand even at the smallest setting. The sprite's
         // physical extent is independent of the reusable raster buffer's resolution.
@@ -48,6 +52,11 @@ void Engine::configure(int coat, float sizePercent, int toy, bool funEnabled, in
         anchorY_ = side_ * .5 + 32.0 * ratio;
         hideToy();
         if (controller_) controller_->setScale(scale_);
+    }
+    if (toyId_ != toy) {
+        if (toyId_ > 2 || toy > 2) hideToy();
+        toyId_ = std::clamp(toy, 0, 11);
+        play_.configure(toyId_, nullptr, 0);
     }
     const auto next = static_cast<Toy>(std::clamp(toy, 0, 2));
     if (next != toy_) wand_ = {};
@@ -57,6 +66,55 @@ void Engine::configure(int coat, float sizePercent, int toy, bool funEnabled, in
     if (controller_) controller_->setFunAnimations(funEnabled, reactions);
 }
 
+void Engine::customize(const int* style, const float* proportions, const float* motion, size_t motionCount,
+                       const int* play, size_t playCount, bool lowPower, bool indirect) {
+    tuning_ = cat::MotionTuning::decode(motion, motionCount);
+    if (controller_) controller_->setMotionTuning(tuning_);
+    play_.configure(toyId_, play, playCount);
+    if (indirect_ != indirect) { play_.cancel(); hideToy(); }
+    indirect_ = indirect;
+    for (size_t i = 0; i < 8; ++i) {
+        dress_.gear[i] = style[i];
+        dress_.colors[i] = style[i + 8] & 0xffffff;
+    }
+    if (dress_.hero != style[16]) wardrobe_ = {};
+    dress_.hero = std::clamp(style[16], 0, 6);
+    dress_.strength = std::clamp(style[17], 0, 100) / 100.;
+    dress_.cooldownMs = std::clamp(style[18], 350, 5000);
+    dress_.reduceFlash = style[19] || indirect;
+    dress_.heroColor = style[20] & 0xffffff;
+    dress_.lowPower = lowPower;
+    appearance_.eyeColor = style[21] & 0xffffff;
+    appearance_.furColor = style[22] & 0xffffff;
+    appearance_.accentColor = style[23] & 0xffffff;
+    appearance_.pattern = std::clamp(style[24], 0, 3);
+    auto ratio = [](float f) { return std::isfinite(f) ? std::clamp(f, .6f, 1.6f) : 1.f; };
+    appearance_.eyeScale = ratio(proportions[0]);
+    appearance_.earScale = ratio(proportions[1]);
+    appearance_.tailScale = ratio(proportions[2]);
+    appearance_.headScale = ratio(proportions[3]);
+    dress_.trail = ratio(proportions[4]);
+}
+
+// Guests share the surface's scratch canvas and rig, never a second controller or animation thread.
+void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output) {
+    if (clip < 0 || clip >= static_cast<int>(cat::ClipId::Count) || !std::isfinite(phase) || !std::isfinite(yaw))
+        throw std::invalid_argument("Invalid visitor pose");
+    if (guestCanvas_.width() != output.side) guestCanvas_.resize(output.side, output.side);
+    guestCanvas_.resetState();
+    guestCanvas_.clear();
+    guestCanvas_.scale(output.side / 160., output.side / 160.);
+    auto pose = cat::CatClips::instance().eval(static_cast<cat::ClipId>(clip), std::clamp(phase, 0.f, 1.f), yaw);
+    pose.root.yaw += yaw;
+    cat::CatRig::DrawOpts opts;
+    opts.x = 80;
+    opts.y = 101;
+    opts.scale = .84;
+    opts.coat = static_cast<cat::CatCoat>(std::clamp(coat, 0, 17));
+    rig_.draw(guestCanvas_, pose, opts);
+    copySprite<false>(guestCanvas_, output);
+}
+
 void Engine::preview(int clip, double degrees, bool playing, double seek) {
     if (clip < 0 || clip >= static_cast<int>(cat::ClipId::Count)) {
         preview_.reset();
@@ -64,6 +122,7 @@ void Engine::preview(int clip, double degrees, bool playing, double seek) {
     }
     const auto id = static_cast<cat::ClipId>(clip);
     hideToy();
+    play_.cancel();
     currentSound_ = pendingSound_ = 0;
     if (!preview_ || preview_->id != id) preview_ = Playback{id};
     auto& p = *preview_;
@@ -97,6 +156,15 @@ void Engine::grip() {
 
 void Engine::input(Action action, double x, double y, double timeMs) {
     if (preview_) return;
+    if (!std::isfinite(timeMs) || !std::isfinite(x) || !std::isfinite(y)) return;
+    if (action != Action::Loading && action != Action::Loaded) lastTouch_ = timeMs;
+    if (toyId_ >= 4 && !indirect_) {
+        const bool yarnHeld = mode_ == Mode::Holding || action == Action::BeginYarn;
+        if (yarnHeld || action == Action::Cancel) play_.cancel();
+        else if (action == Action::Move || action == Action::Tap || action == Action::ChaseTap)
+            play_.touch(x, y, timeMs, action != Action::Move);
+        else if (action == Action::Release) play_.release(timeMs, tuning_.toyForce);
+    }
     if (action == Action::Loading || action == Action::Loaded) {
         busyUntil_ = action == Action::Loading ? timeMs + 2400.0 : 0;
         return;
@@ -111,12 +179,12 @@ void Engine::input(Action action, double x, double y, double timeMs) {
             controller_->drop();
             mode_ = Mode::Rolling;
             releasedMs_ = timeMs;
-            yarn_.releaseVelocity();
+            yarn_.releaseVelocity(tuning_.toyForce);
             // A stationary selection has no flick velocity. Let the cat nudge the
             // ball towards open space instead of fading it under the paws.
             if (yarn_.vx == 0 && yarn_.vz == 0) {
-                yarn_.vx = yarn_.x < width_ * .5 ? 145.0 : -145.0;
-                yarn_.vz = 70.0;
+                yarn_.vx = (yarn_.x < width_ * .5 ? 145.0 : -145.0) * tuning_.toyForce;
+                yarn_.vz = 70.0 * tuning_.toyForce;
             }
         } else if (mode_ == Mode::Chasing) {
             hideToy();
@@ -208,6 +276,9 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     const double dt = elapsed / steps;
     controller_->setSystemLoading(nowMs < busyUntil_);
     if (mode_ == Mode::Rolling && nowMs - releasedMs_ >= 900.0) hideToy();
+    const bool physicalToy = !preview_ && !indirect_ && mode_ != Mode::Holding && mode_ != Mode::Rolling &&
+        play_.update(*controller_, nowMs, elapsed, width_, height_, scale,
+                     funEnabled_ && (reactions_ & 8) && mode_ == Mode::Hidden && nowMs - lastTouch_ > 1300.0);
     FrameInfo info{};
     cat::CatController::FrameOut sample;
     const cat::CatController::FrameOut* pose = &sample;
@@ -216,10 +287,11 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
         const auto& clips = cat::CatClips::instance();
         const auto& meta = clips.meta(p.id);
         const double cycle = meta.duration + (meta.loop ? 0.0 : .45);
-        if (p.playing) p.time = std::fmod(p.time + elapsed, cycle);
+        if (p.playing) p.time = std::fmod(p.time + elapsed * tuning_.speed, cycle);
         info[13] = std::min(1.0, p.time / meta.duration);
         sample.state = meta.name;
         sample.pose = clips.eval(p.id, info[13], p.angle);
+        controller_->express(sample.pose);
         sample.pose.root.yaw += p.angle;
         centerX_ = width_ * .5;
         centerY_ = height_ * .5;
@@ -250,9 +322,9 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     }
     info[0] = centerX_ - half;
     info[1] = centerY_ - half;
-    info[5] = hasToy() ? 0 : controller_->motionTier();
+    info[5] = preview_ || (physicalToy && play_.moving()) || hasToy() ? 0 : controller_->motionTier();
     resetCanvas(catImage.side);
-    cat::CatRig::DrawOpts opts;
+    auto opts = appearance_;
     opts.x = half;
     opts.y = anchorY;
     opts.scale = scale;
@@ -262,14 +334,27 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     opts.view[1] = -info[1];
     opts.view[2] = width_ - info[0];
     opts.view[3] = height_ - info[1];
-    rig_.draw(canvas_, pose->pose, opts);
+    const int clip = static_cast<int>(info[14]);
+    const bool burst = !indirect_ && (info[11] == 1 || info[11] == 4 || info[11] == 7);
+    const double effectClock = preview_ ? preview_->time * 1000. : nowMs;
+    wardrobe_.draw(canvas_, rig_, pose->pose, opts, dress_, effectClock, clip, burst,
+                   clip == static_cast<int>(cat::ClipId::Run) && !indirect_);
     const auto bounds = copySprite<true>(canvas_, catImage);
     const double dpPerPixel = side / catImage.side;
     info[7] = bounds.left * dpPerPixel;
     info[8] = bounds.top * dpPerPixel;
     info[9] = bounds.right * dpPerPixel;
     info[10] = bounds.bottom * dpPerPixel;
-    if (!hasToy()) return info;
+    if (physicalToy && toyId_ >= 4 && toyImage.data) {
+        resetCanvas(toyImage.side);
+        info[2] = play_.x() - half;
+        info[3] = play_.y() - half;
+        info[4] = info[6] = 1;
+        play_.draw(canvas_, half, half, scale_, nowMs);
+        copySprite<false>(canvas_, toyImage);
+        return info;
+    }
+    if (!hasToy() || !toyImage.data || (mode_ == Mode::Chasing && toyId_ >= 4)) return info;
 
     resetCanvas(toyImage.side);
     info[4] = 1;

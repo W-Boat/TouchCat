@@ -97,6 +97,7 @@ internal class OverlayWindows(
             canvas.withTranslation(-toyArea.left.toFloat(), -toyArea.top.toFloat()) {
                 // The part inside the cat window is already composited in the original depth order.
                 clipOutRect(catArea)
+                cat.sprites?.drawGuests(this, cat.settings.opacity)
                 cat.sprites?.drawToy(this)
             }
         }
@@ -105,15 +106,18 @@ internal class OverlayWindows(
     private var toyAdded = false
     private var closed = false
 
-    init {
-        cat.settings = settings
+    private val activeRate = run {
         val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-        if (!settings.powerSaving && display != null) {
+        if (display != null) {
             val mode = display.mode
-            catParams.preferredRefreshRate = display.supportedModes.filter {
+            display.supportedModes.filter {
                 it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
             }.maxOfOrNull { it.refreshRate } ?: 0f
-        }
+        } else 0f
+    }
+
+    init {
+        cat.settings = settings
         if (scrollMode) {
             cat.isClickable = false
             cat.isFocusable = false
@@ -312,7 +316,10 @@ internal class OverlayWindows(
         cat.offsetY = catArea.top
         cat.displayFrame(frame)
         try {
-            place(cat, catParams, catArea, catAdded)
+            val rate = if (cat.settings.powerSaving || frame.info[5] >= 1f || frame.powerLimit <= 30) 0f else activeRate
+            val rateChanged = catParams.preferredRefreshRate != rate
+            catParams.preferredRefreshRate = rate
+            place(cat, catParams, catArea, catAdded, rateChanged)
             catAdded = true
             if (debug != null) {
                 if (debug.parent == null) place(debug, debugParams, screen, false)
@@ -322,11 +329,13 @@ internal class OverlayWindows(
                 updateHitArea(frame)
                 return
             }
-            frame.toyBounds.roundOut(toyArea)
-            if (frame.info[4] > 0f && toyArea.intersect(screen) && !catArea.contains(toyArea)) {
+            // Pre-33 devices keep the original small touch window. Reuse the single pass-through
+            // toy window for visitors so Android's combined obscuring opacity never increases.
+            if (frame.guestCount > 0) toyArea.set(screen) else frame.toyBounds.roundOut(toyArea)
+            if ((frame.guestCount > 0 || frame.info[4] > 0f) && toyArea.intersect(screen) && !catArea.contains(toyArea)) {
                 // Avoid a surface resize every frame while the finger travels along an edge.
-                val w = minOf(frame.toyBounds.width().roundToInt(), screen.width())
-                val h = minOf(frame.toyBounds.height().roundToInt(), screen.height())
+                val w = if (frame.guestCount > 0) screen.width() else minOf(frame.toyBounds.width().roundToInt(), screen.width())
+                val h = if (frame.guestCount > 0) screen.height() else minOf(frame.toyBounds.height().roundToInt(), screen.height())
                 val x = toyArea.left.coerceAtMost(screen.width() - w)
                 val y = toyArea.top.coerceAtMost(screen.height() - h)
                 toyArea.set(x, y, x + w, y + h)
@@ -349,8 +358,8 @@ internal class OverlayWindows(
         }
     }
 
-    private fun place(view: View, p: LayoutParams, rect: Rect, added: Boolean) {
-        if (!added || p.x != rect.left || p.y != rect.top || p.width != rect.width() || p.height != rect.height()) {
+    private fun place(view: View, p: LayoutParams, rect: Rect, added: Boolean, changed: Boolean = false) {
+        if (changed || !added || p.x != rect.left || p.y != rect.top || p.width != rect.width() || p.height != rect.height()) {
             p.x = rect.left
             p.y = rect.top
             p.width = rect.width()

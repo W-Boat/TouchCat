@@ -5,12 +5,22 @@
     <string name="system_touches_unavailable">Open Developer options in Settings, then enable Show taps under Input.</string>
     <string-array name="toy_labels">
         <item>Flex</item><item>Rigid</item><item>Laser</item><item>Yarn</item>
+        <item>Mouse</item><item>Feather</item><item>Fish</item><item>Ball</item>
+        <item>Butterfly</item><item>Bubble</item><item>Disc</item><item>Box</item>
     </string-array>
     <string-array name="toy_gestures">
         <item>Drag to make the wand bend and bounce</item>
         <item>The straight wand follows your finger without bending</item>
         <item>Drag the red dot for the cat to chase</item>
         <item>Drag the ball, then let go to roll it</item>
+        <item>Release the mouse to send it scurrying</item>
+        <item>Toss the feather and watch it drift</item>
+        <item>Drop the plush fish to make it flop</item>
+        <item>Flick down to bounce the ball</item>
+        <item>Release the butterfly to let it flutter</item>
+        <item>Tap to blow a bubble</item>
+        <item>Flick sideways to throw the disc</item>
+        <item>Lift the box and let it fall</item>
     </string-array>
     <string name="toy_actions">Actions</string>
 </resources>

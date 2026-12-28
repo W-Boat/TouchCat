@@ -26,9 +26,9 @@ internal class CatSounds(context: Context) : AutoCloseable {
         bank.users++
     }
 
-    fun play(cue: Int, coat: Int, volume: Int) {
+    fun play(cue: Int, coat: Int, volume: Int, respond: Boolean = false, voiceVolume: Int = volume) {
         if (owner.closed || cue !in 1..7) return
-        bank.enqueue(SoundRequest(owner, cue, coat, volume, SystemClock.elapsedRealtime()))
+        bank.enqueue(SoundRequest(owner, cue, coat, volume, SystemClock.elapsedRealtime(), respond, voiceVolume))
     }
 
     /** A deliberate listen/replay takes priority over animation cues. Report on the main looper. */
@@ -186,6 +186,22 @@ internal class CatSamplePool(listener: SoundPool.OnLoadCompleteListener) : AutoC
             Effect.Purr -> R.raw.cat_purr
             Effect.Hiss -> R.raw.cat_hiss
             Effect.Chirp -> R.raw.cat_chirp
+            Effect.Puppy -> R.raw.cat_puppy
+            Effect.Pug -> R.raw.cat_pug
+            Effect.Dachshund -> R.raw.cat_dachshund
+            Effect.Retriever -> R.raw.cat_retriever
+            Effect.Rabbit -> R.raw.cat_rabbit
+            Effect.Hamster -> R.raw.cat_hamster
+            Effect.Fox -> R.raw.cat_fox
+            Effect.Bear -> R.raw.cat_bear
+            Effect.PuppyStep -> R.raw.cat_puppy_step
+            Effect.PugStep -> R.raw.cat_pug_step
+            Effect.DachshundStep -> R.raw.cat_dachshund_step
+            Effect.RetrieverStep -> R.raw.cat_retriever_step
+            Effect.RabbitStep -> R.raw.cat_rabbit_step
+            Effect.HamsterStep -> R.raw.cat_hamster_step
+            Effect.FoxStep -> R.raw.cat_fox_step
+            Effect.BearStep -> R.raw.cat_bear_step
         }
         return sounds.load(context, resource, 1)
     }

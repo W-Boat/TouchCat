@@ -36,6 +36,10 @@ public:
         bool fx = true;
         double clipNoteAlpha = 0.0; // >0: cat holds a tiny sticker paper note in mouth (Ctrl+C)
         double clipNoteToss = 0.0;  // 0..1: tossing note forward on Ctrl+V paste
+        double eyeScale = 1, earScale = 1, tailScale = 1, headScale = 1;
+        uint32_t eyeColor = 0, furColor = 0, accentColor = 0;
+        int pattern = 0;
+        bool replaceHat = false;
     };
 
     CatRig() {
@@ -54,18 +58,23 @@ public:
     }
 
 private:
+    friend class Wardrobe;
     void drawPose(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts, const CoatStyle* style) {
-        const CoatPalette& pal = style ? style->palette
+        CoatPalette pal = style ? style->palette
                                : (opts.coat == CatCoat::Orange) ? ORANGE_PAL
                                : (opts.coat == CatCoat::Calico) ? CALICO_PAL
                                : (opts.coat == CatCoat::Jianzhou) ? JIANZHOU_PAL
                                                                 : BLACK_PAL;
+        if (opts.furColor) pal.fur = RGBA::fromHex(opts.furColor);
+        if (opts.eyeColor) pal.eye = RGBA::fromHex(opts.eyeColor);
+        if (opts.accentColor) pal.stripe = RGBA::fromHex(opts.accentColor);
         double J = opts.scale;
         double G = J * std::max(1.0, ctx.getTransformScale());
         bool hi = (G > 3.0);
         int angStep = hi ? 1 : 2;
 
-        SolvedRig rig = solvePose(Q, opts.coat);
+        SolvedRig rig = solvePose(Q, opts);
+        anchors_ = rig;
         buildEllipsoids(rig, Q, false);
 
         ctx.save();
@@ -91,11 +100,14 @@ private:
         traceContours(ctx);
         ctx.fill();
 
-        if (style) {
+        if (style || opts.pattern != 0 || opts.accentColor) {
             ctx.save();
             ctx.clip();
-            drawCoatDetails(ctx, rig, Q, *style, hi);
-            drawCoatFace(ctx, rig, Q, *style, G, hi);
+            auto adjusted = style ? *style : COAT_STYLES[0];
+            adjusted.palette = pal;
+            if (opts.accentColor && !opts.pattern) adjusted.bib = pal.stripe;
+            drawCoatDetails(ctx, rig, Q, adjusted, hi);
+            if (style) drawCoatFace(ctx, rig, Q, adjusted, G, hi);
             ctx.restore();
         } else if (pal.hasStripe) {
             ctx.save();
@@ -257,6 +269,9 @@ private:
         bool jianzhou = false;
         CatCoat coat = CatCoat::Black;
         double earLength = 1.0;
+        double eyeScale = 1;
+        int pattern = 0;
+        bool replaceHat = false;
         int tailStart = 0, beretStart = -1;
         RootFrame F;
         Vec3 root, pelvis, spine, chest, neck, head, mid, neckCtl, back;
@@ -275,7 +290,19 @@ private:
         static double tailR(double i) {
             return mix(TAIL_R0, TAIL_R1, std::pow(i / TAIL_N, 0.9));
         }
+        double radius(double i) const {
+            const double t = i / TAIL_N;
+            switch (coat) {
+                case CatCoat::RedFox: return 3.1 + 6.9 * std::sin(3.05 * t);
+                case CatCoat::GoldenRetriever: return 3.4 + 3.1 * std::sin(3.1 * t);
+                case CatCoat::DwarfRabbit: return 4.1 + 3.6 * t;
+                case CatCoat::BrownBear: return 5.4;
+                case CatCoat::SyrianHamster: return 3.6;
+                default: return tailR(i);
+            }
+        }
     };
+    SolvedRig anchors_{};
 
     struct EarSlice {
         double x, y, z, hw, th, a, b;
@@ -329,9 +356,13 @@ private:
         return {add(add(hip, a, p), h, T), paw};
     }
 
-    SolvedRig solvePose(const CatPose& Q, CatCoat coat) const {
+    SolvedRig solvePose(const CatPose& Q, const DrawOpts& opts) const {
         SolvedRig res;
+        const auto coat = opts.coat;
         res.coat = coat;
+        res.eyeScale = opts.eyeScale;
+        res.pattern = opts.pattern;
+        res.replaceHat = opts.replaceHat;
         res.jianzhou = (coat == CatCoat::Jianzhou);
         RootFrame y;
         y.sq = clamp(Q.root.squash, 0.4, 2.0);
@@ -386,6 +417,10 @@ private:
             k = add({}, k, style->depth);
             res.earLength = style->earLength;
         }
+        D = add({}, D, opts.headScale);
+        u = add({}, u, opts.headScale);
+        k = add({}, k, opts.headScale);
+        res.earLength *= opts.earScale;
         Vec3 f = y.pt(lerpV(J, {W.x, W.y, W.z}, HEAD_PULL));
         double BA = std::sqrt((D.y * SKULL[0]) * (D.y * SKULL[0]) +
                               (u.y * SKULL[1]) * (u.y * SKULL[1]) +
@@ -439,7 +474,7 @@ private:
 
         // Tail (12 segments + ground collision)
         const auto& O = Q.tail;
-        double aA = TAIL_LEN / TAIL_N;
+        double aA = TAIL_LEN / TAIL_N * anatomy(coat).tail * opts.tailScale;
         Vec3 MA{-a.x * std::cos(O.lift), std::sin(O.lift), -a.z * std::cos(O.lift)};
         Vec3 tx{a.x * std::sin(O.lift), std::cos(O.lift), a.z * std::sin(O.lift)};
         MA = rotAxis(MA, {0, 1, 0}, -O.side);
@@ -474,7 +509,7 @@ private:
             tx = nrm(add(tx, MA, -dot(tx, MA)));
             Vec3 cV = res.tail[i - 1];
             Vec3 UV = add(cV, MA, aA);
-            double dV = NA + SolvedRig::tailR(i);
+            double dV = NA + res.radius(i);
             if (Cq > 0.0 && UV.y < dV) {
                 Vec3 GV = UV, FV = tx;
                 double KV = std::min(1.0, (dV - UV.y) / aA);
@@ -603,6 +638,8 @@ private:
         double E = mix(14.4, 19.0, G) * qA;
         double S = mix(14.6, 16.4, G) * qA;
         double U = mix(10.6, 12.6, G);
+        double girth = anatomy(rig.coat).girth;
+        I *= girth; E *= girth; S *= girth;
         int m = hi ? 10 : 5, D = hi ? 8 : 3;
         for (int N = 0; N <= m; ++N) {
             double O = static_cast<double>(N) / m;
@@ -652,7 +689,7 @@ private:
         b = ellCount_;
         rig.tailStart = b;
         for (int N = 0; N <= TAIL_N; ++N) {
-            pushSphere(PART_TAIL, rig.tail[N], SolvedRig::tailR(N), false, 0.0);
+            pushSphere(PART_TAIL, rig.tail[N], rig.radius(N), false, 0.0);
             if (hi && N < TAIL_N) {
                 Vec3 O = rig.tail[std::max(0, N - 1)];
                 Vec3 H = rig.tail[N];
@@ -661,7 +698,7 @@ private:
                 pushSphere(PART_TAIL, {(9 * (H.x + aA.x) - O.x - MA.x) / 16.0,
                                        (9 * (H.y + aA.y) - O.y - MA.y) / 16.0,
                                        (9 * (H.z + aA.z) - O.z - MA.z) / 16.0},
-                           SolvedRig::tailR(N + 0.5), false, 0.0);
+                           rig.radius(N + 0.5), false, 0.0);
             }
         }
         parts_.push_back({PART_TAIL, b, ellCount_ - 1, 1});
@@ -669,6 +706,11 @@ private:
         // Skull
         b = ellCount_;
         pushAxisEll(PART_SKULL, rig.head, rig.hx, rig.hy, rig.hz, SKULL[0], SKULL[1], SKULL[2]);
+        double snout = anatomy(rig.coat).muzzle;
+        if (snout > 0) {
+            pushAxisEll(PART_SKULL, rig.hp(0, -6.3, 17 + .55 * snout), rig.hx, rig.hy, rig.hz,
+                rig.coat == CatCoat::RedFox ? 9.0 : 12.6, 8.6, 6 + .5 * snout);
+        }
         parts_.push_back({PART_SKULL, b, ellCount_ - 1, 2});
 
         // Ears (left & right)
@@ -677,6 +719,25 @@ private:
             double side = ei == 0 ? 1.0 : -1.0;
             const auto& ear = ei == 0 ? Q.earL : Q.earR;
             b = ellCount_;
+            if (canine(rig.coat) || rig.coat == CatCoat::DwarfRabbit || rig.coat == CatCoat::BrownBear ||
+                rig.coat == CatCoat::SyrianHamster) {
+                // Broad hanging dog ears, a rabbit pinna and the little round ears rotate
+                // about a point on the actual skull, including during a forward roll.
+                bool drop = canine(rig.coat), bunny = rig.coat == CatCoat::DwarfRabbit;
+                const double angle = side * ((drop ? .3 : bunny ? -.17 : -.56) - ear.splay * .45);
+                const double c = std::cos(angle), s = std::sin(angle);
+                Vec3 axis = add(add({}, rig.hy, c), rig.hx, -s);
+                axis = add(axis, rig.hz, -.4 * std::sin(ear.pitch));
+                Vec3 across = add(add({}, rig.hx, c), rig.hy, s);
+                double length = (drop ? 14.5 : bunny ? 19.0 : 9.0) * rig.earLength;
+                Vec3 base = rig.hp(side * (drop ? 20 : bunny ? 10 : 15), drop ? 12 : 14, drop ? 1 : -2);
+                Vec3 center = add(base, axis, length * (drop ? -.76 : bunny ? .78 : .42));
+                double radius = drop ? 8.5 : bunny ? 6.4 : 9.1 * std::sqrt(rig.earLength);
+                pushAxisEll(partId, center, across, axis, rig.hz, radius, length, drop ? 9 : 5.2);
+                (ei == 0 ? rig.earLTip : rig.earRTip) = add(center, axis, drop ? -length : length);
+                parts_.push_back({partId, b, ellCount_ - 1, 3});
+                continue;
+            }
             int MA = hi ? 12 : 6;
             for (int x = 0; x < MA; ++x) {
                 double gA = static_cast<double>(x) / (MA - 1);
@@ -708,7 +769,7 @@ private:
 
         // The crown and top button participate in shadows, occlusion and the
         // sticker outline just like the skull, even during a full forward roll.
-        if (rig.coat == CatCoat::Melon) {
+        if (rig.coat == CatCoat::Melon && !rig.replaceHat) {
             rig.beretStart = ellCount_;
             Vec3 x = add(rig.hx, rig.hy, -BERET_TILT);
             Vec3 y = add(rig.hy, rig.hx, BERET_TILT);
@@ -1901,6 +1962,7 @@ private:
             double u = std::sqrt(U * U + m * m + D * D);
             double k = solved->hx.y * U + solved->hy.y * m + solved->hz.y * D;
             double f = solved->hx.z * U + solved->hy.z * m + solved->hz.z * D;
+            if (E > 0) E += anatomy(solved->coat).muzzle * smooth(E, 12., 20.) * smooth(-I, -.5, 4.);
             Vec3 v = solved->hp(i, I, E);
             double BA = (k * SE + f * CE) / u / HEAD_SCALE;
             double uA = v.x;
@@ -1996,7 +2058,7 @@ private:
                 continue;
             }
 
-            double I = EYE_R * mix(1.0, 0.75, h * 2.0);
+            double I = EYE_R * rig.eyeScale * mix(1.0, 0.75, h * 2.0);
             int E = hi ? 40 : 26;
             double S = std::min(a, 1.0);
             double U = (S > 0.12) ? mix(0.3, 1.0, (S - 0.12) / 0.88) : mix(-0.5, 0.3, S / 0.12);
@@ -2179,8 +2241,10 @@ private:
     static void drawMeowBubble(Canvas2D& ctx, const SolvedRig& rig, const CatPose::Fx& fx, bool hasView, const double* view, double baseAlpha) {
         double G = clamp(fx.loud, 0.0, 1.0);
         double X = clamp(fx.meow, 0.0, 1.0);
-        const char* word = (G > 0.5) ? "MEOW!" : "MEOW";
-        int wordLen = (G > 0.5) ? 5 : 4;
+        const char* word = canine(rig.coat) ? "WOOF!" : rig.coat == CatCoat::BrownBear ? "GRR!" :
+            rig.coat == CatCoat::DwarfRabbit ? "OOH!" : rig.coat == CatCoat::SyrianHamster ? "EEP!" :
+            rig.coat == CatCoat::RedFox ? "YIP!" : "MEOW!";
+        int wordLen = static_cast<int>(std::strlen(word)) - (G <= .5);
         double e = 3.1;
         double a = fx.boil * 31.0;
         double c = mix(0.72, 1.0, G) * mix(0.35, 1.0, X);
@@ -2190,7 +2254,14 @@ private:
             double w;
             std::vector<std::vector<std::pair<double, double>>> strokes;
         };
-        static const Letter letters[5] = {
+        static const Letter letters[] = {
+            {'F', 6.6, {{{.1,10.}, {.5,.1}, {6.7,.4}}, {{.4,5.2},{5.4,4.9}}}},
+            {'R', 8.4, {{{.1,10.}, {.2,.1}, {5.,.1}, {7.6,1.4},{7.2,4.},{4.9,5.1},{.4,5.2}},{{3.4,5.3},{8.4,10.}}}},
+            {'G', 9.7, {{{8.1,1.1},{4.,.1},{.9,2.1},{.1,6.},{1.8,9.2},{6.,10.},{9.1,8.7},{9.2,5.4},{5.8,5.4}}}},
+            {'H', 7.8, {{{.4,.1},{0.,10.}},{{7.8,.4},{7.4,10.}},{{.1,5.3},{7.2,5.}}}},
+            {'Y', 9., {{{0.,.1},{4.2,5.4},{8.8,.3}},{{4.2,5.4},{4.,10.}}}},
+            {'I', 2.1, {{{1.2,.1},{.8,10.}}}},
+            {'P', 7.6, {{{.1,10.}, {.4,.1}, {5.,.1}, {7.6,1.4},{7.2,4.4},{4.9,5.8},{.4,5.8}}}},
             {'M', 10.6, {{{0.2, 10.3}, {0.9, 0.1}, {4.7, 6.6}, {8.5, -0.3}, {9.5, 10.0}}}},
             {'E', 6.6,  {{{6.3, 0.2}, {0.5, 0.0}, {0.0, 9.8}, {6.6, 10.1}}, {{-0.3, 5.1}, {5.3, 4.6}}}},
             {'O', 9.4,  {{{5.4, -0.2}, {1.5, 0.9}, {-0.1, 5.2}, {1.8, 9.4}, {5.2, 10.1}, {8.8, 8.0}, {9.3, 4.0}, {7.3, 0.6}, {4.0, 0.1}}}},
@@ -2199,8 +2270,12 @@ private:
         };
         static constexpr double tilts[5][2] = {{-7.0, 0.7}, {4.0, -0.8}, {-3.0, 0.5}, {6.0, -0.3}, {9.0, -0.9}};
 
+        const auto glyph = [](char ch) -> const Letter& {
+            for (const auto& letter : letters) if (letter.ch == ch) return letter;
+            return letters[0];
+        };
         double h = -e;
-        for (int i = 0; i < wordLen; ++i) h += letters[i].w + e;
+        for (int i = 0; i < wordLen; ++i) h += glyph(word[i]).w + e;
         double p = (h * 0.5 + 10.5) * c;
         double T = 13.6 * c;
         Proj2 R = project(rig.head);
@@ -2265,7 +2340,7 @@ private:
         ctx.setStrokeStyle(COL_INK);
         double m = W - h * 0.5 * c;
         for (int u = 0; u < wordLen; ++u) {
-            const auto& L = letters[u];
+            const auto& L = glyph(word[u]);
             double BA = (tilts[u][0] + 1.6 * hashNoise(u + a)) * DEG;
             double uA = std::cos(BA), AA = std::sin(BA);
             for (size_t O = 0; O < L.strokes.size(); ++O) {
@@ -2301,7 +2376,6 @@ private:
             }
             m += (L.w + e) * c;
         }
-        (void)word;
     }
 
     // layer: -1 = back, +1 = front

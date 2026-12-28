@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
+import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.Gesture
 import io.github.wboat.touchcat.engine.PreviewView
@@ -44,6 +45,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.extended.Layers
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.RotateLeft
 import top.yukonga.miuix.kmp.icon.extended.VolumeOff
@@ -146,6 +148,12 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                             Modifier.size(24.dp), tint = ink)
                     }
                 }
+                if (clip < 0 && settings.visits.mode != VisitMode.OFF) TooltipBox(text = stringResource(R.string.invite_now)) {
+                    IconButton(onClick = { onSettingsChange(settings.copy(visitRequest = SystemClock.uptimeMillis())) },
+                        modifier = Modifier.size(48.dp), backgroundColor = cream) {
+                        Icon(MiuixIcons.Layers, stringResource(R.string.invite_now), Modifier.size(23.dp), tint = ink)
+                    }
+                }
                 if (clip >= 0) TooltipBox(text = stringResource(R.string.studio_rotate)) {
                     IconButton(onClick = { angle = (angle + 45) % 360 }, modifier = Modifier.size(48.dp), backgroundColor = cream) {
                         Icon(MiuixIcons.RotateLeft, stringResource(R.string.studio_rotate), Modifier.size(23.dp), tint = ink)
@@ -160,6 +168,11 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                 Card(modifier = Modifier.widthIn(max = 390.dp).heightIn(max = maxPanel)) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         CoatPreference(settings, onSettingsChange)
+                        OverlayDropdownPreference(title = stringResource(R.string.settings_toy), items = descriptions.toList(),
+                            selectedIndex = settings.toy, onSelectedIndexChange = {
+                                takeOver()
+                                onSettingsChange(settings.copy(toy = it))
+                            })
                         OverlayDropdownPreference(title = stringResource(R.string.studio_clip), items = actions,
                             selectedIndex = choice, onSelectedIndexChange = {
                                 index = 0
@@ -198,7 +211,8 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                         val tint = if (open || clip >= 0) cream else ink
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Icon(MiuixIcons.Playlist, menu, Modifier.size(23.dp), tint = tint)
-                            Text(stringResource(R.string.toy_actions), style = labelStyle, color = tint, maxLines = 1)
+                            Text(if (settings.toy >= 4 && clip < 0) toyLabels[settings.toy] else stringResource(R.string.toy_actions),
+                                style = labelStyle, color = tint, maxLines = 1)
                         }
                     }
                 }
@@ -276,13 +290,13 @@ private class PlayField(context: Context, private val takeOver: () -> Unit) : Pr
         val phase = t * 2.15f + .63f * sin(t * 2.8f)
         val x = (.5f + .32f * sin(phase) + .042f * sin(4.4f * t)) * width / density
         val y = (.48f + .21f * sin(t * 1.41f) - .064f * cos(phase * 2)) * height / density
-        if (settings.yarnToy && elapsed % 3300 >= 2370) {
+        if (settings.toy >= 3 && elapsed % 3300 >= 2370) {
             if (carrying) animation.input(Gesture.RELEASE, x, y, now)
             carrying = false
             return
         }
         val begin = settings.yarnToy && !carrying
-        carrying = settings.yarnToy
+        carrying = settings.toy >= 3
         animation.input(if (begin) Gesture.YARN else Gesture.MOVE, x, y, now)
     }
 }

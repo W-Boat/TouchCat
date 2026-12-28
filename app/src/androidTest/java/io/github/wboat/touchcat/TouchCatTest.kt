@@ -23,7 +23,13 @@ import io.github.wboat.touchcat.engine.Gesture
 import io.github.wboat.touchcat.engine.NativeCat
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
+import io.github.wboat.touchcat.profiles.PetLibraryCodec
+import io.github.wboat.touchcat.profiles.PetLibraryData
+import io.github.wboat.touchcat.profiles.characters
+import io.github.wboat.touchcat.profiles.editCharacters
 import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,6 +61,7 @@ class TouchCatTest {
                 time += 16
             }
             assertEquals(COAT_COUNT, context.resources.getStringArray(R.array.settings_coats).size)
+            assertEquals(12, context.resources.getStringArray(R.array.settings_toys).size)
             assertEquals(24, context.resources.getStringArray(R.array.studio_clips).size)
             NativeCat.configure(handle, 4, 110f, 0, true, 15)
             for (clip in 21..23) {
@@ -95,6 +102,56 @@ class TouchCatTest {
             )
         } finally {
             NativeCat.destroy(handle)
+        }
+    }
+
+    @Test fun characterStorePersistsAndAbortsFailedEdits() = runBlocking {
+        val before = context.characters().first()
+        try {
+            val imported = PetLibraryData(petPresets)
+            context.editCharacters { imported }
+            val first = petPresets.first()
+            context.editCharacters { it.toggle(first.id).save("Moon", first.coat, first.style, first.id) }
+            val saved = context.characters().first()
+            assertEquals("Moon", saved.characters.first().name)
+            assertTrue(first.id in saved.favorites)
+            assertEquals(saved, PetLibraryCodec.read(PetLibraryCodec.encode(saved).byteInputStream()))
+            val failed = runCatching { context.editCharacters { throw java.io.IOException("aborted write") } }
+            assertTrue(failed.exceptionOrNull() is java.io.IOException)
+            assertEquals(saved, context.characters().first())
+            context.editCharacters { it.remove(first.id) }
+            assertEquals(11, context.characters().first().characters.size)
+        } finally {
+            context.editCharacters { before }
+        }
+    }
+
+    @Test fun callFromPreviewBringsAGuestWhoCanCallAnother() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                app.change(CatSettings(coat = 16, visits = VisitSettings(VisitMode.MANUAL, preferred = 14),
+                    style = PetStyle(gear = listOf(100, 0, 0, 130, 0, 0, 0, 0), hero = 1)))
+            }
+            try {
+                val invite = By.desc(context.getString(R.string.invite_now))
+                requireNotNull(device.wait(Until.findObject(invite), 6000)).click()
+                fun visible(count: Int): Boolean {
+                    var ready = false
+                    scenario.onActivity { activity ->
+                        val frame = findPreview(activity.window.decorView)?.sprites ?: return@onActivity
+                        ready = frame.guestCount == count && (count == 0 || frame.friends[0]?.coat == 14 &&
+                            frame.friends.take(count).all { it != null && it.alpha > .95f && it.bounds.centerX() > 0f })
+                    }
+                    return ready
+                }
+                waitFor("rabbit arrives") { visible(1) }
+                waitFor("rabbit calls another visitor") { visible(2) }
+                capture("visitor-relay")
+                scenario.onActivity { app.change(requireNotNull(app.settings.value).copy(visitRequest = -SystemClock.uptimeMillis())) }
+                waitFor("friends leave") { visible(0) }
+            } finally {
+                scenario.onActivity { app.change(CatSettings()) }
+            }
         }
     }
 
@@ -171,7 +228,7 @@ class TouchCatTest {
             val bottom = device.displayHeight - (56 * context.resources.displayMetrics.density).toInt()
             // LazyColumn may expose the last row while it is still moving or
             // clipped by the navigation bar. Check its actual screen bounds.
-            for (step in 1..3) {
+            for (step in 1..9) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
                     device.displayWidth / 2, device.displayHeight / 3, 45)
                 device.waitForIdle(1800)

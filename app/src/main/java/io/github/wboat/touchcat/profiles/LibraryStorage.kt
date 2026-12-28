@@ -1,0 +1,46 @@
+package io.github.wboat.touchcat.profiles
+
+import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+// Keep the library independent of the high frequency settings updates during a slider drag.
+private val Context.libraryStore by preferencesDataStore("characters",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() })
+private val libraryKey = stringPreferencesKey("looks")
+private val previousKey = stringPreferencesKey("previous_looks")
+
+private fun Preferences.savedLooks(): PetLibraryData {
+    val values = asMap()
+    for (key in listOf(libraryKey, previousKey)) {
+        val json = values[key] as? String ?: continue
+        try {
+            return PetLibraryCodec.decode(json)
+        } catch (_: IllegalArgumentException) {
+            // One malformed snapshot does not make the library permanently read-only.
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            // Invalid text may still have a valid previous snapshot.
+        }
+    }
+    return PetLibraryData()
+}
+
+internal fun Context.characters() = libraryStore.data.map { prefs ->
+    prefs.savedLooks()
+}.distinctUntilChanged()
+
+internal suspend fun Context.editCharacters(change: (PetLibraryData) -> PetLibraryData) {
+    libraryStore.edit { prefs ->
+        val current = prefs.savedLooks()
+        val updated = change(current)
+        if (updated == current) return@edit
+        prefs[previousKey] = PetLibraryCodec.encode(current)
+        prefs[libraryKey] = PetLibraryCodec.encode(updated)
+    }
+}

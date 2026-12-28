@@ -1,0 +1,33 @@
+package io.github.wboat.touchcat
+
+import io.github.wboat.touchcat.profiles.PetLook
+import java.util.Locale
+
+// Presets are immutable templates. Applying one never overwrites an entry in the user's library.
+internal val petPresets: List<PetLook> by lazy {
+    val chinese = Locale.getDefault().language == "zh"
+    val looks = mutableListOf<PetLook>()
+    fun look(zh: String, en: String, coat: Int, color: Int, effect: Int, vararg pieces: Int,
+        eyes: Int = 0, ear: Float = 1f, tail: Float = 1f, pattern: Int = 0) {
+        val gear = MutableList(8) { 0 }
+        for (piece in pieces) gear[piece / 10 - 10] = piece
+        val theme = PetStyle(gear = gear, colors = gear.map { if (it == pieces.first()) color else 0 },
+            hero = effect, heroColor = color, strength = 52, cooldownMs = 1200, eyeColor = eyes,
+            earScale = ear, tailScale = tail, pattern = pattern)
+        val id = "5ee40210-1a90-42e1-8cda-" + (looks.size + 1).toString().padStart(12, '0')
+        looks.add(PetLook(id, if (chinese) zh else en, coat, theme))
+    }
+    look("夜航", "Night Flight", 0, 0x6176be, 6, 101, 161, eyes = 0xffd669)
+    look("橘子汽水", "Tangerine Soda", 1, 0x31847b, 0, 112, 141, tail = 1.13f)
+    look("春游", "Spring Picnic", 2, 0x619461, 4, 104, 142, 172)
+    look("雪松", "Snow Pine", 7, 0x5c9cad, 3, 131, 121, eyes = 0x4391be)
+    look("风筝", "Kite", 10, 0xbd4939, 0, 130, 170, ear = 1.1f)
+    look("小先生", "Professor", 11, 0x3f4f65, 0, 103, 110, 140)
+    look("逐浪", "Wave Rider", 12, 0x3487a6, 1, 111, 151)
+    look("蜂蜜拿铁", "Honey Latte", 13, 0xd89c33, 0, 105, 150)
+    look("月白", "Moonbeam", 14, 0x7d86c0, 3, 143, 160, ear = 1.12f)
+    look("栗子", "Chestnut", 15, 0xba6437, 0, 100, 120)
+    look("火花", "Ember", 16, 0xe56539, 2, 162, 171, tail = 1.13f)
+    look("墨雨", "Ink Rain", 17, 0x376567, 5, 102, 132, eyes = 0x844c2e)
+    looks.toList()
+}

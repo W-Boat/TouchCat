@@ -84,7 +84,9 @@ internal class WallpaperRenderer(
             val current = animation
             if (current != null) current.settings = value else {
                 animation = Animation(context, w, h, dpi, value) { sprites ->
+                    val old = frame
                     frame = sprites
+                    if (old == null || old.info[5] != sprites.info[5] || old.powerLimit != sprites.powerLimit) updateRate()
                     changed = true
                     schedule()
                 }
@@ -128,7 +130,8 @@ internal class WallpaperRenderer(
         val mode = metrics?.mode
         val rate = when {
             settings == null -> 0f
-            settings?.powerSaving == true -> 30f
+            settings?.powerSaving == true || (frame?.powerLimit ?: 240) <= 30 -> 30f
+            (frame?.info?.get(5) ?: 0f) >= 1f -> 0f
             else -> metrics?.supportedModes?.filter {
                 mode != null && it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
             }?.maxOfOrNull { it.refreshRate } ?: 0f

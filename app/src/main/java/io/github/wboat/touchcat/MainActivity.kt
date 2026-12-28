@@ -37,6 +37,7 @@ import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
 import io.github.wboat.touchcat.overlay.CatSignal
 import io.github.wboat.touchcat.overlay.CatWallpaper
+import io.github.wboat.touchcat.runtime.Session
 import io.github.wboat.touchcat.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -94,7 +95,8 @@ class MainActivity : ComponentActivity() {
                 AndroidView(
                     factory = { PreviewView(it) },
                     modifier = modifier,
-                    update = { it.settings = current },
+                    update = { it.settings = if (current.follow == FollowMode.SCROLL)
+                        current.copy(follow = FollowMode.WINDOW, windowOpacity = current.scrollOpacity) else current },
                 )
             }
         }
@@ -165,6 +167,7 @@ class MainActivity : ComponentActivity() {
             stopDirectTouch()
             directTarget = send
             direct.allowYarn = app.settings.value?.yarn == true
+            direct.sensitivity = app.settings.value?.motion?.sensitivity ?: 1f
             val yarnToy = app.settings.value?.yarnToy == true
             direct.down(event.getPointerId(0), event.rawX, event.rawY, event.eventTime, yarnToy)
             if (!yarnToy) send(CatSignal.Direct(Gesture.TRACK, event.rawX, event.rawY))
@@ -183,7 +186,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         access.refresh()
-        if (app.serviceActive.value && !Settings.canDrawOverlays(this)) stopService(service)
+        if (!Settings.canDrawOverlays(this)) stopCat()
     }
 
     // Opening a settings row never starts the pet, even if access is granted on return.
@@ -213,7 +216,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySettings(value: CatSettings) {
-        if (app.settings.value?.follow != value.follow) stopService(service)
+        if (app.settings.value?.follow != value.follow) stopCat()
         app.change(value)
     }
 
@@ -236,9 +239,14 @@ class MainActivity : ComponentActivity() {
             .onFailure { Toast.makeText(this, R.string.desktop_unavailable, Toast.LENGTH_LONG).show() }
     }
 
+    private fun stopCat() {
+        Session.disarm(this)
+        stopService(service)
+    }
+
     private fun setOverlay(enabled: Boolean) {
         when {
-            !enabled -> stopService(service)
+            !enabled -> stopCat()
             !canStartSelectedMode() -> return
             Settings.canDrawOverlays(this) -> startCat()
             else -> {
@@ -266,7 +274,10 @@ class MainActivity : ComponentActivity() {
 
     private fun launchService() {
         if (!canStartSelectedMode()) return
-        if (!Settings.canDrawOverlays(this)) return showFailure()
+        if (!Settings.canDrawOverlays(this)) {
+            stopCat()
+            return showFailure()
+        }
         try {
             startForegroundService(service)
         } catch (_: SecurityException) {

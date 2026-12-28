@@ -5,6 +5,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -26,7 +28,6 @@ import kotlinx.coroutines.launch
 
 internal enum class FollowMode { WINDOW, SCROLL, WALLPAPER, FULLSCREEN }
 
-internal const val COAT_COUNT = 10
 internal const val MIN_CAT_SIZE = 50f
 internal const val MAX_CAT_SIZE = 180f
 
@@ -65,14 +66,28 @@ internal data class CatSettings(
     val cropY: Float = .5f,
     val cropZoom: Float = 1f,
     val apps: Set<String>? = null,
+    val style: PetStyle = PetStyle(),
+    val motion: MotionSettings = MotionSettings(),
+    val play: PlaySettings = PlaySettings(),
+    val voiceVolume: Int = 100,
+    val actionVolume: Int = 100,
+    val visits: VisitSettings = VisitSettings(),
+    // A short lived command for currently visible surfaces. Never write it to disk.
+    val visitRequest: Long = 0L,
 ) {
     val yarnToy get() = toy == 3
+
+    fun pendingChange(previous: CatSettings?): CatSettings? {
+        val saved = if (visitRequest == 0L) this else copy(visitRequest = 0L)
+        return saved.takeUnless { it == previous?.copy(visitRequest = 0L) }
+    }
 
     // Project the current settings onto this surface without changing the saved mode.
     fun forWallpaper(visible: Boolean, width: Int, height: Int, screenOn: Boolean, preview: Boolean): CatSettings? = when {
         !screenOn || width <= 0 || height <= 0 -> null
         !visible && (preview || !drawWhenCovered) -> null
-        !visible -> copy(follow = FollowMode.WALLPAPER, sounds = false, showCursor = false)
+        !visible -> copy(follow = FollowMode.WALLPAPER, sounds = false, showCursor = false,
+            powerSaving = true, visitRequest = 0L, visits = visits.copy(mode = VisitMode.OFF))
         follow == FollowMode.WALLPAPER -> this
         else -> copy(follow = FollowMode.WALLPAPER)
     }
@@ -95,12 +110,7 @@ internal data class CatSettings(
     }
 }
 
-private val Context.store by preferencesDataStore(
-    name = "touchcat",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-)
-
-class TouchCatApp : Application() {
+internal object CatPreferences {
     private val coat = intPreferencesKey("coat")
     private val legacySize = intPreferencesKey("size")
     private val size = floatPreferencesKey("size_percent")
@@ -129,6 +139,119 @@ class TouchCatApp : Application() {
     private val cropZoom = floatPreferencesKey("crop_zoom")
     private val apps = stringSetPreferencesKey("apps")
     private val legacy = stringSetPreferencesKey("touch_apps")
+    private val style = stringPreferencesKey("pet_style_v1")
+    private val motion = stringPreferencesKey("motion_v1")
+    private val play = stringPreferencesKey("play_v1")
+    private val voiceVolume = intPreferencesKey("voice_volume")
+    private val actionVolume = intPreferencesKey("action_volume")
+    private val invitations = intPreferencesKey("visit_mode")
+    private val friend = intPreferencesKey("preferred_visitor")
+    private val capacity = intPreferencesKey("visitor_limit")
+    private val relay = booleanPreferencesKey("visitor_relay")
+    private val stay = booleanPreferencesKey("visitor_stay")
+
+    // Preference keys compare by name alone. Ignore a mistyped field without losing its neighbours.
+    private class SavedValues(preferences: Preferences) {
+        private val values = preferences.asMap()
+        inline operator fun <reified T> get(key: Preferences.Key<T>): T? = values[key] as? T
+    }
+
+    fun read(preferences: Preferences): CatSettings {
+        val p = SavedValues(preferences)
+        val defaults = CatSettings()
+        val playValues = p[play]?.split(',', limit = 3).orEmpty()
+        val playDefaults = defaults.play.encode()
+        return CatSettings(
+            coat = p[coat]?.takeIf { it in 0 until COAT_COUNT } ?: defaults.coat,
+            size = savedCatSize(p[size], p[legacySize]),
+            sounds = p[sounds] ?: defaults.sounds,
+            volume = (p[volume] ?: defaults.volume).coerceIn(1, 100),
+            blankTap = p[blankTap] ?: defaults.blankTap,
+            followDebug = p[followDebug] ?: defaults.followDebug,
+            showCursor = p[showCursor] ?: defaults.showCursor,
+            scene = p[scene]?.takeIf { it in 0..2 } ?: defaults.scene,
+            reactions = (p[reactions] ?: defaults.reactions) and 15,
+            toy = p[toy]?.takeIf { it in 0..11 } ?: defaults.toy,
+            yarn = p[yarn] ?: defaults.yarn,
+            funEnabled = p[funEnabled] ?: defaults.funEnabled,
+            powerSaving = p[powerSaving] ?: defaults.powerSaving,
+            hideFromRecents = p[hideFromRecents] ?: defaults.hideFromRecents,
+            follow = FollowMode.entries.getOrNull(p[follow] ?: -1) ?: defaults.follow,
+            windowOpacity = (p[windowOpacity] ?: defaults.windowOpacity).coerceIn(10, 100),
+            scrollOpacity = (p[scrollOpacity] ?: defaults.scrollOpacity).coerceIn(10, 100),
+            playOpacity = (p[playOpacity] ?: defaults.playOpacity).coerceIn(10, 100),
+            wallpaperOpacity = (p[wallpaperOpacity] ?: defaults.wallpaperOpacity).coerceIn(10, 100),
+            wallpaperUri = p[wallpaperUri].orEmpty(),
+            wallpaperVideo = p[wallpaperVideo] ?: defaults.wallpaperVideo,
+            drawWhenCovered = p[drawWhenCovered] ?: defaults.drawWhenCovered,
+            cropX = p[cropX]?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: defaults.cropX,
+            cropY = p[cropY]?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: defaults.cropY,
+            cropZoom = p[cropZoom]?.takeIf { it.isFinite() }?.coerceIn(1f, 5f) ?: defaults.cropZoom,
+            apps = p[apps] ?: p[legacy]?.takeIf { it.isNotEmpty() },
+            style = PetStyle.decode(p[style].orEmpty()),
+            motion = MotionSettings.decode(p[motion]?.split(',', limit = 7)?.map { it.toFloatOrNull() ?: Float.NaN }
+                ?.toFloatArray() ?: floatArrayOf()),
+            play = PlaySettings.decode(IntArray(playDefaults.size) { i -> playValues.getOrNull(i)?.toIntOrNull() ?: playDefaults[i] }),
+            voiceVolume = (p[voiceVolume] ?: defaults.voiceVolume).coerceIn(0, 100),
+            actionVolume = (p[actionVolume] ?: defaults.actionVolume).coerceIn(0, 100),
+            visits = VisitSettings(
+                mode = VisitMode.entries.getOrNull(p[invitations] ?: -1) ?: defaults.visits.mode,
+                preferred = p[friend]?.takeIf { it in 0 until COAT_COUNT } ?: defaults.visits.preferred,
+                limit = (p[capacity] ?: defaults.visits.limit).coerceIn(1, 4),
+                relay = p[relay] ?: defaults.visits.relay,
+                stay = p[stay] ?: defaults.visits.stay,
+            ),
+        )
+    }
+
+    fun write(p: MutablePreferences, value: CatSettings) {
+        p[coat] = value.coat
+        p[size] = value.size
+        p.remove(legacySize)
+        p[sounds] = value.sounds
+        p[volume] = value.volume
+        p[blankTap] = value.blankTap
+        p[followDebug] = value.followDebug
+        p[showCursor] = value.showCursor
+        p[scene] = value.scene
+        p[reactions] = value.reactions
+        p[toy] = value.toy
+        p[yarn] = value.yarn
+        p[funEnabled] = value.funEnabled
+        p[powerSaving] = value.powerSaving
+        p[hideFromRecents] = value.hideFromRecents
+        p[follow] = value.follow.ordinal
+        p[windowOpacity] = value.windowOpacity
+        p[scrollOpacity] = value.scrollOpacity
+        p[playOpacity] = value.playOpacity
+        p[wallpaperOpacity] = value.wallpaperOpacity
+        p[wallpaperUri] = value.wallpaperUri
+        p[wallpaperVideo] = value.wallpaperVideo
+        p[drawWhenCovered] = value.drawWhenCovered
+        p[cropX] = value.cropX
+        p[cropY] = value.cropY
+        p[cropZoom] = value.cropZoom
+        p.remove(legacy)
+        if (value.apps == null) p.remove(apps) else p[apps] = value.apps
+        p[style] = value.style.encode()
+        p[motion] = value.motion.encode().joinToString(",")
+        p[play] = value.play.encode().joinToString(",")
+        p[voiceVolume] = value.voiceVolume
+        p[actionVolume] = value.actionVolume
+        p[invitations] = value.visits.mode.ordinal
+        p[friend] = value.visits.preferred
+        p[capacity] = value.visits.limit
+        p[relay] = value.visits.relay
+        p[stay] = value.visits.stay
+    }
+}
+
+private val Context.store by preferencesDataStore(
+    name = "touchcat",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
+
+class TouchCatApp : Application() {
     private val liveSettings = MutableStateFlow<CatSettings?>(null)
     private val pending = Channel<CatSettings>(Channel.CONFLATED)
     internal val settings = liveSettings.asStateFlow()
@@ -150,68 +273,12 @@ class TouchCatApp : Application() {
                 storageError()
                 emptyPreferences()
             }
-            val defaults = CatSettings()
-            liveSettings.value = CatSettings(
-                coat = p[coat]?.takeIf { it in 0 until COAT_COUNT } ?: defaults.coat,
-                size = savedCatSize(p[size], p[legacySize]),
-                sounds = p[sounds] ?: defaults.sounds,
-                volume = (p[volume] ?: defaults.volume).coerceIn(1, 100),
-                blankTap = p[blankTap] ?: defaults.blankTap,
-                followDebug = p[followDebug] ?: defaults.followDebug,
-                showCursor = p[showCursor] ?: defaults.showCursor,
-                scene = p[scene]?.takeIf { it in 0..2 } ?: defaults.scene,
-                reactions = (p[reactions] ?: defaults.reactions) and 15,
-                toy = p[toy]?.takeIf { it in 0..3 } ?: defaults.toy,
-                yarn = p[yarn] ?: defaults.yarn,
-                funEnabled = p[funEnabled] ?: defaults.funEnabled,
-                powerSaving = p[powerSaving] ?: defaults.powerSaving,
-                hideFromRecents = p[hideFromRecents] ?: defaults.hideFromRecents,
-                follow = FollowMode.entries.getOrNull(p[follow] ?: 0) ?: FollowMode.WINDOW,
-                windowOpacity = (p[windowOpacity] ?: 100).coerceIn(10, 100),
-                scrollOpacity = (p[scrollOpacity] ?: 100).coerceIn(10, 100),
-                playOpacity = (p[playOpacity] ?: 100).coerceIn(10, 100),
-                wallpaperOpacity = (p[wallpaperOpacity] ?: 100).coerceIn(10, 100),
-                wallpaperUri = p[wallpaperUri].orEmpty(),
-                wallpaperVideo = p[wallpaperVideo] ?: false,
-                drawWhenCovered = p[drawWhenCovered] ?: false,
-                cropX = p[cropX] ?: .5f,
-                cropY = p[cropY] ?: .5f,
-                cropZoom = p[cropZoom] ?: 1f,
-                apps = p[apps] ?: p[legacy]?.takeIf { it.isNotEmpty() },
-            )
-            var retained = p[wallpaperUri].orEmpty()
+            val initial = CatPreferences.read(p)
+            liveSettings.value = initial
+            var retained = initial.wallpaperUri
             for (value in pending) {
                 try {
-                    store.edit {
-                        it[coat] = value.coat
-                        it[size] = value.size
-                        it.remove(legacySize)
-                        it[sounds] = value.sounds
-                        it[volume] = value.volume
-                        it[blankTap] = value.blankTap
-                        it[followDebug] = value.followDebug
-                        it[showCursor] = value.showCursor
-                        it[scene] = value.scene
-                        it[reactions] = value.reactions
-                        it[toy] = value.toy
-                        it[yarn] = value.yarn
-                        it[funEnabled] = value.funEnabled
-                        it[powerSaving] = value.powerSaving
-                        it[hideFromRecents] = value.hideFromRecents
-                        it[follow] = value.follow.ordinal
-                        it[windowOpacity] = value.windowOpacity
-                        it[scrollOpacity] = value.scrollOpacity
-                        it[playOpacity] = value.playOpacity
-                        it[wallpaperOpacity] = value.wallpaperOpacity
-                        it[wallpaperUri] = value.wallpaperUri
-                        it[wallpaperVideo] = value.wallpaperVideo
-                        it[drawWhenCovered] = value.drawWhenCovered
-                        it[cropX] = value.cropX
-                        it[cropY] = value.cropY
-                        it[cropZoom] = value.cropZoom
-                        it.remove(legacy)
-                        if (value.apps == null) it.remove(apps) else it[apps] = value.apps
-                    }
+                    store.edit { CatPreferences.write(it, value) }
                     val old = retained
                     retained = value.wallpaperUri
                     if (old.isNotEmpty() && old != retained && old != liveSettings.value?.wallpaperUri) {
@@ -226,8 +293,9 @@ class TouchCatApp : Application() {
     }
 
     internal fun change(value: CatSettings) {
+        val last = liveSettings.value
         liveSettings.value = value
-        pending.trySend(value)
+        value.pendingChange(last)?.let { pending.trySend(it) }
     }
 
     private fun storageError() = Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show()

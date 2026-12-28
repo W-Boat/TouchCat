@@ -5,12 +5,22 @@
     <string name="system_touches_unavailable">请在系统设置的开发者选项中找到「输入」，开启「显示点按操作」</string>
     <string-array name="toy_labels">
         <item>弹力棒</item><item>直杆棒</item><item>激光点</item><item>毛线球</item>
+        <item>发条鼠</item><item>羽毛</item><item>毛绒鱼</item><item>弹球</item>
+        <item>蝴蝶</item><item>泡泡</item><item>飞盘</item><item>纸箱</item>
     </string-array>
     <string-array name="toy_gestures">
         <item>拖动弹力棒，棒身会弯曲回弹</item>
         <item>直杆棒跟着手指移动，棒身保持笔直</item>
         <item>拖动小红点，让猫追着跑</item>
         <item>拖动毛线球，松手让它滚出去</item>
+        <item>松开发条鼠，让它沿着墙边跑</item>
+        <item>把羽毛抛高，看它摇摆落地</item>
+        <item>放下毛绒鱼，它会蹦跳几下</item>
+        <item>向下甩出弹球，让它反弹</item>
+        <item>松手让蝴蝶绕着飞</item>
+        <item>轻点吹出一颗泡泡</item>
+        <item>横向甩出飞盘</item>
+        <item>把纸箱拖到高处再松手</item>
     </string-array>
     <string name="toy_actions">动作</string>
 </resources>

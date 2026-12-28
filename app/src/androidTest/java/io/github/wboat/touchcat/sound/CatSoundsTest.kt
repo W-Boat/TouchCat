@@ -51,7 +51,7 @@ class CatSoundsTest {
             pool = CatSamplePool { _, id, status -> completed.offer(id to status) }
         }
         try {
-            assertEquals(7, Effect.entries.size)
+            assertEquals(23, Effect.entries.size)
             for (effect in Effect.entries) {
                 val sample = pool.load(context, effect)
                 assertTrue("Failed to load $effect", sample > 0)

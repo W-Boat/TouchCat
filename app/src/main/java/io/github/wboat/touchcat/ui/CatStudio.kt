@@ -74,7 +74,8 @@ internal fun rememberSoundPreview(settings: CatSettings, volume: () -> Int = { s
     }
     return {
         val sound = sample ?: CatSounds(context).also { sample = it }
-        sound.preview(settings.coat, volume())
+        val voice = volume() * settings.voiceVolume / 100
+        if (voice > 0) sound.preview(settings.coat, voice)
     }
 }
 
@@ -113,6 +114,7 @@ internal fun actionNames(coat: Int): List<String> {
     val names = stringArrayResource(R.array.studio_clips).toMutableList()
     if (coat == 4) names[VOICE] = stringResource(R.string.studio_hiss)
     if (coat == 5) names[VOICE] = stringResource(R.string.studio_blep)
+    if (coat >= 10) names[VOICE] = stringResource(R.string.studio_call)
     return names
 }
 
