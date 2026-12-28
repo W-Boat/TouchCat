@@ -27,8 +27,9 @@ def selection_edge(name):
 def capture_selection():
     # A single PNG encode can outlast the entire ball animation on a busy runner.
     # Capture raw frames on-device after one gesture, before transferring any data.
-    samples = [f'/data/local/tmp/selection-{i}.raw' for i in range(4)]
-    sh('sleep .25; ' + '; sleep .19; '.join('screencap ' + f for f in samples))
+    samples = [f'/data/local/tmp/selection-{i}.raw' for i in range(7)]
+    elapsed = sh('input swipe 265 559 265 559 760; ' + '; sleep .13; '.join('cat /proc/uptime; screencap ' + f for f in samples))
+    print('Selection capture times', elapsed.splitlines(), flush=True)
     used = False
     for frame, path in enumerate(samples):
         screen = raw_screen(path)
@@ -36,7 +37,7 @@ def capture_selection():
         area = screen.crop((0,680,1080,985))
         gold = sum(1 for r,g,b in area.getdata() if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211)
         print('Selection sample', frame, gold, flush=True)
-        if not used and gold > 600:
+        if not used and gold > 600 and 350 <= selection_edge(f'selection-frame-{frame}') <= 450:
             screen.save(out / 'reader-selection.png')
             used = True
     assert used, 'No yarn in any first-word selection frame'
@@ -595,9 +596,13 @@ def follow():
     # the centroid measurement. A separate run exercises selections with guests.
     if 'visits' in sys.argv:
         tap('Let friends stay',True)
+        find('Let friends stay')
     else:
         tap('Invitations',True)
         tap('Manual')
+        find('Manual')
+    # Give the asynchronous settings writer time to persist before the cold start.
+    time.sleep(.9)
     restart_settings()
     tap('Follow mode')
     tap('Follow across apps (Beta)')
@@ -617,7 +622,14 @@ def follow():
     sh('input','swipe',760,1740,760,480,400)
     capture('03-scroll')
     sh('am','start','-W','-n','io.github.wboat.followfixture/.Reader')
-    capture('reader-initial',1)
+    for _ in range(15):
+        capture('reader-initial',.55)
+        focus = sh('dumpsys','window')
+        if not any('mCurrentFocus=' in line and 'followfixture' in line for line in focus.splitlines()): continue
+        with Image.open(out/'reader-initial.png') as image:
+            line = image.convert('L').crop((120,530,650,690))
+            if sum(p > 205 for p in line.getdata()) > 30000 and sum(p < 135 for p in line.getdata()) > 1000: break
+    else: raise AssertionError('Reader was not focused with visible text')
     print('Reader resumed', [line.strip() for line in sh('dumpsys','activity','activities').splitlines()
                               if 'mResumedActivity' in line or 'state=' in line and 'STOPPED' in line][:5], flush=True)
     print('Reader services', [line.strip()[:650] for line in sh('dumpsys','accessibility').splitlines()
@@ -629,7 +641,6 @@ def follow():
     capture('reader-high',1.15)
     sh('input','tap',250,1620)
     capture('reader-low',1.65)
-    sh('input','swipe',265,559,265,559,760)
     capture_selection()
     first = selection_edge('reader-selection')
     assert 350 <= first <= 450, 'Reader did not select the first word'
@@ -739,6 +750,99 @@ def follow():
     time.sleep(1)
     sh('input','swipe',760,430,760,1960,240)
     find('Follow mode')
+
+def studio():
+    import base64, io
+    # Use the public-domain sample through DocumentsUI as a real content URI.
+    html = pathlib.Path('app/src/main/assets/PhotoCoatStudio.html').read_text()
+    photos = json.loads(re.search(r'<script[^>]+id="payload"[^>]*>(.*?)</script>', html, re.S).group(1))['photos']
+    with Image.open(io.BytesIO(base64.b64decode(photos[1].split(',',1)[1]))) as img:
+        img.convert('RGB').save(out/'Chelsea.png')
+    remote = '/sdcard/Download/Chelsea.png'
+    adb('push',out/'Chelsea.png',remote)
+    sh('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+remote)
+    tap('Choose a pet')
+    tap('Photo coat studio')
+    find('Apply coat',description_only=True)
+    capture('studio-selection',.6)
+    tap('Choose photo',description_only=True)
+    try: tap('Chelsea.png')
+    except AssertionError:
+        tap('Show roots')
+        tap('Downloads')
+        tap('Chelsea.png')
+    find('My photo')
+    find('Apply coat',description_only=True)
+    tap('Subtract')
+    sh('input','swipe',450,610,540,675,450)
+    capture('studio-stroke',.8)
+    tap('Undo',description_only=True)
+    tap('Color')
+    tap('Color levels')
+    tap('3 levels')
+    find('Apply coat',description_only=True)
+    capture('studio-color',.5)
+    tap('Preview')
+    find('Brighten eye colors')
+    capture('studio-preview',1)
+    tap('Rotate by 45 degrees')
+    capture('studio-turned',.7)
+    tap('Apply coat',description_only=True)
+    find('Choose a pet')
+    tap('Choose a pet')
+    tap('Presets')
+    tap('No preset')
+    find('Choose a pet')
+    restart_settings()
+    tap('Appearance editor',True)
+    tap('Body')
+    find('Photo cat')
+    capture('studio-reopened',.8)
+    print('Photo picker, stroke, undo, levels, native preview and persisted photo after No preset verified',flush=True)
+
+def wardrobe():
+    def visits(prefix):
+        tap('Call a friend')
+        find('Send one friend home')
+        time.sleep(1.1)
+        tap('Call a friend')
+        capture(prefix+'-two',1.6)
+        tap('Send one friend home')
+        capture(prefix+'-one',1.5)
+        tap('Send one friend home')
+        capture(prefix+'-none',3.2)
+        find('Call a friend')
+        tree = ET.fromstring(sh('cat','/sdcard/ui.xml'))
+        assert not any(n.get('content-desc') == 'Send one friend home' for n in tree.iter('node'))
+    tap('Choose a pet')
+    tap('Presets')
+    find('No preset')
+    capture('wardrobe-presets',.6)
+    tap('Thunderstep')
+    find('Choose a pet')
+    capture('wardrobe-thunder',.5)
+    visits('preview')
+    tap('Choose a pet')
+    tap('Presets')
+    tap('No preset')
+    find('Choose a pet')
+    tap('Appearance editor',True)
+    find('Starlit witch hat')
+    capture('wardrobe-hats',1.3)
+    tap('Starlit witch hat')
+    find('Wearable color', True)
+    capture('wardrobe-witch',.8)
+    tap('Library')
+    find('Customize')
+    tap('Presets')
+    tap('No preset')
+    find('No preset')
+    capture('wardrobe-cleared',.5)
+    restart_settings()
+    tap('Follow mode')
+    tap('Full screen')
+    visits('fullscreen')
+    print('Hero, try-on, no preset and both guest dismissal controls verified',flush=True)
 
 def gallery():
     tap('Choose a pet')
@@ -913,7 +1017,7 @@ def play():
 try:
     time.sleep(3)
     cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow,
-                 wallpaper=wallpaper, gallery=gallery)
+                 wallpaper=wallpaper, gallery=gallery, wardrobe=wardrobe, studio=studio)
     cases[sys.argv[1]]()
 finally:
     if b'\tdevice' in adb('devices'):

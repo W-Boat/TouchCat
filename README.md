@@ -47,15 +47,19 @@ TouchCat 支持 **Android 8.0 及以上**的 64 位 ARM 手机和 x86_64 模拟�
 
 「小伙伴」里可以关闭召唤、只保留手动召唤，或让宠物在叫唤和空闲时主动邀请。最多可同时来 4 位伙伴，默认 2 位。每位来宾只接力一次。满员时再次手动召唤，已有伙伴会回应。通常最后一位伙伴获邀约 32 秒后一起离开，打开「让伙伴一直留下」可以延长停留，也可以随时送它们回家。各个画面独立管理来宾，退出后不保存到角色库。
 
-点预览区的换装图标可以看图选宠。按物种切换会保留穿戴，选预设会套用整套外观。打开「外观 → 外观编辑器」即可边改边看。8 个部位共 35 件配饰，含四顶新帽子、克苏鲁猫和喵喵虫。身形页可调毛色、花纹、眼色和身体比例。特效页有雷、火、冰、大地、暗影和星辰，可调颜色、强度、轨迹、冷却和减闪。
+预览和全屏的召唤加号旁，有伙伴时会出现减号。点一次送走最后加入的一位，连续点可以依次送走。送走后伙伴不会马上接力补位，也可以随时重新点加号邀请。要一次送走全部伙伴，请在「小伙伴」中操作。
 
-角色库提供 [18 套预设](packs/TouchCat-Pets.json)。用加号另存当前外观，点对勾应用已存角色，点星形收藏。更多菜单可以改名、更新和删除。最多保存 32 个角色，重复导入会新增副本。普通角色包用 JSON，清单上限 256 KiB。
+点预览区的换装图标可以看图选宠。按物种切换会保留穿戴，选「预设角色 → 无预设」可卸下服饰和英雄效果。整套预设会还原为当前物种的基础外观，自定义角色会保留照片、身形与毛色。
+
+在「外观 → 外观编辑器 → 服饰」选部位，横向滑动查看当前宠物的试穿图，点「不佩戴」只卸下这个部位。8 个部位共有 53 件配饰和衣装。六件战衣可以和特效分开选。特效页保留原六种效果，另有连锁闪电、焰浪、冰晶、地震、暗影迷雾和流星雨。快速移动会留下轨迹，挥爪等动作能触发爆发。可调颜色、强度、轨迹、冷却和减闪。
+
+角色库提供 [24 套预设](packs/TouchCat-Pets.json)。用加号另存当前外观，点对勾应用已存角色，点星形收藏。更多菜单可以改名、更新和删除。最多保存 32 个角色，重复导入会新增副本。普通角色包用 JSON，清单上限 256 KiB。
 
 ### 用自己的猫
 
-1. 在预览区打开选宠，进入「照片贴图工坊」。选照片、调整选区和眼色，生成并预览后点「应用到 TouchCat」。工坊内置于应用，离线运行，源自 [Solstica 的照片贴图工坊](https://github.com/Solstica/CatCursorNew#照片贴图工坊)。也可以试用[公开样例](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254/examples)。
+1. 在预览区打开选宠，进入「照片贴图工坊」。点右上方相册图标选择照片，也可以用内置的三张[公开样例](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254/examples)。在「选区」用笔刷添加、减去或定位五官，在「调色」调整明暗层次，最后在「预览」里调左右眼色、转身和试动作。点对勾应用，关闭则保留原来的外观。照片处理在手机上离线完成。
 2. 在 TouchCat 预览区打开选宠，选「导入照片猫贴图 (.cattex)」。支持 CATUV101 的六区贴图和左右独立眼色。选内置物种即可恢复普通毛色。换肤前可先在角色库用加号保存照片猫。
-3. 含照片猫的角色库会导出 ZIP，内含角色清单和去重后的贴图，换手机后可直接导入。分享前请确认愿意公开贴图中的猫咪花纹。应用不会索取制作贴图时的原始照片。
+3. 含照片猫的角色库会导出 ZIP，内含角色清单和去重后的贴图，换手机后可直接导入。分享前请确认愿意公开贴图中的猫咪花纹。导出的角色包不含原始照片。
 
 ## 跟随方式
 
@@ -184,6 +188,10 @@ APK 仅由 GitHub Actions 构建。主分支在 `touchcat-distribution` 环境�
 耄耋参考真实橘猫，熊喵喵采用原创的瓜帽黑白猫造型。花园与池塘为原创场景。海报和动作演示采用[舟汐体 Boaty Tide](https://github.com/W-Boat/BoatyTideFont)。新增动物在现有骨架上绘制。[服饰和特效](app/src/main/cpp/catcursor/dress.h)与[玩具](app/src/main/cpp/catcursor/play/play.cpp)均由程序绘制。应用未引入 PetCursor 或 Cat Cursor 2.0 的美术文件、动画文件或录音。23 条拟音可用 `python tools/cat_sounds.py --check` 逐字节复验。
 
 感谢 [Solstica/CatCursorNew](https://github.com/Solstica/CatCursorNew/tree/6b128be449723220a96ed974f61ab233466b6254) 的照片猫格式、体表贴图采样、异瞳和耳尾衔接实现。TouchCat 将贴图拆分为每个绘制实例独立持有，保留访客自己的外观。详见[原项目及上游 MIT 许可](app/src/main/assets/licenses/CatCursorNew.txt)。
+
+感谢 [KuroCat 贡献者](https://github.com/qianyiai/KuroCat/blob/f4612ebe9b24cb2c695b54764b9dc677cc4577c7/src/wardrobeAccessories.ts)提供的穿戴实现。TouchCat 移植了八款头饰、三款面饰和丝绒领结，并适配头部俯仰、耳位和身体遮挡。[MIT 许可](app/src/main/assets/licenses/KuroCat.txt)
+
+新增六种能力的运动、轨迹采样和爆发逻辑移植自 [Urbo Saha 的 Windows 版本](https://github.com/URBO-SAHA/cat-cursor-windows/blob/1d70abe29040fa999f9dfc1a9355c2ca77f93f73/windows/Powers.cs)。[MIT 许可及原项目声明](app/src/main/assets/licenses/CatCursor-Windows.txt)仅涵盖该作者的贡献。新角色使用 TouchCat 的动物和新绘战衣，未采用 brocketdesign 的角色、画稿或声音。
 
 应用内「关于 TouchCat → 开源致谢」提供各项目链接。「开源许可」同时收录 [CatCursor Native](app/src/main/assets/licenses/CatCursor-Native.txt)、[CatCursor](app/src/main/assets/licenses/CatCursor.txt)、[Shizuku API](app/src/main/assets/licenses/Shizuku-API.txt) 的 MIT 许可，以及 [Miuix 0.9.4](app/src/main/assets/licenses/Miuix.txt) 和 [kotlinx.serialization 1.9.0](app/src/main/assets/licenses/Kotlinx-Serialization.txt) 的 Apache 2.0 许可。后者附带[上游署名](https://github.com/Kotlin/kotlinx.serialization/blob/v1.9.0/license/NOTICE.txt)。
 
