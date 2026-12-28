@@ -206,7 +206,8 @@ void Engine::input(Action action, double x, double y, double timeMs) {
     }
     if (action == Action::Track) {
         if (hasToy()) hideToy();
-        controller_->pointerMove(inset(x, width_, 6), inset(y, height_, 6), timeMs);
+        if (indirect_) controller_->dragTo(inset(x, width_, 6), inset(y, height_, 6), timeMs);
+        else controller_->pointerMove(inset(x, width_, 6), inset(y, height_, 6), timeMs);
         return;
     }
     if (action == Action::Tap || action == Action::ChaseTap) {
@@ -232,7 +233,7 @@ void Engine::input(Action action, double x, double y, double timeMs) {
         mode_ = Mode::Chasing;
     }
     const double margin = mode_ == Mode::Holding ? yarn_.r + 3.4 : 6.0;
-    controller_->pointerMove(inset(x, width_, margin), inset(y, height_, margin), timeMs);
+    controller_->dragTo(inset(x, width_, margin), inset(y, height_, margin), timeMs);
 }
 
 void Engine::updateYarn(const cat::CatController::FrameOut& pose, double dt) {
@@ -257,12 +258,11 @@ void Engine::updateYarn(const cat::CatController::FrameOut& pose, double dt) {
     yarnInFront_ = yarn_.z * se > split + (yarnInFront_ ? -2.5 : 2.5);
 }
 
-void Engine::resetCanvas(int side) {
-    if (side != canvas_.width()) canvas_.resize(side, side);
-    canvas_.resetState();
-    canvas_.clear();
-    const double density = side / side_;
-    canvas_.scale(density, density);
+void Engine::resetCanvas(cat::Canvas2D& target, int pixels, double extent) {
+    if (pixels != target.width()) target.resize(pixels, pixels);
+    target.resetState();
+    target.clear();
+    target.scale(pixels / extent, pixels / extent);
 }
 
 FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite toyImage) {
@@ -323,7 +323,7 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     info[0] = centerX_ - half;
     info[1] = centerY_ - half;
     info[5] = preview_ || (physicalToy && play_.moving()) || hasToy() ? 0 : controller_->motionTier();
-    resetCanvas(catImage.side);
+    resetCanvas(canvas_, catImage.side, side);
     auto opts = appearance_;
     opts.x = half;
     opts.y = anchorY;
@@ -353,39 +353,44 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     info[8] = bounds.top * dpPerPixel;
     info[9] = bounds.right * dpPerPixel;
     info[10] = bounds.bottom * dpPerPixel;
-    if (physicalToy && toyId_ >= 4 && toyImage.data) {
-        resetCanvas(toyImage.side);
-        info[2] = play_.x() - half;
-        info[3] = play_.y() - half;
+    if (!toyImage.data) return info;
+    if (!physicalToy && (!hasToy() || (mode_ == Mode::Chasing && toyId_ >= 4))) return info;
+    // Fit the longest yarn tail even at minimum pet zoom. Other toys need only
+    // half the body extent, including the flying bubble's expanding particles.
+    const bool yarn = mode_ == Mode::Holding || mode_ == Mode::Rolling;
+    const double toySide = yarn ? std::max(160., side * 2. / 3.) : half;
+    const double mid = toySide * .5;
+    info[15] = toySide;
+    resetCanvas(toyCanvas_, toyImage.side, toySide);
+    if (physicalToy && toyId_ >= 4) {
+        info[2] = play_.x() - mid;
+        info[3] = play_.y() - mid;
         info[4] = info[6] = 1;
-        play_.draw(canvas_, half, half, scale_, nowMs);
-        copySprite<false>(canvas_, toyImage);
+        play_.draw(toyCanvas_, mid, mid, scale_, nowMs);
+        copySprite<false>(toyCanvas_, toyImage);
         return info;
     }
-    if (!hasToy() || !toyImage.data || (mode_ == Mode::Chasing && toyId_ >= 4)) return info;
-
-    resetCanvas(toyImage.side);
     info[4] = 1;
     if (mode_ == Mode::Chasing) {
-        info[2] = pose->hotX - half;
-        info[3] = pose->hotY - half;
-        info[6] = 1;
+        info[2] = pose->hotX - mid;
+        info[3] = pose->hotY - mid;
+        info[6] = info[16] = 1;
         if (toy_ == Toy::Laser) {
-            cat::Wand::drawLaserDot(canvas_, half - 16, half - 16, 1);
+            cat::Wand::drawLaserDot(toyCanvas_, mid - 16, mid - 16, 1);
         } else {
             if (toy_ == Toy::FlexibleWand) wand_.step(pose->hotX, pose->hotY, elapsed);
-            cat::Wand::drawCatnipWand(canvas_, half - cat::Wand::HOT_X, half - cat::Wand::HOT_Y,
+            cat::Wand::drawCatnipWand(toyCanvas_, mid - cat::Wand::HOT_X, mid - cat::Wand::HOT_Y,
                                       1, wand_.bx, wand_.by);
         }
     } else {
-        info[2] = yarn_.x - half;
-        info[3] = yarn_.z * cat::YarnBall::SE - (yarn_.y + yarn_.r) * cat::YarnBall::CE - half;
+        info[2] = yarn_.x - mid;
+        info[3] = yarn_.z * cat::YarnBall::SE - (yarn_.y + yarn_.r) * cat::YarnBall::CE - mid;
         if (mode_ == Mode::Rolling) info[4] = std::clamp((releasedMs_ + 900.0 - nowMs) / 500.0, 0.0, 1.0);
         info[6] = (mode_ == Mode::Holding || yarnInFront_) ? 1 : 0;
-        canvas_.translate(-info[2], -info[3]);
-        yarn_.draw(canvas_);
+        toyCanvas_.translate(-info[2], -info[3]);
+        yarn_.draw(toyCanvas_);
     }
-    copySprite<false>(canvas_, toyImage);
+    copySprite<false>(toyCanvas_, toyImage);
     return info;
 }
 

@@ -63,7 +63,7 @@ private object Portraits {
             try {
                 val pet = createBitmap(480, 480)
                 val toy = createBitmap(480, 480)
-                val info = FloatArray(15)
+                val info = FloatArray(NativeCat.FRAME_FLOATS)
                 if (look.style.texture.isNotEmpty()) NativeCat.setPhoto(handle, PhotoTextures(root).load(look.style.texture))
                 // Long trails and shadows should not determine the scale of a portrait.
                 NativeCat.applySettings(handle, CatSettings(coat = look.coat, style = look.style.copy(hero = 0)), false)

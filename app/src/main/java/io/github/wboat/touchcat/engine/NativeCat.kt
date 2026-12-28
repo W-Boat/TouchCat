@@ -6,6 +6,8 @@ import io.github.wboat.touchcat.FollowMode
 
 /** Calls for one handle are serialized by its owner. All coordinates are in dp. */
 internal object NativeCat {
+    const val FRAME_FLOATS = 17
+
     init {
         System.loadLibrary("touchcat")
     }
@@ -34,10 +36,11 @@ internal object NativeCat {
     external fun input(handle: Long, action: Int, x: Float, y: Float, timeMs: Long)
 
     /**
-     * Writes premultiplied ARGB_8888 sprites and 15 floats. Slots 0..3 hold the cat and toy
+     * Writes premultiplied ARGB_8888 sprites and FRAME_FLOATS floats. Slots 0..3 hold the cat and toy
      * origins, 4 is toy alpha, 5 the motion tier, 6 the toy-in-front flag. Slots 7..10 are
      * the half-open hit bounds inside the cat sprite. 11 is a one-shot sound cue, 12 the
-     * rendered extent in dp, 13 the clip playback position, 14 the active native clip ID.
+     * cat extent in dp, 13 the clip playback position, 14 the active native clip ID,
+     * 15 the toy extent in dp and 16 whether the toy is anchored to the live pointer.
      * When toy alpha is zero its bitmap may still contain pixels from a previous frame.
      */
     external fun frame(

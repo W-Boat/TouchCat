@@ -104,6 +104,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            requestUnbufferedDispatch(event)
             parent?.requestDisallowInterceptTouchEvent(true)
             // Keep the coordinate origin stable as WindowManager moves the cat under the finger.
             originX = event.rawX - event.x - offsetX

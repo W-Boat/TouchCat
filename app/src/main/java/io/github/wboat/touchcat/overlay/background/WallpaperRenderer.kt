@@ -95,7 +95,7 @@ internal class WallpaperRenderer(
                     frame = sprites
                     if (old == null || old.info[5] != sprites.info[5] || old.powerLimit != sprites.powerLimit) updateRate()
                     changed = true
-                    schedule()
+                    enqueueDraw(sprites.presentationTimeNanos)
                 }
             }
             nextFrame = 0L
@@ -161,12 +161,31 @@ internal class WallpaperRenderer(
     // Video frames and sprite frames can arrive at different rates. Compose at most once per vsync.
     private val draw = Choreographer.FrameCallback { time ->
         scheduled = false
-        if (closed || !drawing || !holder.surface.isValid) return@FrameCallback
+        enqueueDraw(time)
+    }
+
+    // Both callbacks run on the wallpaper looper. Merge them at the end of this
+    // vsync, after the next animation worker task has been submitted.
+    private var pendingTime = 0L
+    private val composite = Runnable {
+        val time = pendingTime
+        pendingTime = 0L
+        render(time)
+    }
+
+    private fun enqueueDraw(time: Long) {
+        if (closed || !drawing) return
+        if (pendingTime == 0L) queue.post(composite)
+        pendingTime = time
+    }
+
+    private fun render(time: Long) {
+        if (closed || !drawing || !holder.surface.isValid) return
         val cap = frameLimit()
         if (cap < 240) {
             if (time + 500_000L < nextFrame) {
                 schedule()
-                return@FrameCallback
+                return
             }
             val period = 1_000_000_000L / cap
             nextFrame = if (time - nextFrame >= period) time + period else nextFrame + period
@@ -178,7 +197,7 @@ internal class WallpaperRenderer(
             media?.latchVideoFrame()
             if (!gl.backgroundReady && time < waitForImageUntil) {
                 schedule()
-                return@FrameCallback
+                return
             }
             try {
                 gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings, pointer,
@@ -229,6 +248,8 @@ internal class WallpaperRenderer(
 
     private fun release() {
         if (scheduled) clock.removeFrameCallback(draw)
+        queue.removeCallbacks(composite)
+        pendingTime = 0L
         scheduled = false
         stopCat()
         media?.close()

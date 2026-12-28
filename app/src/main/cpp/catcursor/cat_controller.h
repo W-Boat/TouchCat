@@ -191,9 +191,35 @@ public:
         }
     }
 
+    // A continuous touch owns the chase. Let the pose blend out of sleep or an
+    // idle trick while the feet start moving, without waiting for a wake clip.
+    void dragTo(double x, double y, double nowMs) {
+        pointerMove(x, y, nowMs);
+        dragUntil_ = nowMs + 140.0;
+        pounceArmedUntil_ = -1e9;
+        calmStillDur_ = startleT_ = headAimHold_ = 0.0;
+        w_.active = Z_.active = false;
+        zA_.reset();
+        // Keep a deliberate shake local. Once the finger leaves that region,
+        // do not pin the animal to the old spin or petting position.
+        bool leavingTrick = isTrick(pA_.name) && pA_.hasH &&
+            std::hypot(x - toScrX(pA_.hx), y - toScrY(pA_.hz)) > 96.0;
+        if (leavingTrick || isRestClip(pA_.name) || pA_.name == ClipId::Wake ||
+                pA_.name == ClipId::Loading || isFunClip(pA_.name)) {
+            switchState(ClipId::Idle, 0.10);
+            nA_ = ClipId::Idle;
+            XA_ = WA_ = FA_ = 0.0;
+        }
+        if (leavingTrick || (eV_ > 0 && std::hypot(x - toScrX(MV_), y - toScrY(M_)) > 96.0)) {
+            shakeRes_ = {};
+            eV_ = 0.0;
+        }
+    }
+
     // Touch targets are discrete. Wake promptly and let the existing dash queue deliver
     // the paw at its destination, even for taps shorter than the desktop jump threshold.
     void approach(double x, double y, double nowMs) {
+        dragUntil_ = -1e9;
         const double gap = std::hypot(wq(x) - t_.x, Bq(y) - t_.z) - oA_;
         if (gap < 12.0) return;
         if (pA_.name == ClipId::SpinFall || pA_.name == ClipId::Purr360) {
@@ -744,7 +770,7 @@ public:
                                     pA_.name != ClipId::SpinFall && pA_.name != ClipId::Purr360 && pA_.name != ClipId::Roll &&
                                     pA_.name != ClipId::PounceWiggle && pA_.name != ClipId::BigStretch &&
                                     nA_ != ClipId::Run && !w_.active && rq_ < 150.0);
-            bool canStartle = funAnims_ && !kA_ && awakeNotRunning && !pettingOrShaking && !mA_.active && !j_.active &&
+            bool canStartle = lV_ > dragUntil_ && funAnims_ && !kA_ && awakeNotRunning && !pettingOrShaking && !mA_.active && !j_.active &&
                               lV_ >= nextStartleMs_;
 
             if (canStartle && segHeadDist < 38.0 * GA_ &&
@@ -774,7 +800,7 @@ public:
         // for >= 0.30s; require BOTH world distance > 135 AND genuine 2D screen distance > 155*GA_ (so small vertical
         // upward nudges don't false-trigger via 2.67x Z foreshortening). Wake can re-arm
         // a pounce, but an existing tap must reach its destination before any idle trick.
-        if (funAnims_ && !kA_ && !headAiming && !pettingOrShaking && startleT_ <= 0.0 &&
+        if (lV_ > dragUntil_ && funAnims_ && !kA_ && !headAiming && !pettingOrShaking && startleT_ <= 0.0 &&
             pA_.name == ClipId::Idle && !hasQueuedDashPress_ &&
             !j_.active && !mA_.active && !Z_.active && runDur_ < 0.30 &&
             lV_ <= pounceArmedUntil_ && lV_ >= nextPounceMs_) {
@@ -1666,7 +1692,8 @@ private:
         if (std::fabs(N) > 2.4 && r_ != 0.0 && sgnN != r_) N += TAU * r_;
         else r_ = (std::fabs(N) > 0.6) ? sgnN : 0.0;
 
-        const double O = 21.0 * std::sqrt(tuning_.followStiffness);
+        const bool dragging = lV_ <= dragUntil_;
+        const double O = (dragging ? 32.0 : 21.0) * std::sqrt(tuning_.followStiffness);
         double H = O * O * N - 2.0 * O * tuning_.followDamping * V_;
         V_ = clamp(V_ + H * dt, -17.0, 17.0);
         q_ = CatPose::wrap(q_ + V_ * dt);
@@ -1680,7 +1707,14 @@ private:
             t_.x += x * TA; t_.z += gA * TA;
         } else if (m > oA_) {
             double x = m - oA_, gA;
-            if (w_.active) {
+            if (dragging && !w_.active) {
+                // Cap speed in screen dp, so a vertical swipe is not slowed by
+                // the rig's depth projection. Keep the paw reach and user tuning.
+                const double projection = GA_ * std::hypot(S, U * DV) / m;
+                const double maxStep = 2800.0 * tuning_.speed * dt / projection;
+                const double follow = 1.0 - std::exp(-dt * tuning_.followStiffness / (0.012 * tuning_.followDamping));
+                gA = x - std::min(x * follow, maxStep);
+            } else if (w_.active) {
                 // A portrait screen is much longer in the projected depth axis. Keep
                 // discrete taps responsive without accelerating normal pointer play.
                 const double cap = hasQueuedDashPress_ ? 4800.0 : 2600.0;
@@ -2014,6 +2048,7 @@ private:
     double q_ = HA, V_ = 0.0, r_ = 0.0, g_ = HA;
     struct { bool active = false; double v = 0, max = 0; } w_;
     double chaseV_ = 720.0;
+    double dragUntil_ = -1e9;
     double L_ = 0.0, EA_ = 0.0;
     bool P_ = false;
     struct { bool active = false; double to = 0, w = 0; } Z_;

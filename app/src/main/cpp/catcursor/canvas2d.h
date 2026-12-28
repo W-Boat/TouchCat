@@ -7,6 +7,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -136,6 +137,8 @@ public:
         }
         dirtyMinY_ = 0;
         dirtyMaxY_ = h - 1;
+        dirtyMinX_ = 0;
+        dirtyMaxX_ = w - 1;
         resetState();
     }
 
@@ -144,6 +147,8 @@ public:
     uint32_t* pixels() const { return pixels_; }
     int firstDirtyRow() const { return dirtyMinY_; }
     int lastDirtyRow() const { return dirtyMaxY_; }
+    int firstDirtyColumn() const { return dirtyMinX_; }
+    int lastDirtyColumn() const { return dirtyMaxX_; }
 
     void resetState() {
         state_ = State{};
@@ -163,6 +168,8 @@ public:
         }
         dirtyMinY_ = height_;
         dirtyMaxY_ = -1;
+        dirtyMinX_ = width_;
+        dirtyMaxX_ = -1;
     }
 
     void save() { stack_.push_back(state_); }
@@ -306,7 +313,7 @@ public:
                 uint8_t* maskRow = sc.clipMask.data() + static_cast<size_t>(y) * width_;
                 float acc = 0.0f;
                 int xEnd = std::min(width_ - 1, maxX + 1);
-                for (int x = 0; x <= xEnd; ++x) {
+                for (int x = minX; x <= xEnd; ++x) {
                     acc += row[x];
                     row[x] = 0.0f;
                     float cov = std::fabs(acc);
@@ -346,7 +353,7 @@ public:
 
         scratch().ensureCover(stride_, height_);
         int minY = height_, maxY = -1, minX = width_, maxX = -1;
-        int arcSegs = std::clamp(static_cast<int>(std::ceil(std::sqrt(std::max(2.0f, hw)) * 3.0f)), 6, 20);
+        int arcSegs = std::clamp(static_cast<int>(std::ceil(std::sqrt(std::max(2.0f, hw)) * 3.0f)), minArc, maxArc);
         strokeScratch_.clear();
 
         for (size_t si = 0; si < subpathCount_; ++si) {
@@ -354,7 +361,7 @@ public:
             const size_t n = sp.pts.size();
             if (n == 0) continue;
             if (n == 1) {
-                emitCircle(sp.pts[0].x, sp.pts[0].y, hw, arcSegs * 2, minX, minY, maxX, maxY);
+                emitCircle(sp.pts[0].x, sp.pts[0].y, hw, arcSegs, minX, minY, maxX, maxY);
                 continue;
             }
             bool anySeg = false;
@@ -370,11 +377,11 @@ public:
                 emitCapsule(p0.x, p0.y, p1.x, p1.y, dx / len, dy / len, hw, arcSegs, minX, minY, maxX, maxY);
             }
             if (!anySeg) {
-                emitCircle(sp.pts[0].x, sp.pts[0].y, hw, arcSegs * 2, minX, minY, maxX, maxY);
+                emitCircle(sp.pts[0].x, sp.pts[0].y, hw, arcSegs, minX, minY, maxX, maxY);
             }
         }
         if (minY <= maxY) {
-            compositeCoverage<false>(minY, maxY, maxX, state_.strokeStyle, effAlpha, nullptr);
+            compositeCoverage<false>(minY, maxY, minX, maxX, state_.strokeStyle, effAlpha, nullptr);
         }
     }
 
@@ -417,12 +424,30 @@ private:
         flattenCubic(x0123, y0123, x123, y123, x23, y23, x3, y3, depth + 1);
     }
 
-    void emitCircle(float cx, float cy, float r, int segs, int& minX, int& minY, int& maxX, int& maxY) {
+    // The radius changes per stroke but only fifteen angular subdivisions are used.
+    static constexpr int minArc = 6, maxArc = 20;
+    using Circle = std::array<Pt, maxArc * 2>;
+    static const Circle& unitCircle(int half) {
+        static const auto table = [] {
+            std::array<Circle, maxArc - minArc + 1> result{};
+            for (int n = minArc; n <= maxArc; ++n) {
+                for (int i = 0; i < 2 * n; ++i) {
+                    const float a = static_cast<float>(PI * i / n);
+                    result[n - minArc][i] = {std::cos(a), std::sin(a)};
+                }
+            }
+            return result;
+        }();
+        return table[half - minArc];
+    }
+
+    void emitCircle(float cx, float cy, float r, int half, int& minX, int& minY, int& maxX, int& maxY) {
+        const auto& circle = unitCircle(half);
+        const int segs = half * 2;
         strokeScratch_.clear();
         strokeScratch_.reserve(segs);
         for (int i = 0; i < segs; ++i) {
-            float a = static_cast<float>(TAU * i / segs);
-            strokeScratch_.push_back(Pt{cx + r * std::cos(a), cy + r * std::sin(a)});
+            strokeScratch_.push_back(Pt{cx + r * circle[i].x, cy + r * circle[i].y});
         }
         rasterizePolygonEdges(strokeScratch_, minX, minY, maxX, maxY);
     }
@@ -431,17 +456,12 @@ private:
                      float tx, float ty, float r, int arcSegs,
                      int& minX, int& minY, int& maxX, int& maxY) {
         float nx = -ty, ny = tx;
-        strokeScratch_.clear();
-        strokeScratch_.reserve(static_cast<size_t>(arcSegs) * 2 + 2);
+        const auto& arc = unitCircle(arcSegs);
+        strokeScratch_.resize(2 * (arcSegs + 1));
         for (int i = 0; i <= arcSegs; ++i) {
-            float a = static_cast<float>(PI * i / arcSegs);
-            float cs = std::cos(a), sn = std::sin(a);
-            strokeScratch_.push_back(Pt{x1 + (-nx * cs + tx * sn) * r, y1 + (-ny * cs + ty * sn) * r});
-        }
-        for (int i = 0; i <= arcSegs; ++i) {
-            float a = static_cast<float>(PI * i / arcSegs);
-            float cs = std::cos(a), sn = std::sin(a);
-            strokeScratch_.push_back(Pt{x0 + (nx * cs - tx * sn) * r, y0 + (ny * cs - ty * sn) * r});
+            const auto [cs, sn] = arc[i];
+            strokeScratch_[i] = {x1 + (-nx * cs + tx * sn) * r, y1 + (-ny * cs + ty * sn) * r};
+            strokeScratch_[i + arcSegs + 1] = {x0 + (nx * cs - tx * sn) * r, y0 + (ny * cs - ty * sn) * r};
         }
         rasterizePolygonEdges(strokeScratch_, minX, minY, maxX, maxY);
     }
@@ -551,12 +571,13 @@ private:
             rasterizePolygonEdges(subpaths_[si].pts, minX, minY, maxX, maxY);
         }
         if (minY <= maxY) {
-            compositeCoverage<Textured>(minY, maxY, maxX, state_.fillStyle, effAlpha, sample);
+            compositeCoverage<Textured>(minY, maxY, minX, maxX, state_.fillStyle, effAlpha, sample);
         }
     }
 
     template<bool Textured, class Sampler>
-    void compositeCoverage(int minY, int maxY, int maxX, RGBA color, double effAlpha, Sampler sample) {
+    void compositeCoverage(int minY, int maxY, int minX, int maxX, RGBA color, double effAlpha, Sampler sample) {
+        if (minX >= width_) return;
         if (minY < dirtyMinY_) dirtyMinY_ = minY;
         if (maxY > dirtyMaxY_) dirtyMaxY_ = maxY;
 
@@ -564,6 +585,8 @@ private:
         const float alphaScale = static_cast<float>(effAlpha * 255.0);
         const bool clipped = state_.clipActive;
         const int xEnd = std::min(width_ - 1, std::max(0, maxX + 1));
+        dirtyMinX_ = std::min(dirtyMinX_, minX);
+        dirtyMaxX_ = std::max(dirtyMaxX_, xEnd);
 
         for (int y = minY; y <= maxY; ++y) {
             float* row = sc.cover.data() + static_cast<size_t>(y) * stride_;
@@ -571,7 +594,9 @@ private:
             const uint8_t* maskRow = clipped ? (sc.clipMask.data() + static_cast<size_t>(y) * width_) : nullptr;
             float acc = 0.0f;
 
-            for (int x = 0; x <= xEnd; ++x) {
+            // The accumulator is zero until the first edge. Paths crossing the
+            // left edge already report minX=0, including clipped textures.
+            for (int x = minX; x <= xEnd; ++x) {
                 acc += row[x];
                 row[x] = 0.0f;
                 float cov = std::fabs(acc);
@@ -618,6 +643,7 @@ private:
 
     int width_ = 0, height_ = 0, stride_ = 0;
     int dirtyMinY_ = 0, dirtyMaxY_ = -1;
+    int dirtyMinX_ = 0, dirtyMaxX_ = -1;
     uint32_t* pixels_ = nullptr;
     std::vector<uint32_t> ownedPixels_;
     RasterScratch localScratch_;

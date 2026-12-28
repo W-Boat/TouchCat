@@ -12,7 +12,7 @@ namespace touchcat {
 
 enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded, Scroll, Pat, Meow };
 enum class Toy { FlexibleWand, StaticWand, Laser };
-using FrameInfo = std::array<float, 15>;
+using FrameInfo = std::array<float, 17>;
 
 // One instance per surface. Positions and physics use dp, independent of the
 // backing bitmap resolution. No Android references or pixels survive a frame.
@@ -41,7 +41,7 @@ private:
     void hideToy();
     void grip();
     void updateYarn(const cat::CatController::FrameOut& pose, double dt);
-    void resetCanvas(int side);
+    static void resetCanvas(cat::Canvas2D& target, int pixels, double extent);
     void detectSound(const cat::CatController::FrameOut& frame);
 
     struct Playback {
@@ -71,6 +71,7 @@ private:
     bool indirect_ = false;
     double lastTouch_ = -1e9;
     cat::Canvas2D canvas_;
+    cat::Canvas2D toyCanvas_;
     cat::Canvas2D guestCanvas_;
     cat::Wand wand_;
     cat::YarnBall yarn_;

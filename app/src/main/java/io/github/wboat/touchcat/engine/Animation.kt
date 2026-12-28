@@ -21,8 +21,10 @@ import kotlin.math.roundToInt
 /** Local sprites. The transparent area between the toy and the cat is never rasterized. */
 internal class Sprites(sidePx: Int) {
     val cat = createBitmap(sidePx, sidePx)
-    val toy = createBitmap(sidePx, sidePx)
-    val info = FloatArray(15)
+    private val toyPixels = (sidePx + 1) / 2
+    val toy = createBitmap(toyPixels, toyPixels)
+    val info = FloatArray(NativeCat.FRAME_FLOATS)
+    var presentationTimeNanos = 0L
     val catBounds = RectF()
     val toyBounds = RectF()
     val touchBounds = RectF()
@@ -48,7 +50,8 @@ internal class Sprites(sidePx: Int) {
         val u = info[2] * density
         val v = info[3] * density
         catBounds.set(x, y, x + side, y + side)
-        toyBounds.set(u, v, u + side, v + side)
+        val toySide = density * info[15]
+        toyBounds.set(u, v, u + toySide, v + toySide)
         touchBounds.set(x + info[7] * density, y + info[8] * density,
             x + info[9] * density, y + info[10] * density)
     }
@@ -115,6 +118,12 @@ internal class Animation(
     private val width = widthPx / density
     private val height = heightPx / density
     private var handle = 0L
+    private var inputBuffer = FrameInput()
+    private var spareInput = FrameInput()
+    private var pointerX = 0f
+    private var pointerY = 0f
+    private var dragging = false
+    private var holdingYarn = false
     private var front: Sprites? = null
     private var back: Sprites? = null
     private var retired: Sprites? = null
@@ -152,7 +161,7 @@ internal class Animation(
         private set
     // Reuse all three buffers throughout a continuous resize. The native scale,
     // displayed extent and hit bounds travel together in the published frame.
-    private val rasterSide = (270 * density).roundToInt().coerceIn(1, 900)
+    private val rasterSide = (240 * density).roundToInt().coerceIn(1, 900)
     private val audio = AnimationAudio(context.applicationContext)
     private val textures = io.github.wboat.touchcat.profiles.PhotoTextures(context.filesDir)
     private var texture = ""
@@ -163,6 +172,10 @@ internal class Animation(
         set(value) {
             if (value == field || closed) return
             val prior = field
+            if (prior.toy != value.toy || prior.size != value.size || prior.follow != value.follow) {
+                dragging = false
+                holdingYarn = false
+            }
             field = value
             if (prior.coat != value.coat || (prior.visits.mode != VisitMode.OFF && value.visits.mode == VisitMode.OFF)) {
                 resetVisitors(prior.visitRequest)
@@ -173,7 +186,10 @@ internal class Animation(
             if (prior.coat != value.coat || prior.size != value.size || prior.toy != value.toy ||
                 prior.funEnabled != value.funEnabled || prior.reactions != value.reactions ||
                 prior.motion != value.motion || prior.style != value.style || prior.play != value.play ||
-                prior.powerSaving != value.powerSaving || prior.follow != value.follow) queue.post { configure(value) }
+                prior.powerSaving != value.powerSaving || prior.follow != value.follow) {
+                flushInput()
+                queue.post { configure(value) }
+            }
         }
 
     init {
@@ -233,6 +249,9 @@ internal class Animation(
 
     fun preview(clip: Int, angle: Float, playing: Boolean, seek: Float) {
         if (closed) return
+        flushInput()
+        dragging = false
+        holdingYarn = false
         resetVisitors(settings.visitRequest)
         wake()
         paused = clip >= 0 && !playing
@@ -246,15 +265,41 @@ internal class Animation(
 
     fun input(action: Int, x: Float, y: Float, time: Long) {
         if (closed || !x.isFinite() || !y.isFinite()) return
-        // Preserve historical samples and their event clock, including reversals inside a vsync.
         val now = SystemClock.uptimeMillis()
         if (now >= wakeUntil) wake()
         wakeUntil = now + 850
-        queue.post {
-            // Scroll arguments are signed distances, not a location on the play surface.
-            if (action == Gesture.SCROLL) NativeCat.input(handle, action, x, y, time)
-            else NativeCat.input(handle, action, x.coerceIn(0f, width), y.coerceIn(0f, height), time)
+        if (inputBuffer.full) flushInput()
+        // Scroll arguments are signed distances, not a location on the play surface.
+        if (action == Gesture.SCROLL) {
+            inputBuffer.add(action, x, y, time)
+            return
         }
+        val px = x.coerceIn(0f, width)
+        val py = y.coerceIn(0f, height)
+        inputBuffer.add(action, px, py, time)
+        when (action) {
+            Gesture.MOVE -> {
+                dragging = !holdingYarn && settings.toy in 0..2
+                pointerX = px.coerceIn(minOf(width / 2, 6f), maxOf(width / 2, width - 6f)) * density
+                pointerY = py.coerceIn(minOf(height / 2, 6f), maxOf(height / 2, height - 6f)) * density
+            }
+            Gesture.YARN, Gesture.RELEASE, Gesture.CANCEL, Gesture.TRACK, Gesture.TAP, Gesture.CHASE_TAP -> {
+                holdingYarn = action == Gesture.YARN
+                dragging = false
+            }
+        }
+    }
+
+    private val sendInput = FrameInput.Sink { action, x, y, time ->
+        NativeCat.input(handle, action, x, y, time)
+    }
+
+    // Keep input on the correct side of settings changes and preview requests.
+    private fun flushInput() {
+        if (inputBuffer.empty) return
+        val samples = inputBuffer
+        inputBuffer = FrameInput()
+        queue.post { samples.drain(sendInput) }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -293,6 +338,13 @@ internal class Animation(
             }
             highRate = requestHighRate(frameCap(frame), settings.matchRefreshRate, settings.frameRateLimit,
                 motionTier(frame, frameTimeNanos / 1_000_000L))
+            // The latest finger position is already available, even when the bend
+            // of the wand was rasterized one refresh earlier. Never move a thrown toy.
+            if (dragging && frame.info[16] == 1f) {
+                val half = frame.toyBounds.width() / 2
+                frame.toyBounds.offsetTo(pointerX - half, pointerY - half)
+            }
+            frame.presentationTimeNanos = frameTimeNanos
             present(frame)
         }
         if (closed) return
@@ -323,8 +375,14 @@ internal class Animation(
         val spare = back
         back = null
         val value = settings
+        // Only one render is in flight. Reading volatile ready above hands the
+        // previous sample buffer back to this looper before its next use.
+        val samples = inputBuffer
+        inputBuffer = spareInput
+        spareInput = samples
         choreographer.postFrameCallback(this)
         queue.post {
+            samples.drain(sendInput)
             val frame = spare ?: Sprites(rasterSide)
             frame.owner = value.coat
             frame.powerLimit = pacing.limit(now)

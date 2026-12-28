@@ -20,29 +20,30 @@ struct Bounds {
 template<bool measure>
 Bounds copySprite(const cat::Canvas2D& from, Sprite to) {
     Bounds box{to.side, to.side, 0, 0};
+    const int begin = from.firstDirtyColumn(), end = from.lastDirtyColumn() + 1;
     for (int y = 0; y < to.side; ++y) {
         auto* dst = to.data + y * to.strideBytes;
-        if (y < from.firstDirtyRow() || y > from.lastDirtyRow()) {
+        if (y < from.firstDirtyRow() || y > from.lastDirtyRow() || begin >= end) {
             std::memset(dst, 0, to.side * 4);
             continue;
         }
         const auto* src = from.pixels() + y * to.side;
-        int left = to.side, right = -1;
-        for (int x = 0; x < to.side; ++x, dst += 4) {
+        std::memset(dst, 0, begin * 4);
+        std::memset(dst + end * 4, 0, (to.side - end) * 4);
+        dst += begin * 4;
+        // A separate boundary search keeps this conversion loop vectorizable.
+        for (int x = begin; x < end; ++x, dst += 4) {
             const uint32_t argb = src[x];
             dst[0] = static_cast<uint8_t>(argb >> 16);
             dst[1] = static_cast<uint8_t>(argb >> 8);
             dst[2] = static_cast<uint8_t>(argb);
             dst[3] = static_cast<uint8_t>(argb >> 24);
-            if constexpr (measure) {
-                if (argb >= (115u << 24)) { // alpha / 255 > 0.45
-                    left = std::min(left, x);
-                    right = x;
-                }
-            }
         }
         if constexpr (measure) {
-            if (right >= 0) {
+            int left = begin, right = end - 1;
+            while (left <= right && src[left] < (115u << 24)) ++left;
+            if (left <= right) {
+                while (right > left && src[right] < (115u << 24)) --right;
                 box.left = std::min(box.left, left);
                 box.top = std::min(box.top, y);
                 box.right = std::max(box.right, right + 1);

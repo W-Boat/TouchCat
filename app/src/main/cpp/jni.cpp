@@ -156,7 +156,7 @@ Java_io_github_wboat_touchcat_engine_NativeCat_frame(JNIEnv* env, jobject, jlong
         auto& renderer = engine(handle);
         touchcat::FrameInfo output{};
         if (!info || env->GetArrayLength(info) < static_cast<jsize>(output.size())) {
-            throw std::invalid_argument("Frame info requires 15 floats");
+            throw std::invalid_argument("Frame info requires 17 floats");
         }
         if (!cat || !toy || env->IsSameObject(cat, toy)) {
             throw std::invalid_argument("Expected separate cat and toy bitmaps");

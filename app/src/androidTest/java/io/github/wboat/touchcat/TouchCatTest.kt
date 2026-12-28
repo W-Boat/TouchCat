@@ -47,8 +47,8 @@ class TouchCatTest {
     @Test fun nativeFramesHaveAlphaAndReleaseTheToy() {
         val handle = NativeCat.create(360f, 640f)
         val cat = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888)
-        val toy = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888)
-        val values = FloatArray(15)
+        val toy = Bitmap.createBitmap(180, 180, Bitmap.Config.ARGB_8888)
+        val values = FloatArray(NativeCat.FRAME_FLOATS)
         val timings = mutableListOf<Long>()
         try {
             var time = 1000L
@@ -82,6 +82,9 @@ class TouchCatTest {
                 NativeCat.input(handle, Gesture.MOVE, 260f, 400f, time)
                 frame()
                 assertTrue(values[4] > 0f)
+                assertEquals(260f, values[2] + values[15] * .5f, .01f)
+                assertEquals(400f, values[3] + values[15] * .5f, .01f)
+                assertEquals(1f, values[16], 0f)
                 NativeCat.input(handle, Gesture.CANCEL, 0f, 0f, time)
                 frame()
                 assertEquals(0f, values[4], 0f)
@@ -92,6 +95,7 @@ class TouchCatTest {
                 frame()
             }
             assertTrue(values[4] > 0f)
+            assertEquals(0f, values[16], 0f)
             NativeCat.input(handle, Gesture.RELEASE, 0f, 0f, time)
             repeat(80) { frame() }
             assertEquals(0f, values[4], 0f)

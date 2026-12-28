@@ -105,6 +105,31 @@ void checkClips() {
     }
 }
 
+void checkContinuousDrag() {
+    for (int hz : {30, 45, 60, 90, 120, 144, 165}) {
+        for (bool scroll : {false, true}) {
+            cat::CatController pet(200, 400, .78);
+            pet.setBounds(400, 800);
+            pet.trigger(cat::ClipId::Sleep);
+            const double dt = 1. / hz;
+            const auto asleep = pet.update(dt, 1000);
+            int stalled = 0;
+            for (int i = 0; i < hz * 2; ++i) {
+                const double t = i * dt, now = 1000 + (i + 1) * dt * 1000;
+                const double x = 200 + 125 * std::sin(6.4 * t);
+                const double y = 400 + 225 * std::sin(5. * t);
+                pet.dragTo(x, y, now);
+                if (scroll) pet.scroll(0, 12, now);
+                const auto& frame = pet.update(dt, now);
+                if (t >= .05 && t < .10)
+                    check(std::hypot(frame.x - asleep.x, frame.y - asleep.y) > 5, "Sleeping pet ignored a drag");
+                if (std::hypot(frame.x - x, frame.y - y) > 70) ++stalled;
+            }
+            check(stalled == 0, "Continuous drag fell behind its target");
+        }
+    }
+}
+
 void checkEngine() {
     Engine engine(400, 600);
     engine.configure(1, 100, 2, false);
@@ -139,7 +164,8 @@ void checkEngine() {
 
     engine.input(Action::Move, 365, 300, now);
     auto moving = tick();
-    check(moving[4] == 1 && moving[5] == 0 && moving[6] == 1 && moving[2] == 245, "Laser position");
+    check(moving[4] == 1 && moving[5] == 0 && moving[6] == 1 && moving[16] == 1 &&
+          moving[2] + moving[15] / 2 == 365 && moving[3] + moving[15] / 2 == 300, "Laser position");
     const int core = (side / 2 * side + side / 2 + 1) * 4;
     check(toyPixels[core] > 200 && toyPixels[core + 2] < 100, "Laser must be red");
     for (int i = 0; i < 24; ++i) moving = tick();
@@ -166,14 +192,15 @@ void checkEngine() {
     auto held = tick();
     engine.input(Action::Release, 0, 0, now);
     const auto rolling = tick(48);
-    check(rolling[4] == 1 && rolling[2] > held[2], "No yarn inertia");
+    check(rolling[4] == 1 && rolling[2] > held[2] && !held[16] && !rolling[16], "No yarn inertia");
     check(std::abs(tick(602)[4] - 0.5) < 0.01 && tick(250)[4] == 0, "Yarn fade duration");
     engine.input(Action::BeginYarn, 100, 100, now);
     engine.input(Action::Cancel, 0, 0, now);
     check(tick()[4] == 0, "Cancel must not throw yarn");
     engine.input(Action::BeginYarn, 100, 100, now);
     engine.input(Action::Release, 0, 0, now);
-    check(tick(160)[2] > 100 - 120 + 10, "Stationary yarn must roll away from the paws");
+    const auto nudged = tick(160);
+    check(nudged[2] + nudged[15] / 2 > 110, "Stationary yarn must roll away from the paws");
 
     cat::YarnBall ball;
     ball.beginAt(340, 250, 400, 600, 1);
@@ -441,6 +468,7 @@ int main() {
     try {
         checkPixels();
         checkClips();
+        checkContinuousDrag();
         checkEngine();
 #ifndef TOUCHCAT_NO_PNG
         exportSamples();
