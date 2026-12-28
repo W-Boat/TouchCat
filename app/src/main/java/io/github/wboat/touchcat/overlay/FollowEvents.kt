@@ -60,6 +60,30 @@ internal data class Motion(val dx: Int, val dy: Int, val provisional: Boolean = 
 /** Ignore resizing rows, one animated child and a viewport that moved as a whole. */
 internal data class RowBox(val left: Int, val top: Int, val width: Int, val height: Int)
 
+internal fun visibleScrollArea(left: Int, top: Int, right: Int, bottom: Int, width: Int, height: Int): RowBox? {
+    val x = maxOf(left, 0)
+    val y = maxOf(top, 0)
+    val r = minOf(right, width)
+    val b = minOf(bottom, height)
+    if (r <= x || b <= y) return null
+    return RowBox(x, y, r - x, b - y)
+}
+
+/** SeekBar exposes progress, not the finger or exact track padding. Keep that distinction visible. */
+internal fun thumbPosition(box: RowBox, low: Float, high: Float, value: Float, rtl: Boolean): Pair<Float, Float>? {
+    if (!low.isFinite() || !high.isFinite() || !value.isFinite() || high <= low ||
+        !(high - low).isFinite() || box.width < 1 || box.height < 1) return null
+    val fraction = (value.coerceIn(low, high) - low) / (high - low)
+    if (box.width >= box.height * 2) {
+        val pad = minOf(box.height * .35f, box.width * .12f)
+        return box.left + pad + (box.width - 2 * pad) * (if (rtl) 1 - fraction else fraction) to
+            box.top + box.height / 2f
+    }
+    if (box.height < box.width * 2) return null
+    val pad = minOf(box.width * .35f, box.height * .12f)
+    return box.left + box.width / 2f to box.top + pad + (box.height - 2 * pad) * (1 - fraction)
+}
+
 internal data class RowSample(
     val source: ScrollSource, val viewport: RowBox, val rows: Map<Int, RowBox>, val time: Long,
 ) {

@@ -12,6 +12,25 @@ class FollowEventsTest {
     private val rows = ScrollReading(first = 3, last = 8, count = 30)
     private val hint = FollowPoint(7, "Button", 1000, 42f, 108f, hint = true)
 
+    @Test fun scrollingPaneIsClippedToTheUsableOverlay() {
+        assertEquals(RowBox(40, 0, 180, 650), visibleScrollArea(40, -50, 220, 900, 320, 650))
+        assertEquals(RowBox(0, 200, 320, 150), visibleScrollArea(-40, 200, 350, 350, 320, 650))
+        assertNull(visibleScrollArea(320, 10, 350, 300, 320, 650))
+        assertNull(visibleScrollArea(0, 710, 320, 900, 320, 650))
+    }
+
+    @Test fun slidersUseRangeAndDirectionWithoutReadingLabels() {
+        val box = RowBox(100, 90, 400, 60)
+        val a = requireNotNull(thumbPosition(box, 10f, 90f, 30f, false))
+        val b = requireNotNull(thumbPosition(box, 10f, 90f, 30f, true))
+        assertTrue(a.first < 230f && b.first > 370f && a.second == 120f)
+        assertEquals(600f, a.first + b.first, .01f)
+        assertTrue(requireNotNull(thumbPosition(RowBox(20, 10, 60, 240), 0f, 1f, 1f, false)).second < 40f)
+        assertNull(thumbPosition(box, 1f, 1f, 1f, false))
+        assertNull(thumbPosition(box, 0f, 1f, Float.NaN, false))
+        assertNull(thumbPosition(RowBox(0, 0, 40, 40), 0f, 1f, 1f, false))
+    }
+
     @Test fun ageUsesEventTimeAndRejectsImpossibleOrExpiredReports() {
         assertTrue(freshEvent(1000, 1850))
         assertFalse(freshEvent(1000, 1851))

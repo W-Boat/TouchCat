@@ -217,6 +217,7 @@ public:
         tripleEnabled_ = enabled && (reactions & 2);
         shakeEnabled_ = enabled && (reactions & 4);
         idlePlayEnabled_ = enabled && (reactions & 8);
+        if (!idlePlayEnabled_ && isIdlePlay(pA_.name)) wakeUp(true);
         if (!tripleEnabled_) clickTimes_[0] = clickTimes_[1] = clickTimes_[2] = 0.0;
         if (!shakeEnabled_) {
             shake_.reset();
@@ -319,7 +320,7 @@ public:
         if (pA_.name == ClipId::SpinFall) return;
         loud = clamp(loud, 0.0, 1.0);
         XA_ = 0.0; FA_ = 0.0; Sq_ = {RA_.x, RA_.y};
-        if (pA_.name == ClipId::LieDown || pA_.name == ClipId::Sleep || pA_.name == ClipId::Wake) {
+        if (pA_.name == ClipId::LieDown || pA_.name == ClipId::Sleep || pA_.name == ClipId::Wake || isIdlePlay(pA_.name)) {
             switchState(ClipId::Idle, 0.16);
             WA_ = 0.0; nA_ = ClipId::Idle;
         }
@@ -548,7 +549,7 @@ public:
                 switchState(ClipId::Idle, 0.14);
                 nA_ = ClipId::Idle; WA_ = 0.0;
             }
-        } else if (pA_.name == ClipId::GroomPaw || pA_.name == ClipId::TailChase) {
+        } else if (isIdlePlay(pA_.name)) {
             pA_.t += dt / meta.duration;
             if (D || mq_) {
                 switchState(ClipId::Idle, 0.14);
@@ -584,9 +585,9 @@ public:
             } else if (pA_.name == ClipId::LieDown && pA_.t >= 1.0) {
                 switchState(ClipId::Sleep, 0.05);
             } else if (pA_.name == ClipId::Sit && idlePlayEnabled_ && !edgePerch_ && XA_ > 1.45 && lV_ >= nextIdlePlayMs_) {
-                nextIdlePlayMs_ = lV_ + 20000.0;
-                idlePlayToggle_ = !idlePlayToggle_;
-                switchState(idlePlayToggle_ ? ClipId::GroomPaw : ClipId::TailChase, 0.22);
+                nextIdlePlayMs_ = lV_ + 6000.0;
+                switchState(idlePlays_[idlePlayIndex_], 0.22);
+                idlePlayIndex_ = (idlePlayIndex_ + 1) % idlePlays_.size();
             } else if (pA_.name == ClipId::Sit && XA_ > 2.2) {
                 switchState(ClipId::LieDown, 0.12, sitAt_);
             }
@@ -732,7 +733,7 @@ public:
                 nextStartleMs_ = lV_ + 2800.0;
                 headAimHold_ = 0.0;
                 w_.active = false;
-                if (pA_.name == ClipId::Sit || pA_.name == ClipId::GroomPaw || pA_.name == ClipId::Loading) wakeUp(true);
+                if (pA_.name == ClipId::Sit || isIdlePlay(pA_.name) || pA_.name == ClipId::Loading) wakeUp(true);
             } else if (canStartle && headDist < 95.0 * GA_ && cosToHead > 0.58 && pokeApproach > 260.0) {
                 // Only hold position briefly (up to 0.20s) on a brisk direct poke toward the head,
                 // so gentle petting strokes (<400 DIP/s) around the head stay 100% fluid and unblocked!
@@ -749,7 +750,7 @@ public:
             prevHeadDist_ = headDist;
         }
 
-        // 3) Pounce butt-wiggle trigger: armed whenever the cat was calm (Idle/Sit/LieDown/Sleep/Groom/TailChase)
+        // 3) Pounce butt-wiggle trigger: armed whenever the cat was calm (idle, rest or idle play)
         // for >= 0.30s; require BOTH world distance > 135 AND genuine 2D screen distance > 155*GA_ (so small vertical
         // upward nudges don't false-trigger via 2.67x Z foreshortening). Wake can re-arm
         // a pounce, but an existing tap must reach its destination before any idle trick.
@@ -855,7 +856,7 @@ public:
             }
             if (nA_ == ClipId::Idle) WA_ += dt / clips.meta(ClipId::Idle).duration;
         } else {
-            if (isRestClip(pA_.name) || pA_.name == ClipId::GroomPaw || pA_.name == ClipId::TailChase || pA_.name == ClipId::Loading) {
+            if (isRestClip(pA_.name) || isIdlePlay(pA_.name) || pA_.name == ClipId::Loading) {
                 calmStillDur_ += dt;
                 if (calmStillDur_ >= 0.30) pounceArmedUntil_ = lV_ + 850.0;
             } else if (pA_.name == ClipId::Wake) {
@@ -1220,9 +1221,12 @@ private:
     static inline double softSat(double x, double lim) { return lim * std::tanh(x / lim); }
     static inline bool isTrick(ClipId c) { return c == ClipId::SpinFall || c == ClipId::Purr360; }
     static inline bool isRestClip(ClipId c) { return c == ClipId::Sit || c == ClipId::LieDown || c == ClipId::Sleep; }
+    static constexpr std::array idlePlays_{ClipId::Knead, ClipId::CatchBug, ClipId::GroomPaw, ClipId::TailChase, ClipId::Yawn};
+    static bool isIdlePlay(ClipId c) {
+        return std::find(idlePlays_.begin(), idlePlays_.end(), c) != idlePlays_.end();
+    }
     static inline bool isFunClip(ClipId c) {
-        return c == ClipId::PounceWiggle || c == ClipId::BigStretch || c == ClipId::HeadShake ||
-               c == ClipId::GroomPaw || c == ClipId::TailChase;
+        return c == ClipId::PounceWiggle || c == ClipId::BigStretch || c == ClipId::HeadShake || isIdlePlay(c);
     }
 
     inline double wq(double x) const { return x / GA_; }
@@ -1566,7 +1570,7 @@ private:
 
     void queuePaw(PawSide side) {
         if (pA_.name == ClipId::Purr360) switchState(ClipId::Idle, 0.12);
-        if (isRestClip(pA_.name) || pA_.name == ClipId::Wake || pA_.name == ClipId::Loading || pA_.name == ClipId::Roll) {
+        if (isRestClip(pA_.name) || isIdlePlay(pA_.name) || pA_.name == ClipId::Wake || pA_.name == ClipId::Loading || pA_.name == ClipId::Roll) {
             switchState(ClipId::Idle, 0.13); WA_ = 0.0; nA_ = ClipId::Idle;
         }
         if (!j_.active) {
@@ -2006,7 +2010,7 @@ private:
     bool funAnims_ = true;
     bool rollEnabled_ = true, tripleEnabled_ = true, shakeEnabled_ = true, idlePlayEnabled_ = true;
     bool edgePerch_ = false;
-    bool idlePlayToggle_ = false;
+    size_t idlePlayIndex_ = 0;
     double perchW_ = 0.0, perchClock_ = 0.0;
     double runDur_ = 0.0, calmStillDur_ = 0.0;
     double startleT_ = 0.0, clipPopT_ = 0.0, clipDeliverT_ = 0.0;

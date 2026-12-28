@@ -1,0 +1,10 @@
+<resources>
+    <string name="audio_preview">试听猫叫</string>
+    <string name="audio_silent">系统已静音，切换到响铃模式后可试听</string>
+    <string name="audio_vibrate">系统处于振动模式，切换到响铃模式后可试听</string>
+    <string name="audio_dnd">勿扰模式下暂停猫咪音效</string>
+    <string name="audio_call">来电或通话时暂停猫咪音效</string>
+    <string name="audio_media_muted">媒体已静音或音量为零，请调高媒体音量</string>
+    <string name="audio_unavailable">暂时无法读取系统声音状态，请稍后重试</string>
+    <string name="audio_failed">猫叫播放失败，请点扬声器重试</string>
+</resources>

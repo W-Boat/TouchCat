@@ -32,6 +32,7 @@ import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Reset
 import top.yukonga.miuix.kmp.icon.extended.RotateLeft
+import top.yukonga.miuix.kmp.icon.extended.VolumeUp
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -61,29 +62,45 @@ internal fun SizePreference(settings: CatSettings, change: (CatSettings) -> Unit
 }
 
 @Composable
-internal fun SoundPreferences(settings: CatSettings, change: (CatSettings) -> Unit) {
+internal fun rememberSoundPreview(settings: CatSettings, volume: () -> Int = { settings.volume }): () -> Unit {
     val context = LocalContext.current.applicationContext
-    var sample by remember { mutableStateOf<CatSounds?>(null) }
-    fun listen() {
-        val sound = sample ?: CatSounds(context).also { sample = it }
-        sound.play(4, settings.coat, settings.volume)
-    }
+    var sample by remember(context) { mutableStateOf<CatSounds?>(null) }
     DisposableEffect(context) { onDispose { sample?.close() } }
+    LaunchedEffect(settings.sounds) {
+        if (!settings.sounds) {
+            sample?.close()
+            sample = null
+        }
+    }
+    return {
+        val sound = sample ?: CatSounds(context).also { sample = it }
+        sound.preview(settings.coat, volume())
+    }
+}
+
+@Composable
+internal fun SoundPreferences(settings: CatSettings, change: (CatSettings) -> Unit) {
+    // A drag may finish before Compose has applied the final settings change.
+    var volume by remember(settings.volume) { mutableIntStateOf(settings.volume) }
+    val listen = rememberSoundPreview(settings) { volume }
     SwitchPreference(title = stringResource(R.string.settings_sounds), checked = settings.sounds,
         onCheckedChange = { enabled ->
             change(settings.copy(sounds = enabled))
-            if (enabled) listen() else {
-                sample?.close()
-                sample = null
-            }
+            if (enabled) listen()
         })
     AnimatedVisibility(visible = settings.sounds) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            val label = stringResource(R.string.sound_volume, settings.volume)
-            Text(label, style = MiuixTheme.textStyles.body1)
-            Slider(value = settings.volume.toFloat(), valueRange = 1f..100f,
-                modifier = Modifier.padding(top = 10.dp).semantics { contentDescription = label },
-                onValueChange = { change(settings.copy(volume = it.roundToInt())) },
+            val label = stringResource(R.string.sound_volume, volume)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body1)
+                IconAction(MiuixIcons.VolumeUp, R.string.audio_preview) { if (settings.sounds) listen() }
+            }
+            Slider(value = volume.toFloat(), valueRange = 1f..100f,
+                modifier = Modifier.semantics { contentDescription = label },
+                onValueChange = {
+                    volume = it.roundToInt()
+                    change(settings.copy(volume = volume))
+                },
                 onValueChangeFinished = { if (settings.sounds) listen() })
         }
     }

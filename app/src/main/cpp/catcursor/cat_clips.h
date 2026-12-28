@@ -35,6 +35,9 @@ enum class ClipId {
     HeadShake,
     GroomPaw,
     TailChase,
+    Knead,
+    CatchBug,
+    Yawn,
     Count
 };
 
@@ -95,6 +98,9 @@ public:
             case ClipId::HeadShake:    return evalHeadShake(t);
             case ClipId::GroomPaw:     return evalGroomPaw(t);
             case ClipId::TailChase:    return evalTailChase(t);
+            case ClipId::Knead:        return evalKnead(t);
+            case ClipId::CatchBug:     return evalCatchBug(t);
+            case ClipId::Yawn:         return evalYawn(t);
             default:                   return evalIdle(t);
         }
     }
@@ -405,6 +411,9 @@ private:
             {ClipId::HeadShake,    "headShake",    0.45, false, 0.0,         0.0,     0.0,      0.0},
             {ClipId::GroomPaw,     "groomPaw",     2.1,  false, 0.0,         0.0,     0.0,      0.0},
             {ClipId::TailChase,    "tailChase",    1.65, false, 0.0,         0.0,     0.0,      0.0},
+            {ClipId::Knead,        "knead",        2.4,  false, 0.0,         0.0,     0.0,      0.0},
+            {ClipId::CatchBug,     "catchBug",     1.5,  false, 0.0,         0.0,     0.0,      0.0},
+            {ClipId::Yawn,         "yawn",         1.8,  false, 0.0,         0.0,     0.0,      0.0},
         }};
 
         // yq (idle base)
@@ -1077,6 +1086,85 @@ private:
         p.tail.phase = -q * 4.0 * TAU;
         p.eyes.lookX = 0.9 * env;
         p.eyes.open  = mix(1.0, 1.12, env);
+        return p;
+    }
+
+    CatPose evalKnead(double q) const {
+        CatPose p = sitBase_;
+        const double lean = win(q, 0.0, 1.0, 0.18);
+        const double step = tsin(3.0 * q) * lean;
+        // Shift onto the planted paw while the other curls and lifts.
+        const double left = std::max(0.0, step), right = std::max(0.0, -step);
+        p.legFL.y = 12.0 * left * left;
+        p.legFR.y = 12.0 * right * right;
+        p.legFL.z += 9.0 * lean - 5.0 * left;
+        p.legFR.z += 9.0 * lean - 5.0 * right;
+        p.legFL.curl = 0.75 * left;
+        p.legFR.curl = 0.75 * right;
+        p.chest.x -= 4.0 * step;
+        p.chest.y -= 9.0 * lean + 2.5 * step * step;
+        p.chest.z += 9.0 * lean;
+        p.chest.roll += 10.0 * DEG * step;
+        p.head.x -= 3.0 * step;
+        p.head.y -= 17.0 * lean + 2.0 * step * step;
+        p.head.z += 10.0 * lean;
+        p.head.yaw *= 1.0 - lean;
+        p.head.pitch += 18.0 * DEG * lean;
+        p.eyes.open -= 0.85 * lean;
+        p.eyes.happy = 0.85 * lean;
+        p.tail.curlUp += 24.0 * DEG * lean;
+        p.tail.curlSide += 22.0 * DEG * tsin(q) * lean;
+        return p;
+    }
+
+    CatPose evalCatchBug(double q) const {
+        CatPose p = sitBase_;
+        // Track an imaginary insect, spring up, then cushion the landing.
+        const double watch = win(q, 0.0, 1.0, 0.19);
+        const double reach = win(q, 0.28, 0.75, 0.17);
+        const double tuck = bump(q, 0.26, 0.11) + bump(q, 0.71, 0.12);
+        const double flight = clamp01((q - 0.34) / 0.32);
+        const double hop = 4.0 * flight * (1.0 - flight);
+        const double swipe = bump(q, 0.54, 0.12);
+        p.root.y += 17.0 * hop;
+        p.shadow.scale -= 0.18 * hop;
+        p.shadow.alpha -= 0.25 * hop;
+        p.pelvis.y += 7.0 * reach - 3.0 * tuck;
+        p.chest.y += 10.0 * reach - 8.0 * tuck;
+        p.head.y += 8.0 * reach - 10.0 * tuck;
+        p.head.pitch -= 31.0 * DEG * watch;
+        p.head.yaw += (12.0 - 42.0 * ss(0.12, 0.55, q)) * DEG * watch;
+        p.eyes.lookY = 0.95 * watch;
+        p.eyes.lookX = tsin(q) * watch;
+        p.eyes.open -= 0.9 * bump(q, 0.69, 0.045);
+        p.legFL.x += 13.0 * reach - 20.0 * swipe;
+        p.legFL.y += 47.0 * reach - 8.0 * swipe;
+        p.legFL.z += 10.0 * reach + 7.0 * swipe;
+        p.legFL.curl = 0.7 * swipe;
+        p.legFR.x -= 8.0 * reach;
+        p.legFR.y += 26.0 * reach;
+        p.legFR.z += 10.0 * reach;
+        p.legFR.curl = 0.6 * reach;
+        p.tail.side -= 58.0 * DEG * reach;
+        p.tail.curlUp += 32.0 * DEG * watch;
+        return p;
+    }
+
+    CatPose evalYawn(double q) const {
+        CatPose p = sitBase_;
+        const double sleepy = win(q, 0.0, 1.0, 0.21);
+        const double inhale = ss(0.11, 0.49, q) * (1.0 - ss(0.58, 0.76, q));
+        const double nod = bump(q, 0.81, 0.18);
+        p.chest.y += 4.0 * inhale - 4.0 * nod;
+        p.head.y += 7.0 * inhale - 10.0 * nod;
+        p.head.z += 6.0 * nod - 4.0 * inhale;
+        p.head.pitch += (20.0 * nod - 33.0 * inhale) * DEG;
+        p.head.roll -= 13.0 * DEG * inhale;
+        p.earL.splay += 20.0 * DEG * inhale;
+        p.earR.splay += 20.0 * DEG * inhale;
+        p.eyes.open -= sleepy;
+        p.mouth.open = inhale;
+        p.tail.curlUp += 17.0 * DEG * bump(q, 0.67, 0.29);
         return p;
     }
 

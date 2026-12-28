@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.wboat.touchcat.CatSettings
@@ -50,7 +49,6 @@ import io.github.wboat.touchcat.access.Grant
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
@@ -65,7 +63,6 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
-import kotlin.math.roundToInt
 
 private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO }
 
@@ -188,6 +185,14 @@ private fun SettingsHome(
                     else TopAppBar(title = title, scrollBehavior = behavior)
                 },
             ) { insets ->
+                // Keep the cat and the expanded controls together on short landscape displays.
+                val available = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+                val previewHeight = (available - 112.dp).coerceIn(144.dp, 216.dp)
+                val playground: @Composable () -> Unit = {
+                    Playground(settings, onSettingsChange) {
+                        preview(Modifier.fillMaxWidth().height(previewHeight))
+                    }
+                }
                 Box(
                     modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets),
                     contentAlignment = Alignment.TopCenter,
@@ -199,7 +204,7 @@ private fun SettingsHome(
                                     .verticalScroll(rememberScrollState())
                                     .padding(start = 12.dp, top = 4.dp),
                             ) {
-                                Playground(settings, preview)
+                                playground()
                             }
                         }
 
@@ -211,7 +216,7 @@ private fun SettingsHome(
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
                         ) {
                             if (!split && showPreview) {
-                                item(key = "preview") { Playground(settings, preview) }
+                                item(key = "preview") { playground() }
                             }
                             item(key = "overlay") {
                                 Card {
@@ -292,26 +297,23 @@ private fun SettingsHome(
                                         title = stringResource(R.string.access_title),
                                         onClick = { navigate(Page.PERMISSIONS) },
                                     )
+                                    SwitchPreference(
+                                        title = stringResource(R.string.show_cursor),
+                                        checked = settings.showCursor,
+                                        onCheckedChange = { onSettingsChange(settings.copy(showCursor = it)) },
+                                    )
+                                    if (settings.showCursor) SystemTouchPreference()
                                 }
                             }
                             item(key = "appearance") {
                                 SectionTitle(stringResource(R.string.settings_appearance))
                                 Card {
-                                    if (showWindow) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                    CoatPreference(settings, onSettingsChange)
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                                         Text(stringResource(R.string.pet_opacity, settings.opacity),
                                             style = MiuixTheme.textStyles.body1)
-                                        Slider(
-                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                                            value = settings.opacity.toFloat(),
-                                            valueRange = 10f..100f,
-                                            onValueChange = { value ->
-                                                val opacity = value.roundToInt()
-                                                onSettingsChange(if (scroll) settings.copy(scrollOpacity = opacity)
-                                                    else settings.copy(windowOpacity = opacity))
-                                            },
-                                        )
+                                        OpacitySlider(settings, onSettingsChange, Modifier.fillMaxWidth().padding(top = 10.dp))
                                     }
-                                    CoatPreference(settings, onSettingsChange)
                                     SizePreference(settings, onSettingsChange)
                                     ArrowPreference(title = stringResource(R.string.cat_studio),
                                         onClick = { navigate(Page.STUDIO) })
@@ -363,24 +365,6 @@ private fun SettingsHome(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Playground(settings: CatSettings, preview: @Composable (Modifier) -> Unit) {
-    Card {
-        preview(Modifier.fillMaxWidth().height(216.dp))
-        Text(
-            text = stringResource(when {
-                settings.yarnToy -> R.string.yarn_drag
-                settings.yarn -> R.string.settings_gestures_yarn
-                else -> R.string.settings_gestures
-            }),
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

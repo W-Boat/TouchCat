@@ -49,12 +49,15 @@ internal data class CatSettings(
     val volume: Int = 45,
     val blankTap: Boolean = false,
     val followDebug: Boolean = false,
+    val showCursor: Boolean = false,
     val scene: Int = 1,
     val powerSaving: Boolean = false,
     val hideFromRecents: Boolean = false,
     val follow: FollowMode = FollowMode.WINDOW,
     val windowOpacity: Int = 100,
     val scrollOpacity: Int = 100,
+    val playOpacity: Int = 100,
+    val wallpaperOpacity: Int = 100,
     val wallpaperUri: String = "",
     val wallpaperVideo: Boolean = false,
     val cropX: Float = .5f,
@@ -66,7 +69,18 @@ internal data class CatSettings(
     val opacity get() = when (follow) {
         FollowMode.WINDOW -> windowOpacity
         FollowMode.SCROLL -> scrollOpacity
-        else -> 100
+        FollowMode.FULLSCREEN -> playOpacity
+        FollowMode.WALLPAPER -> wallpaperOpacity
+    }
+
+    fun withOpacity(percent: Int): CatSettings {
+        val value = percent.coerceIn(10, 100)
+        return when (follow) {
+            FollowMode.WINDOW -> copy(windowOpacity = value)
+            FollowMode.SCROLL -> copy(scrollOpacity = value)
+            FollowMode.FULLSCREEN -> copy(playOpacity = value)
+            FollowMode.WALLPAPER -> copy(wallpaperOpacity = value)
+        }
     }
 }
 
@@ -83,6 +97,7 @@ class TouchCatApp : Application() {
     private val volume = intPreferencesKey("volume")
     private val blankTap = booleanPreferencesKey("blank_tap")
     private val followDebug = booleanPreferencesKey("follow_debug")
+    private val showCursor = booleanPreferencesKey("show_cursor")
     private val scene = intPreferencesKey("play_scene")
     private val reactions = intPreferencesKey("reactions")
     private val toy = intPreferencesKey("toy")
@@ -93,6 +108,8 @@ class TouchCatApp : Application() {
     private val follow = intPreferencesKey("follow_mode")
     private val windowOpacity = intPreferencesKey("window_opacity")
     private val scrollOpacity = intPreferencesKey("scroll_opacity")
+    private val playOpacity = intPreferencesKey("play_opacity")
+    private val wallpaperOpacity = intPreferencesKey("wallpaper_opacity")
     private val wallpaperUri = stringPreferencesKey("wallpaper_uri")
     private val wallpaperVideo = booleanPreferencesKey("wallpaper_video")
     private val cropX = floatPreferencesKey("crop_x")
@@ -129,6 +146,7 @@ class TouchCatApp : Application() {
                 volume = (p[volume] ?: defaults.volume).coerceIn(1, 100),
                 blankTap = p[blankTap] ?: defaults.blankTap,
                 followDebug = p[followDebug] ?: defaults.followDebug,
+                showCursor = p[showCursor] ?: defaults.showCursor,
                 scene = p[scene]?.takeIf { it in 0..2 } ?: defaults.scene,
                 reactions = (p[reactions] ?: defaults.reactions) and 15,
                 toy = p[toy]?.takeIf { it in 0..3 } ?: defaults.toy,
@@ -139,6 +157,8 @@ class TouchCatApp : Application() {
                 follow = FollowMode.entries.getOrNull(p[follow] ?: 0) ?: FollowMode.WINDOW,
                 windowOpacity = (p[windowOpacity] ?: 100).coerceIn(10, 100),
                 scrollOpacity = (p[scrollOpacity] ?: 100).coerceIn(10, 100),
+                playOpacity = (p[playOpacity] ?: 100).coerceIn(10, 100),
+                wallpaperOpacity = (p[wallpaperOpacity] ?: 100).coerceIn(10, 100),
                 wallpaperUri = p[wallpaperUri].orEmpty(),
                 wallpaperVideo = p[wallpaperVideo] ?: false,
                 cropX = p[cropX] ?: .5f,
@@ -157,6 +177,7 @@ class TouchCatApp : Application() {
                         it[volume] = value.volume
                         it[blankTap] = value.blankTap
                         it[followDebug] = value.followDebug
+                        it[showCursor] = value.showCursor
                         it[scene] = value.scene
                         it[reactions] = value.reactions
                         it[toy] = value.toy
@@ -167,6 +188,8 @@ class TouchCatApp : Application() {
                         it[follow] = value.follow.ordinal
                         it[windowOpacity] = value.windowOpacity
                         it[scrollOpacity] = value.scrollOpacity
+                        it[playOpacity] = value.playOpacity
+                        it[wallpaperOpacity] = value.wallpaperOpacity
                         it[wallpaperUri] = value.wallpaperUri
                         it[wallpaperVideo] = value.wallpaperVideo
                         it[cropX] = value.cropX

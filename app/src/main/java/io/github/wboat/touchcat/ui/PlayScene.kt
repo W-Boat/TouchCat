@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,6 +38,8 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TooltipBox
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
@@ -69,7 +72,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
     var paused by rememberSaveable { mutableStateOf(false) }
     var angle by rememberSaveable { mutableIntStateOf(0) }
     var index by rememberSaveable { mutableIntStateOf(0) }
-    val sequence = remember { intArrayOf(14, 10, 16, 15, 17, 19, 20, 12, 18, 11, 8, 9, 13, 1, 2, 4, 3, 5, 6, 7, 0) }
+    val sequence = remember { intArrayOf(14, 21, 22, 23, 10, 16, 15, 17, 19, 20, 12, 18, 11, 8, 9, 13, 1, 2, 4, 3, 5, 6, 7, 0) }
     val names = actionNames(settings.coat)
     val actions = listOf(stringResource(R.string.play_free), stringResource(R.string.play_all)) + names
     val clip = when (choice) { 0 -> -1; 1 -> sequence[index]; else -> choice - 2 }
@@ -91,6 +94,8 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
     }
     BackHandler(open) { open = false }
     val descriptions = stringArrayResource(R.array.settings_toys)
+    val toyLabels = stringArrayResource(R.array.toy_labels)
+    val gestures = stringArrayResource(R.array.toy_gestures)
     val icons = remember { intArrayOf(R.drawable.play_scene_toy, R.drawable.play_wand, R.drawable.play_laser, R.drawable.play_yarn) }
     val cream = Color(0xF9FFF4D9)
     val ink = Color(0xFF163F49)
@@ -104,6 +109,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
     val scene = stringResource(R.string.play_change_scene, rooms[settings.scene])
     val menu = stringResource(R.string.play_action_menu)
     val sound = stringResource(if (settings.sounds) R.string.play_mute else R.string.play_unmute)
+    val previewSound = rememberSoundPreview(settings)
     Box(Modifier.fillMaxSize().background(ink)) {
         PlayWorld(settings.scene, settings.powerSaving)
         AndroidView(
@@ -130,7 +136,11 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                     }
                 }
                 TooltipBox(text = sound) {
-                    IconButton(onClick = { onSettingsChange(settings.copy(sounds = !settings.sounds)) },
+                    IconButton(onClick = {
+                        val enabled = !settings.sounds
+                        onSettingsChange(settings.copy(sounds = enabled))
+                        if (enabled) previewSound()
+                    },
                         modifier = Modifier.size(48.dp), backgroundColor = cream) {
                         Icon(if (settings.sounds) MiuixIcons.VolumeUp else MiuixIcons.VolumeOff, sound,
                             Modifier.size(24.dp), tint = ink)
@@ -146,7 +156,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                 Icon(painterResource(R.drawable.play_scene_exit), stringResource(R.string.exit_play),
                     modifier = Modifier.size(19.dp), tint = ink)
             }
-            AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 66.dp)) {
+            AnimatedVisibility(visible = open, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp)) {
                 Card(modifier = Modifier.widthIn(max = 390.dp).heightIn(max = maxPanel)) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         CoatPreference(settings, onSettingsChange)
@@ -162,25 +172,34 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                     }
                 }
             }
+            val itemWidth = ((maxWidth - spacing * 4) / 5).coerceAtMost(66.dp)
+            val labelStyle = MiuixTheme.textStyles.body2.copy(fontSize = 11.sp, lineHeight = 14.sp)
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                 icons.forEachIndexed { index, resource ->
                     val active = index == settings.toy && clip < 0
-                    TooltipBox(text = descriptions[index]) {
+                    TooltipBox(text = gestures[index]) {
                         IconButton(onClick = {
                             if (clip >= 0) takeOver() else open = false
                             onSettingsChange(settings.copy(toy = index))
                         },
-                            modifier = Modifier.size(48.dp).semantics { selected = active },
+                            modifier = Modifier.size(itemWidth, 62.dp).semantics { selected = active },
                             backgroundColor = if (active) ink else cream) {
-                            Icon(painterResource(resource), descriptions[index], modifier = Modifier.size(25.dp),
-                                tint = if (active) cream else ink)
+                            val tint = if (active) cream else ink
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Icon(painterResource(resource), descriptions[index], Modifier.size(23.dp), tint = tint)
+                                Text(toyLabels[index], style = labelStyle, color = tint, maxLines = 1)
+                            }
                         }
                     }
                 }
                 TooltipBox(text = menu) {
-                    IconButton(onClick = { open = !open }, modifier = Modifier.size(48.dp).semantics { selected = open },
+                    IconButton(onClick = { open = !open }, modifier = Modifier.size(itemWidth, 62.dp).semantics { selected = open },
                         backgroundColor = if (open || clip >= 0) ink else cream) {
-                        Icon(MiuixIcons.Playlist, menu, Modifier.size(25.dp), tint = if (open || clip >= 0) cream else ink)
+                        val tint = if (open || clip >= 0) cream else ink
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Icon(MiuixIcons.Playlist, menu, Modifier.size(23.dp), tint = tint)
+                            Text(stringResource(R.string.toy_actions), style = labelStyle, color = tint, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -221,17 +240,24 @@ private class PlayField(context: Context, private val takeOver: () -> Unit) : Pr
         carrying = false
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            if (clip >= 0) {
-                clip = -1
-                paused = false
-                renderer?.let(::ready)
-            }
-            automatic = false
-            stopLure()
-            takeOver()
+    private fun interactive() {
+        if (clip >= 0) {
+            clip = -1
+            paused = false
+            renderer?.let(::ready)
         }
+        automatic = false
+        stopLure()
+        takeOver()
+    }
+
+    override fun performClick(): Boolean {
+        if (automatic || clip >= 0) interactive()
+        return super.performClick()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) interactive()
         return super.onTouchEvent(event)
     }
 

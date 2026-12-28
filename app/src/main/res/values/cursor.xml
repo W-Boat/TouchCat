@@ -1,0 +1,16 @@
+<resources>
+    <string name="show_cursor">Show pointer</string>
+    <string name="system_touches">Show taps in Developer options</string>
+    <string name="system_touches_info">Black marks a touch, white a control and amber an estimate. Enable Show taps for the system dot in other apps.</string>
+    <string name="system_touches_unavailable">Open Developer options in Settings, then enable Show taps under Input.</string>
+    <string-array name="toy_labels">
+        <item>Flex</item><item>Rigid</item><item>Laser</item><item>Yarn</item>
+    </string-array>
+    <string-array name="toy_gestures">
+        <item>Drag to make the wand bend and bounce</item>
+        <item>The straight wand follows your finger without bending</item>
+        <item>Drag the red dot for the cat to chase</item>
+        <item>Drag the ball, then let go to roll it</item>
+    </string-array>
+    <string name="toy_actions">Actions</string>
+</resources>

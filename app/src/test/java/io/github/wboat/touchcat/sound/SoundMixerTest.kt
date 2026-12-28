@@ -14,7 +14,9 @@ internal class SoundMixerTest : SoundMixer.Output {
     private var muted = false
 
     override fun now() = time
-    override fun audible() = !muted
+    private val unloaded = mutableListOf<Int>()
+    override fun blockedBy() = if (muted) SoundResult.MediaMuted else null
+    override fun unload(id: Int) { unloaded.add(id) }
     override fun load(effect: Effect): Int {
         loaded.add(effect)
         return loaded.size
@@ -46,6 +48,50 @@ internal class SoundMixerTest : SoundMixer.Output {
         request(1, volume = 100)
         assertEquals(listOf(Effect.Paw), loaded)
         assertEquals(Effect.Paw to 1f, played.last())
+    }
+
+    @Test fun manualListenTakesPriorityAndCanBeReplayedDuringCooldown() {
+        val replies = mutableListOf<SoundResult>()
+        fun preview() = mixer.request(SoundRequest(pet, 4, 4, 73, time) { replies.add(it) })
+        preview()
+        time += 860
+        request(1)
+        mixer.loaded(1, true)
+        preview()
+        assertEquals(listOf(Effect.Hiss), loaded)
+        assertEquals(listOf(Effect.Hiss to .73f, Effect.Hiss to .73f), played)
+        assertEquals(listOf(1), stopped)
+        assertEquals(listOf(SoundResult.Started, SoundResult.Started), replies)
+    }
+
+    @Test fun manualListenReportsBlockAndDecodeFailuresAndRecovers() {
+        val replies = mutableListOf<SoundResult>()
+        fun preview() = mixer.request(SoundRequest(pet, 4, 0, 80, time) { replies.add(it) })
+        preview()
+        muted = true
+        mixer.loaded(1, true)
+        preview()
+        muted = false
+        mixer.request(SoundRequest(pet, 4, 5, 80, time) { replies.add(it) })
+        mixer.loaded(2, false)
+        mixer.loaded(2, true)
+        preview()
+        assertEquals(listOf(2), unloaded)
+        assertEquals(listOf(SoundResult.MediaMuted, SoundResult.MediaMuted, SoundResult.Failed, SoundResult.Started), replies)
+        assertEquals(listOf(Effect.Meow to .8f), played)
+    }
+
+    @Test fun previewExpiresAndClosedClientsCannotLeakAudio() {
+        val replies = mutableListOf<SoundResult>()
+        mixer.request(SoundRequest(pet, 4, 0, 80, time) { replies.add(it) })
+        time += SoundMixer.LOAD_TIMEOUT_MS + 1
+        mixer.loaded(1, true)
+        mixer.request(SoundRequest(pet, 4, 5, 80, time) { replies.add(it) })
+        pet.closed = true
+        mixer.stop(pet)
+        mixer.loaded(2, true)
+        assertEquals(listOf(SoundResult.Failed), replies)
+        assertTrue(played.isEmpty())
     }
 
     @Test fun onlyTheNewestRequestSurvivesOutOfOrderLoading() {

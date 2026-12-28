@@ -1,0 +1,10 @@
+<resources>
+    <string name="audio_preview">Preview cat sound</string>
+    <string name="audio_silent">Silent mode is on. Switch to ring mode to hear the cat.</string>
+    <string name="audio_vibrate">Vibrate mode is on. Switch to ring mode to hear the cat.</string>
+    <string name="audio_dnd">Cat sounds are paused during Do Not Disturb.</string>
+    <string name="audio_call">Cat sounds are paused during calls and ringing.</string>
+    <string name="audio_media_muted">Media is muted or at zero volume. Turn up media volume.</string>
+    <string name="audio_unavailable">Cannot check system audio settings. Try again later.</string>
+    <string name="audio_failed">Could not play the cat sound. Tap the speaker to retry.</string>
+</resources>

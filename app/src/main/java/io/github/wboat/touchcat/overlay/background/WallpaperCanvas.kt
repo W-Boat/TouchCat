@@ -10,6 +10,7 @@ import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.view.Surface
 import io.github.wboat.touchcat.engine.Sprites
+import io.github.wboat.touchcat.engine.TouchPointer
 import io.github.wboat.touchcat.CatSettings
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -28,6 +29,8 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
     private val movie = Texture(GL_TEXTURE_EXTERNAL_OES)
     private val cat = Texture(GL.GL_TEXTURE_2D)
     private val toy = Texture(GL.GL_TEXTURE_2D)
+    private val arrow = Texture(GL.GL_TEXTURE_2D)
+    private var arrowBitmap: Bitmap? = null
     private val sprites: Program
     private val video by lazy { Program(external = true) }
     private var movieReady = false
@@ -88,7 +91,7 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
     }
 
     fun draw(w: Int, h: Int, x: Int, y: Int, frame: Sprites?, changed: Boolean,
-        viewportWidth: Int, viewportHeight: Int, settings: CatSettings?) {
+        viewportWidth: Int, viewportHeight: Int, settings: CatSettings?, pointer: TouchPointer?) {
         width = w
         height = h
         GL.glViewport(0, 0, w, h)
@@ -112,8 +115,16 @@ internal class WallpaperCanvas(surface: Surface) : AutoCloseable {
                 sprites.blit(texture, x + rect.left, y + rect.top, rect.width(), rect.height(), opacity)
             }
             if (alpha > 0f && frame.info[6] == 0f) drawSprite(toy, frame.toyBounds, alpha)
-            drawSprite(cat, frame.catBounds, 1f)
+            drawSprite(cat, frame.catBounds, (settings?.wallpaperOpacity ?: 100) / 100f)
             if (alpha > 0f && frame.info[6] != 0f) drawSprite(toy, frame.toyBounds, alpha)
+        }
+        if (pointer != null && pointer.visible) {
+            val image = pointer.image
+            if (arrowBitmap !== image) {
+                arrow.upload(image)
+                arrowBitmap = image
+            }
+            sprites.blit(arrow, x + pointer.left, y + pointer.top, arrow.width.toFloat(), arrow.height.toFloat(), 1f)
         }
         check(EGL.eglSwapBuffers(display, window))
     }

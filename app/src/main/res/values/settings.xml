@@ -38,6 +38,7 @@
         <item>Dizzy fall</item><item>Purr and turn</item><item>Stretch out</item>
         <item>Meow</item><item>Roll</item><item>Wiggle and pounce</item>
         <item>Big stretch</item><item>Shake head</item><item>Wash paw</item><item>Chase tail</item>
+        <item>Knead</item><item>Catch a bug</item><item>Yawn</item>
     </string-array>
     <string name="settings_play">Play</string>
     <string name="settings_toy">Toy</string>
@@ -51,7 +52,7 @@
     <string name="yarn_drag">Drag the ball and release to toss it</string>
     <string name="settings_fun">Playful animations</string>
     <string-array name="auto_reactions">
-        <item>Roll on scroll</item><item>Call on triple tap</item><item>Spin or fall when shaken</item><item>Wash paws or chase tail when idle</item>
+        <item>Roll on scroll</item><item>Call on triple tap</item><item>Spin or fall when shaken</item><item>Play when idle</item>
     </string-array>
     <string name="settings_power">Battery saver</string>
     <string name="settings_power_limit">Limit animations to 30 fps</string>

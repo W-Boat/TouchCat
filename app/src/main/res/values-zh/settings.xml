@@ -37,12 +37,13 @@
         <item>转晕摔倒</item><item>转圈呼噜</item><item>伸爪</item>
         <item>喵喵叫</item><item>翻滚</item><item>摇屁股扑跳</item>
         <item>伸懒腰</item><item>甩头</item><item>舔爪</item><item>追尾巴</item>
+        <item>踩奶</item><item>仰头扑虫</item><item>打哈欠</item>
     </string-array>
     <string name="settings_play">互动</string>
     <string name="settings_toy">玩具</string>
     <string-array name="settings_toys">
         <item>弹性逗猫棒</item>
-        <item>静态逗猫棒</item>
+        <item>直杆逗猫棒</item>
         <item>小红点</item>
         <item>毛线球</item>
     </string-array>
@@ -50,7 +51,7 @@
     <string name="yarn_drag">按住拖动毛线球，松手抛出</string>
     <string name="settings_fun">趣味动作</string>
     <string-array name="auto_reactions">
-        <item>滚动时翻身</item><item>三连点时叫一声</item><item>来回摇晃时转圈或摔倒</item><item>闲时舔爪或追尾巴</item>
+        <item>滚动时翻身</item><item>三连点时叫一声</item><item>来回摇晃时转圈或摔倒</item><item>闲时自己玩</item>
     </string-array>
     <string name="settings_power">省电模式</string>
     <string name="settings_power_limit">动画帧率上限为每秒 30 帧</string>

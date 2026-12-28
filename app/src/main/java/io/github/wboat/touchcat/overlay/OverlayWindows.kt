@@ -26,6 +26,7 @@ import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.CatView
 import io.github.wboat.touchcat.engine.Gesture
 import io.github.wboat.touchcat.engine.Sprites
+import io.github.wboat.touchcat.engine.TouchPointer.Source
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -169,18 +170,29 @@ internal class OverlayWindows(
             }
             is CatSignal.Point -> {
                 aim(signal.x, signal.y)
+                // For selections the cat leaves space for the handles. Keep the pointer on the text.
+                val text = signal.type == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
+                val markerY = if (text && signal.bounds != null) signal.bounds.exactCenterY() - origin[1] else aimY
+                cat.showPointer(aimX, markerY, if (signal.estimated) Source.ESTIMATE else Source.CONTROL)
                 point(signal.hold, true, now)
             }
-            is CatSignal.AtCat -> if (signal.hold) point(true, true, now) else {
-                finishHold(Gesture.RELEASE)
-                renderer.input(Gesture.PAT, 0f, 0f, now)
+            is CatSignal.AtCat -> {
+                cat.clearPointer()
+                if (signal.hold) point(true, true, now) else {
+                    finishHold(Gesture.RELEASE)
+                    renderer.input(Gesture.PAT, 0f, 0f, now)
+                }
             }
             CatSignal.Pat -> {
                 if (holding || now - lastScroll <= 420L) return
+                cat.clearPointer()
                 renderer.input(Gesture.PAT, 0f, 0f, now)
             }
-            CatSignal.EndSelection -> finishHold(Gesture.RELEASE)
-            is CatSignal.Scroll -> followScroll(signal.dx, signal.dy, now)
+            CatSignal.EndSelection -> {
+                cat.clearPointer()
+                finishHold(Gesture.RELEASE)
+            }
+            is CatSignal.Scroll -> followScroll(signal.dx, signal.dy, now, signal.bounds)
             is CatSignal.Direct -> {
                 if (signal.action == Gesture.MEOW) {
                     renderer.input(Gesture.MEOW, 0f, 0f, now)
@@ -189,7 +201,11 @@ internal class OverlayWindows(
                 }
                 val previousX = aimX
                 val previousY = aimY
-                if (signal.action != Gesture.CANCEL) aim(signal.x, signal.y)
+                if (signal.action == Gesture.CANCEL) cat.clearPointer() else {
+                    aim(signal.x, signal.y)
+                    val down = signal.targetBounds == null && signal.action != Gesture.RELEASE && signal.action != Gesture.TAP
+                    cat.showPointer(aimX, aimY, if (signal.targetBounds == null) Source.TOUCH else Source.CONTROL, held = down)
+                }
                 when (signal.action) {
                     Gesture.RELEASE, Gesture.CANCEL -> finishHold(signal.action)
                     Gesture.TAP, Gesture.YARN -> point(signal.action == Gesture.YARN, false, now)
@@ -207,13 +223,14 @@ internal class OverlayWindows(
         debug?.reaction(signal, aimX, aimY)
     }
 
-    private fun followScroll(dx: Int, dy: Int, now: Long) {
+    private fun followScroll(dx: Int, dy: Int, now: Long, bounds: Rect?) {
         val width = screen.width().toFloat()
         val height = screen.height().toFloat()
         val fresh = now - lastScroll > 400
         lastScroll = now
         // A list may only say it scrolled. Roll in place until its direction is known.
         if (dx == 0 && dy == 0) {
+            cat.clearPointer()
             if (!holding) cat.renderer?.input(Gesture.SCROLL, 0f, 72f, now)
             return
         }
@@ -224,8 +241,20 @@ internal class OverlayWindows(
             val distance = kotlin.math.abs(delta.toFloat()).coerceIn(min, extent * .46f)
             return (start - distance * delta.compareTo(0)).coerceIn(extent * .08f, extent * .92f)
         }
-        aimX = advance(aimX, dx, width)
-        aimY = advance(aimY, dy, height)
+        // A narrow pane should never move the pointer into a sibling list or a toolbar.
+        if (bounds != null && cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
+        val area = bounds?.let {
+            visibleScrollArea(it.left - origin[0], it.top - origin[1], it.right - origin[0], it.bottom - origin[1],
+                screen.width(), screen.height())
+        }
+        val left = area?.left?.toFloat() ?: 0f
+        val top = area?.top?.toFloat() ?: 0f
+        val w = area?.width?.toFloat() ?: width
+        val h = area?.height?.toFloat() ?: height
+        val center = fresh && !holding && area != null && (w < width * .85f || h < height * .75f)
+        aimX = left + advance(if (center) w * .5f else (aimX - left).coerceIn(0f, w), dx, w)
+        aimY = top + advance(if (center) h * .5f else (aimY - top).coerceIn(0f, h), dy, h)
+        cat.showPointer(aimX, aimY, Source.ESTIMATE)
         // Auto-scrolling during selection must keep the same ball and its velocity.
         if (holding) point(true, true, now) else {
             cat.renderer?.input(Gesture.TRACK, aimX / density, aimY / density, now)

@@ -96,7 +96,7 @@ class CatWallpaper : WallpaperService() {
             if (running && page.isFinite() && page != xOffset && input.pointer < 0) {
                 val x = if (xOffset > page) 0.18f else 0.82f
                 renderer?.input(Gesture.TRACK, x * width / density, .64f * height / density,
-                    SystemClock.uptimeMillis())
+                    SystemClock.uptimeMillis(), fromTouch = false)
             }
             page = xOffset
         }

@@ -1,0 +1,16 @@
+<resources>
+    <string name="show_cursor">显示光标</string>
+    <string name="system_touches">系统显示点按位置</string>
+    <string name="system_touches_info">黑箭头跟随触点，白箭头指向控件，黄色表示估算。要在其他应用看真实触点，可在开发者选项中开启「显示点按操作」。</string>
+    <string name="system_touches_unavailable">请在系统设置的开发者选项中找到「输入」，开启「显示点按操作」</string>
+    <string-array name="toy_labels">
+        <item>弹力棒</item><item>直杆棒</item><item>激光点</item><item>毛线球</item>
+    </string-array>
+    <string-array name="toy_gestures">
+        <item>拖动弹力棒，棒身会弯曲回弹</item>
+        <item>直杆棒跟着手指移动，棒身保持笔直</item>
+        <item>拖动小红点，让猫追着跑</item>
+        <item>拖动毛线球，松手让它滚出去</item>
+    </string-array>
+    <string name="toy_actions">动作</string>
+</resources>

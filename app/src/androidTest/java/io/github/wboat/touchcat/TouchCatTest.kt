@@ -55,7 +55,14 @@ class TouchCatTest {
                 time += 16
             }
             assertEquals(COAT_COUNT, context.resources.getStringArray(R.array.settings_coats).size)
-            assertEquals(21, context.resources.getStringArray(R.array.studio_clips).size)
+            assertEquals(24, context.resources.getStringArray(R.array.studio_clips).size)
+            NativeCat.configure(handle, 4, 110f, 0, true, 15)
+            for (clip in 21..23) {
+                NativeCat.preview(handle, clip, 0f, false, .48f)
+                frame()
+                assertEquals(clip.toFloat(), values[14], 0f)
+                File(output, "action-$clip.png").outputStream().use { cat.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
             for (coat in 0 until COAT_COUNT) {
                 NativeCat.configure(handle, coat, 100f, coat % 3, true, 15)
                 NativeCat.preview(handle, 14, 0f, false, .4f)
@@ -118,6 +125,11 @@ class TouchCatTest {
             measureDrag(scenario, area, true)
             scenario.onActivity { app.change(CatSettings()) }
             val coat = By.text(context.getString(R.string.settings_coat))
+            if (!device.hasObject(coat)) {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
+                    device.displayWidth / 2, device.displayHeight / 2, 65)
+                device.waitForIdle(1800)
+            }
             val item = requireNotNull(device.wait(Until.findObject(coat), 6000))
             item.click()
             val choice = By.text(context.resources.getStringArray(R.array.settings_coats)[1])

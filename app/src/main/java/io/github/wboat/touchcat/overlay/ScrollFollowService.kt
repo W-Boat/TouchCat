@@ -36,6 +36,11 @@ class ScrollFollowService : AccessibilityService() {
     private var incompleteRange: Job? = null
     private var sample: Job? = null
     private var estimate: Job? = null
+    private var viewportQuery: Job? = null
+    private var viewport: Rect? = null
+    private var viewportSource: ScrollSource? = null
+    private var viewportTime = 0L
+    private var pendingScroll: CatSignal.Scroll? = null
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private val metrics get() = resources.displayMetrics
     private var lastPackage: String? = null
@@ -86,6 +91,7 @@ class ScrollFollowService : AccessibilityService() {
     }
 
     private fun resetScroll() {
+        clearViewport()
         estimate?.cancel()
         sample?.cancel()
         anchors = null
@@ -93,6 +99,13 @@ class ScrollFollowService : AccessibilityService() {
         lastScroll = 0L
         lastSample = 0L
         lists.clear()
+    }
+
+    private fun clearViewport() {
+        viewportQuery?.cancel()
+        viewport = null
+        viewportSource = null
+        pendingScroll = null
     }
 
     private fun reset() {
@@ -130,6 +143,7 @@ class ScrollFollowService : AccessibilityService() {
         if (event.isPassword || (Build.VERSION.SDK_INT >= 34 && event.isAccessibilityDataSensitive)) {
             // Never allow a pending hint to resolve over a sensitive field.
             reset()
+            dispatch(CatSignal.EndSelection)
             return
         }
         val pkg = event.packageName?.toString() ?: return
@@ -217,6 +231,16 @@ class ScrollFollowService : AccessibilityService() {
         // Compose and Chromium can emit CHECKED even when running on an older platform.
         val checked = changes and AccessibilityEventCompat.CONTENT_CHANGE_TYPE_CHECKED != 0
         val state = changes and AccessibilityEventCompat.CONTENT_CHANGE_TYPE_STATE_DESCRIPTION != 0
+        if ((state || type == TYPE_VIEW_SELECTED) && widget?.endsWith("SeekBar") == true) {
+            hint?.cancel()
+            hint = query(event, pkg, dispatch, hints, read = { node ->
+                if (node == null || node.isEditable || !node.isVisibleToUser) return@query null
+                rangePoint(node, type)
+            }) { point ->
+                if (at >= maxOf(lastScroll, lastAction)) dispatch(point)
+            }
+            return
+        }
         val subtree = type == TYPE_WINDOW_CONTENT_CHANGED && changes and CONTENT_CHANGE_TYPE_SUBTREE != 0
         if (subtree && !state && !checked) {
             if (at - lastAction >= 210 && at - lastScroll >= 150) {
@@ -292,17 +316,40 @@ class ScrollFollowService : AccessibilityService() {
         if (movement.dx != 0 || movement.dy != 0) tap = null
         hint?.cancel()
         if (selection == null && (!movement.provisional || at - lastAction > 180)) lookup?.cancel()
+        val newBurst = at - lastScroll > 400 || source != viewportSource
         lastScroll = at
         estimate?.cancel()
+        val signal = CatSignal.Scroll(movement.dx, movement.dy, type = TYPE_VIEW_SCROLLED)
         if (movement.provisional) {
             estimate = scope.launch {
                 delay(140)
-                if (current(pkg, dispatch, at)) dispatch(CatSignal.Scroll(movement.dx, movement.dy, type = TYPE_VIEW_SCROLLED))
+                if (current(pkg, dispatch, at)) dispatch(signal)
             }
         } else {
             sample?.cancel()
             anchors = null
-            dispatch(CatSignal.Scroll(movement.dx, movement.dy, type = TYPE_VIEW_SCROLLED))
+            // Ask once per burst, off the UI thread. Retain the latest direction while Android
+            // resolves the source. A slow provider must not stall later frames of a drag.
+            if (newBurst || at - viewportTime > 850L) {
+                clearViewport()
+                viewportSource = source
+                viewportTime = at
+                pendingScroll = signal
+                viewportQuery = query(event, pkg, dispatch, hints, read = { node ->
+                    if (node == null) Rect() else if (node.isEditable || !node.isVisibleToUser) null
+                    else bounds(node) ?: Rect()
+                }) { rect ->
+                    viewport = rect.takeUnless { it.isEmpty }
+                    val pending = pendingScroll
+                    pendingScroll = null
+                    if (pending != null && at >= lastAction) dispatch(pending.copy(bounds = viewport))
+                }
+            } else if (viewportQuery?.isActive == true && at - viewportTime < 60L) {
+                pendingScroll = signal
+            } else {
+                pendingScroll = null
+                dispatch(signal.copy(bounds = viewport))
+            }
         }
     }
 
@@ -317,6 +364,7 @@ class ScrollFollowService : AccessibilityService() {
         val previous = selection?.takeIf { at - lastAction < 1150 }
         val incomplete = range?.valid == false
         fun start(actual: SelectionRange?) {
+            clearViewport()
             estimate?.cancel()
             sample?.cancel()
             lookup?.cancel()
@@ -356,6 +404,10 @@ class ScrollFollowService : AccessibilityService() {
                 return@query
             }
             if (signal is CatSignal.Point) {
+                if (signal.estimated) {
+                    dispatch(signal)
+                    return@query
+                }
                 val point = FollowPoint(window, widget, at, signal.x, signal.y, hint = false)
                 sendPoint(point, signal.bounds, type, dispatch)
             } else {
@@ -373,7 +425,18 @@ class ScrollFollowService : AccessibilityService() {
         if (incomplete) incompleteRange = job else lookup = job
     }
 
+    private fun rangePoint(node: AccessibilityNodeInfo, type: Int): CatSignal.Point? {
+        val range = node.rangeInfo ?: return null
+        val rect = bounds(node) ?: return null
+        val rtl = resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        val position = thumbPosition(rect.rowBox(), range.min, range.max, range.current, rtl) ?: return null
+        return CatSignal.Point(position.first, position.second, bounds = rect, type = type, estimated = true)
+    }
+
     private fun locate(node: AccessibilityNodeInfo, index: Int?, count: Int, type: Int): CatSignal? {
+        if (index == null && type == TYPE_VIEW_CLICKED && !node.isEditable && node.isVisibleToUser) {
+            rangePoint(node, type)?.let { return it }
+        }
         val b = bounds(node) ?: return null
         if (index != null) {
             val box = try { characterBox(node, index) } catch (_: IllegalArgumentException) { null }

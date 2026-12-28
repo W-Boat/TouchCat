@@ -12,6 +12,8 @@ import androidx.core.graphics.withTranslation
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.engine.Animation
 import io.github.wboat.touchcat.engine.Sprites
+import io.github.wboat.touchcat.engine.TouchPointer
+import io.github.wboat.touchcat.engine.Gesture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -30,6 +32,8 @@ internal class WallpaperRenderer(
     private var media: WallpaperMedia? = null
     private var animation: Animation? = null
     private var frame: Sprites? = null
+    private var pointer: TouchPointer? = null
+    private val hidePointer = Runnable { pointer?.clear(); schedule() }
     private var changed = false
     private var scheduled = false
     private var settings: CatSettings? = null
@@ -76,6 +80,7 @@ internal class WallpaperRenderer(
                 }
             }
             settings = value
+            if (value?.showCursor != true) pointer = null
             if (value != null) {
                 val current = animation
                 if (current != null) current.settings = value else {
@@ -92,8 +97,19 @@ internal class WallpaperRenderer(
         }
     }
 
-    fun input(action: Int, x: Float, y: Float, time: Long) {
-        queue.post { animation?.input(action, x, y, time) }
+    fun input(action: Int, x: Float, y: Float, time: Long, fromTouch: Boolean = true) {
+        queue.post {
+            animation?.input(action, x, y, time)
+            if (settings?.showCursor != true || animation == null) return@post
+            queue.removeCallbacks(hidePointer)
+            if (action == Gesture.CANCEL || !fromTouch) pointer?.clear() else {
+                val arrow = pointer ?: TouchPointer(density).also { pointer = it }
+                val held = action != Gesture.RELEASE && action != Gesture.CHASE_TAP
+                arrow.point(x * density, y * density, held = held)
+                if (!held) queue.postDelayed(hidePointer, TouchPointer.LINGER_MS)
+            }
+            schedule()
+        }
     }
 
     fun offset(x: Int, y: Int) {
@@ -143,7 +159,7 @@ internal class WallpaperRenderer(
         } else {
             media?.latchVideoFrame()
             try {
-                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings)
+                gl.draw(surfaceWidth, surfaceHeight, left, top, frame, changed, width, height, settings, pointer)
                 changed = false
             } catch (_: RuntimeException) {
                 // A launcher may invalidate its surface before the destroy callback reaches us.
@@ -167,7 +183,10 @@ internal class WallpaperRenderer(
             val target = holder.lockHardwareCanvas() ?: return
             try {
                 target.drawColor(Color.rgb(213, 228, 218))
-                target.withTranslation(left.toFloat(), top.toFloat()) { frame?.draw(this) }
+                target.withTranslation(left.toFloat(), top.toFloat()) {
+                    frame?.draw(this, settings?.wallpaperOpacity ?: 100)
+                    pointer?.draw(this)
+                }
             } finally {
                 holder.unlockCanvasAndPost(target)
             }
@@ -177,6 +196,8 @@ internal class WallpaperRenderer(
     }
 
     private fun stopCat() {
+        queue.removeCallbacks(hidePointer)
+        pointer = null
         animation?.close()
         animation = null
         frame = null

@@ -96,8 +96,13 @@ public final class Reader extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             page.addView(row, at(110, 850 + 235 * i, 800, 115));
         }
+        // The right pane is independently scrollable. Its enclosing window is much larger.
+        // Keep the checkbox above it so both changes remain independently testable.
+        page.addView(new Virtual(true), at(640, 800, 360, 880));
         page.addView(new Virtual(false), at(640, 940, 360, 140));
-        page.addView(new Virtual(true), at(640, 1210, 360, 140));
+        SeekBar seek = new SeekBar(this);
+        seek.setMax(100);
+        page.addView(seek, at(60, 1800, 960, 110));
         setContentView(scroll);
     }
 }

@@ -55,6 +55,9 @@ class CheckMotion {
         Frame checked = new Frame("checked"), forward = new Frame("indices-up"), reverse = new Frame("indices-down");
         for (Frame f : new Frame[]{checked, forward, reverse}) require(f.catPixels > 100, "No cat over virtual control");
         require(Math.abs(checked.x - 820) < 190 && Math.abs(checked.y - 1010) < 240, "Checked-only target missed");
-        require(checked.y - forward.y > 170 && reverse.y - forward.y > 170, "Index-only scroll did not reverse");
+        require(Math.abs(forward.x - 820) < 150 && Math.abs(reverse.x - 820) < 150,
+                "Index-only scroll escaped the right pane");
+        require(forward.y > 620 && forward.y < 1190 && reverse.y > 1290 && reverse.y < 1840 &&
+                reverse.y - forward.y > 350, "Index-only scroll missed or left the visible list");
     }
 }

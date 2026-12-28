@@ -22,6 +22,22 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
     var offsetY = 0
     private var originX = 0f
     private var originY = 0f
+    private val pointer = TouchPointer(resources.displayMetrics.density)
+    private val hidePointer = Runnable { clearPointer() }
+
+    internal fun showPointer(x: Float, y: Float, source: TouchPointer.Source = TouchPointer.Source.TOUCH, held: Boolean = false) {
+        if (!settings.showCursor) return
+        pointer.point(x, y, source, held)
+        removeCallbacks(hidePointer)
+        if (!held) postDelayed(hidePointer, TouchPointer.LINGER_MS)
+        invalidate()
+    }
+
+    internal fun clearPointer() {
+        removeCallbacks(hidePointer)
+        pointer.clear()
+        invalidate()
+    }
     private val holdMs = ViewConfiguration.getLongPressTimeout().toLong()
     private val gesture = Gesture((ViewConfiguration.get(context).scaledTouchSlop / density).coerceAtMost(3f), holdMs) { action, x, y, t ->
         renderer?.input(if (action == Gesture.TAP) Gesture.CHASE_TAP else action, x, y, t)
@@ -35,6 +51,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
         set(value) {
             if (value != field) {
                 if (field.size != value.size || field.yarn != value.yarn || field.toy != value.toy) cancelGesture()
+                if (field.showCursor && !value.showCursor) clearPointer()
                 field = value
                 gesture.allowYarn = value.yarn
                 renderer?.settings = value
@@ -61,6 +78,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
     override fun onDraw(canvas: Canvas) {
         canvas.withTranslation(-offsetX.toFloat(), -offsetY.toFloat()) {
             sprites?.draw(this, settings.opacity)
+            if (settings.showCursor) pointer.draw(this)
         }
     }
 
@@ -91,6 +109,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
             originY = event.rawY - event.y - offsetY
             val x = (event.x + offsetX) / density
             val y = (event.y + offsetY) / density
+            showPointer(event.x + offsetX, event.y + offsetY, held = true)
             gesture.down(event.getPointerId(0), x, y, event.eventTime, settings.yarnToy)
             if (!settings.yarnToy) renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
             removeCallbacks(hold)
@@ -105,8 +124,12 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
         val x = (event.rawX + (event.getX(index) - event.x) - originX) / density
         val y = (event.rawY + (event.getY(index) - event.y) - originY) / density
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> gesture.move(x, y, event.eventTime)
+            MotionEvent.ACTION_MOVE -> {
+                showPointer(x * density, y * density, held = true)
+                gesture.move(x, y, event.eventTime)
+            }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> if (event.actionIndex == index) {
+                showPointer(x * density, y * density)
                 removeCallbacks(hold)
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (gesture.up(x, y, event.eventTime)) {
@@ -128,6 +151,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
     }
 
     private fun cancelGesture() {
+        clearPointer()
         removeCallbacks(hold)
         if (gesture.pointer >= 0) parent?.requestDisallowInterceptTouchEvent(false)
         gesture.cancel(SystemClock.uptimeMillis())

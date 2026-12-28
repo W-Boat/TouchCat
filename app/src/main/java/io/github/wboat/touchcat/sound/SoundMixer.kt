@@ -12,14 +12,22 @@ internal class SoundOwner {
     var voice = 0
 }
 
-internal class SoundRequest(val owner: SoundOwner, val cue: Int, val coat: Int, val volume: Int, val at: Long)
+internal enum class SoundResult {
+    Started, Silent, Vibrate, DoNotDisturb, InCall, MediaMuted, Unavailable, Failed,
+}
+
+internal class SoundRequest(
+    val owner: SoundOwner, val cue: Int, val coat: Int, val volume: Int, val at: Long,
+    val preview: ((SoundResult) -> Unit)? = null,
+)
 
 /** Serial, process-wide scheduling for the overlay, wallpaper and in-app cat. */
 internal class SoundMixer(private val output: Output) {
     interface Output {
         fun now(): Long
-        fun audible(): Boolean
+        fun blockedBy(): SoundResult?
         fun load(effect: Effect): Int
+        fun unload(id: Int)
         fun play(sampleId: Int, gain: Float, vocal: Boolean): Int
         fun stop(streamId: Int)
     }
@@ -37,9 +45,13 @@ internal class SoundMixer(private val output: Output) {
 
     fun request(event: SoundRequest) {
         val now = output.now()
-        if (event.owner.closed || now - event.at !in 0..MAX_AGE || now < nextAny) return
+        if (event.owner.closed) return
+        val manual = event.preview != null
+        if (!manual && (now < nextAny || pending?.second?.preview != null)) return
+        if (expired(event)) return
         if (event.volume <= 0) {
             pending = null
+            event.preview?.invoke(SoundResult.Failed)
             return
         }
         var effect = Effect.entries.getOrNull(event.cue - 1) ?: return
@@ -51,39 +63,65 @@ internal class SoundMixer(private val output: Output) {
                 else -> effect
             }
         }
-        if (now < (if (effect.vocal) nextVoice else nextContact)) return
+        if (!manual && now < (if (effect.vocal) nextVoice else nextContact)) return
         pending = null
-        if (!output.audible()) {
+        if (manual && event.owner.voice != 0) {
+            output.stop(event.owner.voice)
+            event.owner.voice = 0
+        }
+        if (blocked(event)) {
             nextAny = now + 120
             return
         }
         val sample = samples[effect.ordinal]
         if (sample.id == 0) sample.id = output.load(effect)
-        if (sample.id == 0) return
-        if (sample.ready) start(sample, event) else pending = sample to event
+        when {
+            sample.id == 0 -> event.preview?.invoke(SoundResult.Failed)
+            sample.ready -> start(sample, event)
+            else -> pending = sample to event
+        }
     }
 
     fun loaded(id: Int, success: Boolean) {
         if (id == 0) return
-        val sample = samples.firstOrNull { it.id == id } ?: return
+        val sample = samples.firstOrNull { it.id == id && !it.ready } ?: return
         sample.ready = success
-        if (!success) sample.id = 0 // A later gesture can retry the load.
+        if (!success) {
+            output.unload(id)
+            sample.id = 0 // A later gesture can retry the load.
+        }
         val event = pending?.takeIf { it.first === sample }?.second ?: return
         pending = null
-        if (success && !event.owner.closed && output.now() - event.at <= MAX_AGE && output.audible()) {
-            start(sample, event)
-        }
+        if (event.owner.closed) return
+        if (!success) event.preview?.invoke(SoundResult.Failed)
+        else if (!blocked(event)) start(sample, event)
+    }
+
+    private fun blocked(event: SoundRequest): Boolean {
+        val reason = output.blockedBy() ?: return false
+        event.preview?.invoke(reason)
+        return true
+    }
+
+    private fun expired(event: SoundRequest): Boolean {
+        val limit = if (event.preview == null) 650L else LOAD_TIMEOUT_MS
+        if (output.now() - event.at in 0..limit) return false
+        event.preview?.invoke(SoundResult.Failed)
+        return true
     }
 
     private fun start(sample: Sample, event: SoundRequest) {
         // A decode or an audio-service call may have outlived the interaction.
+        if (event.owner.closed || expired(event)) return
         val now = output.now()
-        if (event.owner.closed || now - event.at !in 0..MAX_AGE) return
         val effect = sample.effect
         val gain = event.volume.coerceAtMost(100) / 100f
         val underVoice = !effect.vocal && now < nextVoice
         val stream = output.play(sample.id, if (underVoice) .45f * gain else gain, effect.vocal)
-        if (stream == 0) return
+        if (stream == 0) {
+            event.preview?.invoke(SoundResult.Failed)
+            return
+        }
         nextAny = now + 130
         if (effect.vocal) {
             event.owner.voice = stream
@@ -92,6 +130,7 @@ internal class SoundMixer(private val output: Output) {
             event.owner.contact = stream
             nextContact = now + effect.spacingMs
         }
+        event.preview?.invoke(SoundResult.Started)
     }
 
     fun stop(owner: SoundOwner) {
@@ -100,7 +139,7 @@ internal class SoundMixer(private val output: Output) {
         if (owner.voice != 0) output.stop(owner.voice)
     }
 
-    private companion object {
-        const val MAX_AGE = 320L
+    companion object {
+        const val LOAD_TIMEOUT_MS = 5_000L
     }
 }

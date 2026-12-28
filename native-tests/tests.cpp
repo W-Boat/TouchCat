@@ -36,8 +36,8 @@ void checkPixels() {
 
 void checkClips() {
     const auto& clips = cat::CatClips::instance();
-    static_assert(static_cast<int>(cat::ClipId::Count) == 21);
-    for (int i = 0; i < 21; ++i) {
+    static_assert(static_cast<int>(cat::ClipId::Count) == 24);
+    for (int i = 0; i < static_cast<int>(cat::ClipId::Count); ++i) {
         const auto clip = static_cast<cat::ClipId>(i);
         check(clips.meta(clip).duration > 0, "Missing animation duration");
         for (int j = 0; j <= 40; ++j) {
@@ -46,7 +46,33 @@ void checkClips() {
             for (double v : values) check(std::isfinite(v), "Invalid pose");
         }
     }
+    for (auto clip : {cat::ClipId::Knead, cat::ClipId::CatchBug, cat::ClipId::Yawn}) {
+        cat::CatController resting(200, 300);
+        resting.trigger(clip);
+        check(std::string_view(resting.update(.016, 1000).state) == clips.meta(clip).name, "Missing idle play");
+        resting.press(cat::PawSide::Left, 200, 300, 1010);
+        check(std::string_view(resting.update(.016, 1026).state) != clips.meta(clip).name, "Tap did not interrupt idle play");
+        resting.trigger(clip);
+        resting.setFunAnimations(true, 7);
+        check(std::string_view(resting.update(.016, 1042).state) != clips.meta(clip).name, "Disabled idle play kept running");
+    }
     cat::CatController c(80, 90);
+    cat::CatController idle(200, 300);
+    double clock = 1000;
+    for (auto expected : {"knead", "catchBug", "groomPaw", "tailChase", "yawn"}) {
+        bool played = false, slept = false;
+        for (int f = 0; f < 520; ++f) {
+            const std::string_view state = idle.update(.016, clock += 16).state;
+            played |= state == expected;
+            if (state == "sleep") { slept = true; break; }
+        }
+        check(played && slept, expected);
+        // Keep sleeping beyond the cooldown. An immediate tap may intentionally skip one rest cycle.
+        for (int f = 0; f < 240; ++f) {
+            check(std::string_view(idle.update(.016, clock += 16).state) == "sleep", "Rest loop restarted during sleep");
+        }
+        idle.press(cat::PawSide::Left, 200, 300, clock + 1);
+    }
     c.press(cat::PawSide::Left, 80, 90, 1000);
     check(std::string_view(c.update(0.016, 1016).state) == "pawLeft", "Tap did not raise a paw");
     c.press(cat::PawSide::Right, 80, 90, 1100);
@@ -188,9 +214,10 @@ void checkStudio() {
             check(span > previous, "Continuous size or hit bounds mismatch");
             previous = span;
         }
-        for (int clip = 0; clip < 21; ++clip) for (int yaw = 0; yaw < 360; yaw += 45) {
+        for (int clip = 0; clip < static_cast<int>(cat::ClipId::Count); ++clip) for (int yaw = 0; yaw < 360; yaw += 45) {
             e.preview(clip, yaw, false, .43);
             const auto info = draw();
+            check(info[14] == clip, "Wrong preview clip");
             check(info[7] > 0 && info[8] > 0 && info[9] < info[12] && info[10] < info[12] &&
                   info[9] > info[7] && info[10] > info[8], "Clipped or empty pose");
         }
@@ -234,6 +261,9 @@ void exportSamples() {
         {"26_siamese.png", CatCoat::Siamese, ClipId::Sit, .35, 30},
         {"27_tuxedo.png", CatCoat::Tuxedo, ClipId::PawLeft, .42, -30},
         {"28_smoke.png", CatCoat::Smoke, ClipId::Walk, .25, 30},
+        {"29_knead.png", CatCoat::Calico, ClipId::Knead, .35, -30},
+        {"30_catch.png", CatCoat::Calico, ClipId::CatchBug, .5, -30},
+        {"31_yawn.png", CatCoat::Calico, ClipId::Yawn, .5, -30},
     };
     std::filesystem::create_directories("samples");
     cat::CatRig rig;
