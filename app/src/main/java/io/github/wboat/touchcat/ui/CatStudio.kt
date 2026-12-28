@@ -122,19 +122,25 @@ internal fun actionNames(coat: Int): List<String> {
     return names
 }
 
-private data class Playback(val clip: Int, val angle: Int, val playing: Boolean, val seek: Float)
+internal data class Playback(val clip: Int, val angle: Int, val playing: Boolean, val seek: Float)
 
 /** A dedicated engine instance, so previewing a clip never changes the overlay's pose. */
-private class StudioView(context: Context, scale: Float) : PreviewView(context, scale) {
+internal class StudioView(context: Context, scale: Float) : PreviewView(context, scale) {
     private var playback: Playback? = null
+    private var draft: ByteArray? = null
 
-    fun show(value: Playback) {
+    fun show(value: Playback, photo: ByteArray? = null) {
+        if (photo != null && photo !== draft) {
+            draft = photo
+            renderer?.previewPhoto(photo)
+        }
         if (value == playback) return
         playback = value
-        renderer?.let(::ready)
+        renderer?.preview(value.clip, value.angle.toFloat(), value.playing, value.seek)
     }
 
     override fun ready(animation: Animation) {
+        draft?.let(animation::previewPhoto)
         playback?.let { animation.preview(it.clip, it.angle.toFloat(), it.playing, it.seek) }
     }
 }

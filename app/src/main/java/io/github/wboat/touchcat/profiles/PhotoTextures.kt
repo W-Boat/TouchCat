@@ -16,7 +16,7 @@ import java.util.zip.ZipOutputStream
 internal class PhotoTextures(parent: File) {
     private val root = File(parent, "cattex")
 
-    private fun readAtlas(input: InputStream): ByteArray {
+    internal fun readAtlas(input: InputStream): ByteArray {
         val bytes = ByteArray(32 + 384 * 256 * 3)
         DataInputStream(input).readFully(bytes)
         require(input.read() == -1)

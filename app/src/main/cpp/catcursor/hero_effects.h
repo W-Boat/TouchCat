@@ -87,7 +87,7 @@ inline void HeroPowers::draw(Ink ink, const Dress& d, double now, bool cue, bool
     c.save();
     // A small pair of marks keeps idle previews legible even between emissions.
     const double wave = quiet ? 0 : std::sin(clock*2.6)*3;
-    const double amount = quiet ? .55 : (bitCount || arcCount || fast) ? .43 : .93;
+    const double amount = quiet ? .55 : (bitCount || arcCount || running) ? .43 : .93;
     for (int j=0;j<2;++j) {
         Pt p = j ? Pt{36,-29-wave} : Pt{-37,-39+wave};
         const double r = j ? 5.5 : 7.6;

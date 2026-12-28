@@ -1,0 +1,34 @@
+<resources>
+    <string name="coat_open">选择照片</string>
+    <string name="coat_apply">应用贴图</string>
+    <string name="coat_error">无法读取图片或贴图，请重新选择</string>
+    <string name="coat_unavailable">无法启动工坊，请更新 Android 系统 WebView</string>
+    <string name="coat_adjust">无法生成贴图，请在选区中涂出要保留的部分</string>
+    <string name="coat_fit">适应画布</string>
+    <string name="coat_reset">重置选区和定位</string>
+    <string name="coat_undo">撤销</string>
+    <string name="coat_redo">重做</string>
+    <string name="coat_source">照片</string>
+    <string name="coat_part">定位部位</string>
+    <string name="coat_tool">工具</string>
+    <string name="coat_brush">笔刷直径 · %1$d px</string>
+    <string name="coat_marks">显示选区和定位</string>
+    <string name="coat_base">初始选区</string>
+    <string name="coat_clear_parts">清除身体和耳尾定位</string>
+    <string name="coat_blank">清空选区</string>
+    <string name="coat_auto">恢复初始选区</string>
+    <string name="coat_atlas">展开贴图</string>
+    <string name="coat_levels">色阶</string>
+    <string name="coat_strength">漫画化</string>
+    <string name="coat_sharpness">边缘清晰度</string>
+    <string name="coat_cleanup">去除照片中的眼睛</string>
+    <string name="coat_bright">自动提亮眼色</string>
+    <string-array name="coat_tabs"><item>选区</item><item>调色</item><item>预览</item></string-array>
+    <string-array name="coat_samples"><item>我的照片</item><item>异瞳白猫</item><item>虎斑猫</item><item>全身虎斑</item></string-array>
+    <string-array name="coat_operations"><item>添加</item><item>减去</item><item>定位</item></string-array>
+    <string-array name="coat_parts"><item>头部</item><item>照片左眼</item><item>照片右眼</item><item>鼻尖</item><item>身体侧面</item><item>后脑</item><item>照片左耳</item><item>照片右耳</item><item>腿尾</item></string-array>
+    <string-array name="coat_tools"><item>圆笔</item><item>柳叶笔</item><item>自由套索</item><item>猫脸形</item><item>圆形</item><item>方形</item><item>矩形</item><item>橡皮擦</item><item>平移</item></string-array>
+    <string-array name="coat_masks"><item>自动识别</item><item>主体框</item><item>透明通道</item></string-array>
+    <string-array name="coat_steps"><item>柔和</item><item>两阶</item><item>三阶</item><item>四阶</item><item>六阶</item></string-array>
+    <string-array name="coat_eyes"><item>照片左眼</item><item>照片右眼</item></string-array>
+</resources>

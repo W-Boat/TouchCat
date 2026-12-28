@@ -49,7 +49,8 @@ inline void Wardrobe::clothes(Ink ink, const Rig& r, CatRig& rig, const Dress& d
         }
         const double hem=length*(shirt>=153?.91:.79)+1.3*std::cos(2.*angle);
         const double bib=CatRig::smooth(a,1.75,2.6)*r.up;
-        return Surface{t,angle,light,std::min(t+9.,CatRig::mix(hem,8.6,bib)-t)};
+        const double chest=CatRig::smooth(a,1.18,2.32)*(1.-r.up);
+        return Surface{t,angle,light,std::min(t+9.+8.5*chest,CatRig::mix(hem,8.6,bib)-t)};
     };
     constexpr uint32_t fabrics[]={0xe3a037,0x3182aa,0x67538b,0x2456a0,0xb82936,0x438bc7,0x89503b,0x352852,0x204174};
     constexpr uint32_t accents[]={0xffdf85,0xfff5dc,0xffedcf,0xffe15b,0xffb139,0xa8f6ff,0xffcb74,0xca9bff,0xffdc81};
@@ -63,6 +64,14 @@ inline void Wardrobe::clothes(Ink ink, const Rig& r, CatRig& rig, const Dress& d
             mask[i]=float(std::max(double(rig.partSDF_[0][i]),-s.edge));
         }
         rig.marchingSquares(mask.data(),0.,2,nullptr);
+        // Discard sub-pixel islands where two occluder ellipsoids meet.
+        size_t kept=0;
+        for(size_t i=0;i<rig.msContourCount_;++i) {
+            if (rig.msContours_[i].size()*rig.uq_<24.) continue;
+            if (i!=kept) rig.msContours_[i].swap(rig.msContours_[kept]);
+            ++kept;
+        }
+        rig.msContourCount_=kept;
         if (!rig.msContourCount_) return;
         const auto tint=d.colors[mantle?6:5];
         const auto cloth=tint?tint:mantle?capes[id-160]:fabrics[id-150];
@@ -108,7 +117,8 @@ inline void Wardrobe::clothes(Ink ink, const Rig& r, CatRig& rig, const Dress& d
                 // crest. A quarter turn hides one and reveals the next.
                 const double x=repeat(a,Ink::turn*.25)*radius;
                 const double bib=CatRig::smooth(std::abs(a),1.85,2.6)*r.up;
-                const double y=t-CatRig::mix(.41*length,1.3,bib);
+                const double chest=CatRig::smooth(std::abs(a),1.98,2.68)*(1.-r.up);
+                const double y=t-CatRig::mix(CatRig::mix(.41*length,1.3,bib),-10.,chest);
                 const double ax=std::abs(x),ay=std::abs(y);
                 const double piping=y+.58*ax+1.8;
                 const double seam=t-.7*length;
@@ -157,5 +167,9 @@ inline void Wardrobe::clothes(Ink ink, const Rig& r, CatRig& rig, const Dress& d
         ink.paint(0,shadow,.58);
     };
     if (shirt>=150 && shirt<=158) layer(shirt,false);
-    if (cape>=160 && cape<=162) layer(cape,true);
+    if (cape>=160 && cape<=162) {
+        // The clasp goes over a vest, but the strap disappears under the cape.
+        if (!d.gear[2] && !d.gear[3] && !d.gear[4]) neck(ink,r,rig,d,sway);
+        layer(cape,true);
+    }
 }

@@ -206,6 +206,13 @@ internal class Animation(
         queue.post { visits.sendOneHome(now) }
     }
 
+    // Used only by the isolated studio renderer. A draft never touches the saved library.
+    fun previewPhoto(bytes: ByteArray) {
+        if (closed) return
+        wake()
+        queue.post { NativeCat.setPhoto(handle, bytes) }
+    }
+
     fun preview(clip: Int, angle: Float, playing: Boolean, seek: Float) {
         if (closed) return
         resetVisitors(settings.visitRequest)

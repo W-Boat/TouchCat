@@ -94,6 +94,11 @@ internal fun Palette(label: Int, rgb: Int, change: (Int) -> Unit) {
     val initial = if (rgb == 0) MiuixTheme.colorScheme.primary.toArgb() else rgb
     // Keep hue when saturation drops to zero. These RGB fields have no alpha channel.
     var hsv by remember(rgb == 0) { mutableStateOf(FloatArray(3).also { Color.colorToHSV(initial, it) }) }
+    LaunchedEffect(initial) {
+        if ((Color.HSVToColor(hsv) and 0xffffff) != (initial and 0xffffff)) {
+            hsv = FloatArray(3).also { Color.colorToHSV(initial, it) }
+        }
+    }
     fun set(channel: Int, value: Float) {
         hsv = hsv.copyOf().also { it[channel] = value }
         change((Color.HSVToColor(hsv) and 0xffffff).coerceAtLeast(1))

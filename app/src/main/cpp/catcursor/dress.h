@@ -39,7 +39,7 @@ class Wardrobe {
     static void fins(Ink ink, const Rig& r, CatRig& rig, uint32_t tint, double time);
     static void feelers(Ink ink, uint32_t tint, double sway, double turn);
     static void lenses(Ink ink, const Rig& r, const CatRig& rig, int id, uint32_t color);
-    static void neck(Ink ink, const Rig& r, const CatRig& rig, const Dress& outfit, double sway);
+    static void neck(Ink ink, const Rig& r, CatRig& rig, const Dress& outfit, double sway);
     static void tail(Ink ink, int id, uint32_t color, double sway);
     static void clothes(Ink ink, const Rig& r, CatRig& rig, const Dress& outfit, double sway);
     void particles(Ink ink, const Dress& outfit, double now, bool burst, bool fast);
@@ -150,7 +150,7 @@ public:
             c.scale(1.,slot[7]==171 ? .48+.52*std::abs(tangent.depth) : 1.);
             tail(ink,slot[7],colors[7],energy*std::sin(now*.0068-.86)); c.restore();
         }
-        if (slot[2] || slot[3] || slot[4] || (slot[6]>=160 && slot[6]<=162)) {
+        if (slot[2] || slot[3] || slot[4]) {
             neck(ink,r,rig,outfit,energy*(.7*std::sin(now*.0061-.65)+.3*std::sin(now*.009)));
         }
         if (slot[1]) lenses(ink,r,rig,slot[1],colors[1]);
@@ -173,7 +173,9 @@ inline void Wardrobe::fins(Ink ink, const Rig& r, CatRig& rig, uint32_t tint, do
     // Counter-wound outer rectangle clips to the outside of the actual fur,
     // including the strip occupied by the sticker border in the animal pass.
     c.save(); rig.marchingSquares(rig.xA_.data(),-.38,1,nullptr); rig.traceContours(c);
-    c.moveTo(-256,-256);c.lineTo(256,-256);c.lineTo(256,256);c.lineTo(-256,256);c.closePath();c.clip();
+    const double x0=rig.mq_-45.,y0=rig.qV_-35.;
+    const double x1=rig.mq_+rig.FA_*rig.uq_+45.,y1=rig.qV_+rig.pA_*rig.uq_+35.;
+    c.moveTo(x0,y0); c.lineTo(x1,y0); c.lineTo(x1,y1); c.lineTo(x0,y1); c.closePath(); c.clip();
     const double cx=center.x+back.x*9.,cy=center.y+back.y*9.;
     c.translate(cx,cy);
     const auto sea=tint ? tint : 0x248d9a;
@@ -225,14 +227,14 @@ inline void Wardrobe::feelers(Ink ink, uint32_t tint, double sway, double turn) 
 
 #include "headwear.h"
 
-inline void Wardrobe::neck(Ink ink, const Rig& r, const CatRig& rig, const Dress& d, double sway) {
+inline void Wardrobe::neck(Ink ink, const Rig& r, CatRig& rig, const Dress& d, double sway) {
     auto& c=ink.c;
     int scarf=d.gear[3], bow=d.gear[4], bell=d.gear[2];
     // Wrap the band around the neck bone. Its pattern rotates with the animal,
     // while only the visible arc receives a hem and embroidered details.
     const Vec right=r.F.dir({1,0,0});
-    const Vec axis=CatRig::nrm(CatRig::lerpV(r.F.dir({0,1,0}),
-        CatRig::nrm(CatRig::sub(r.head,r.chest)),.52));
+    const Vec neckLine=CatRig::nrm(CatRig::sub(r.head,r.chest));
+    const Vec axis=CatRig::nrm(CatRig::lerpV(r.F.dir({0,1,0}),neckLine,.55));
     const Vec front=CatRig::nrm(CatRig::cross(right,axis));
     const auto up=CatRig::project(axis);
     const double crouch=1.-CatRig::smooth(CatRig::dot(CatRig::sub(r.head,r.chest),r.F.dir({0,1,0})),3.,15.);
@@ -242,44 +244,51 @@ inline void Wardrobe::neck(Ink ink, const Rig& r, const CatRig& rig, const Dress
     const double az=std::atan2(side,face);
     auto point=[&](double theta){
         auto p=CatRig::add(center,right,radius*std::sin(theta));
-        p=CatRig::add(p,front,radius*std::cos(theta));
+        const double facing=std::cos(theta);
+        p=CatRig::add(p,front,radius*facing);
         return CatRig::project(CatRig::add(p,axis,-1.4*std::cos(theta)-1.6*std::cos(theta-az)));
     };
     auto exposed=[&](auto p){
         const double excess=rig.depthAt(p.x,p.y,1)-p.depth;
-        const double body=rig.depthAt(p.x,p.y,~1)-p.depth;
-        return CatRig::smooth(4.-excess,0.,3.)*CatRig::smooth(15.-body,0.,5.);
+        return CatRig::smooth(4.-excess,0.,3.);
     };
     const bool cloak=!scarf && !bow && !bell && d.gear[6]>=160 && d.gear[6]<=162;
+    const uint32_t bowTint=d.colors[4]?d.colors[4]:bow==144?0xd93b48:bow==141?0xbf3d5b:bow==142?0xeda0a2:0x644a84;
     const uint32_t fabric=scarf ? (d.colors[3] ? d.colors[3] : scarf==130?0xc5493d:scarf==131?0x5a91b3:0x388b83)
-        : bow ? (d.colors[4]?d.colors[4]:bow==144?0xd93b48:bow==141?0xbf3d5b:bow==142?0xeda0a2:0x644a84)
+        : bow ? bowTint
         : cloak ? (d.colors[6]?d.colors[6]:d.gear[6]==160?0x6898bc:d.gear[6]==161?0x4d406e:0xd94e42) : 0xad3843;
     const double half=scarf?3.45:cloak?2.35:1.25;
     constexpr int steps=20;
     const double arc=1.52;
-    auto prev=point(az-arc);
-    double previous=exposed(prev);
+    std::array<CatRig::Proj2,steps+1> points;
+    std::array<double,steps+1> coverage;
+    double span=0.;
+    for(int i=0;i<=steps;++i){
+        points[i]=point(az+arc*(2.*i/steps-1.));
+        coverage[i]=exposed(points[i]);
+        if(i) span+=.5*(coverage[i]+coverage[i-1])*std::hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
+    }
+    const double band=CatRig::smooth(span,8.,15.);
     for(int i=1;i<=steps;++i) {
         const double angle=arc*(2.*i/steps-1.);
-        auto p=point(az+angle);
-        const double opacity=exposed(p);
-        if(opacity+previous>.05){
+        const auto& prev=points[i-1]; const auto& p=points[i];
+        const double opacity=band*.5*(coverage[i]+coverage[i-1]);
+        if(opacity>.03){
             const double x=half*up.x,y=half*up.y;
-            c.save(); c.setGlobalAlpha(c.globalAlpha()*.5*(opacity+previous));
+            c.save(); c.setGlobalAlpha(c.globalAlpha()*opacity);
             const uint32_t shade=dye(fabric,dark,.4*(1.-std::cos(angle-.1)));
             ink.shape({{prev.x+x,prev.y+y},{p.x+x,p.y+y},{p.x-x,p.y-y},{prev.x-x,prev.y-y}},shade,shade,.85);
             ink.shape({{prev.x-x,prev.y-y},{p.x-x,p.y-y}},0,dye(fabric,dark,.65),.98);
             if(scarf) ink.shape({{prev.x+x,prev.y+y},{p.x+x,p.y+y}},0,dye(shade,cream,.4),.98);
             c.restore();
         }
-        prev=p; previous=opacity;
     }
     const double tilt=std::atan2(up.x,-up.y);
     if(scarf) for(int i=0;i<14;i++){
         const double theta=i*Ink::turn/14, depth=std::cos(theta-az);
         if(depth<.24) continue;
         const auto p=point(theta);
-        const double opacity=exposed(p)*CatRig::smooth(depth,.24,.64);
+        const double opacity=band*exposed(p)*CatRig::smooth(depth,.24,.64);
         if(opacity<.02) continue;
         c.save(); c.translate(p.x,p.y); c.rotate(tilt); c.scale(depth,1.);
         c.setGlobalAlpha(c.globalAlpha()*opacity);
@@ -291,7 +300,32 @@ inline void Wardrobe::neck(Ink ink, const Rig& r, const CatRig& rig, const Dress
     const auto clasp=point(0);
     const double opacity=exposed(clasp)*CatRig::smooth(face,-.23,.03);
     if(opacity<.02) return;
-    c.save(); c.translate(clasp.x,clasp.y); c.rotate(tilt);
+    c.save();
+    // A grooming paw can cross the knot without obscuring its anchor. Clip
+    // the pendant separately so its chain passes behind the nearer paw.
+    const auto left=CatRig::project(r.legs[0].foot),rightPaw=CatRig::project(r.legs[1].foot);
+    if(std::max(left.depth,rightPaw.depth)>clasp.depth-4. &&
+        std::min(std::hypot(left.x-clasp.x,left.y-clasp.y),std::hypot(rightPaw.x-clasp.x,rightPaw.y-clasp.y))<24.) {
+        auto& occlusion=rig.coatMasks_[2];
+        occlusion.assign(rig.FA_*rig.pA_,2.f);
+        for(int y=0;y<rig.pA_;++y) {
+            const double v=rig.qV_+y*rig.uq_;
+            if(std::abs(v-clasp.y)>24.) continue;
+            for(int x=0;x<rig.FA_;++x) {
+                const double u=rig.mq_+x*rig.uq_;
+                const int i=y*rig.FA_+x;
+                if(std::abs(u-clasp.x)>24. || std::min(rig.partSDF_[1][i],rig.partSDF_[2][i])>.5) continue;
+                occlusion[i]=float(std::clamp(clasp.depth+1.-rig.depthAt(u,v,~6),-2.,2.));
+            }
+        }
+        rig.marchingSquares(occlusion.data(),0.,1,nullptr);
+        if(rig.msContourCount_) {
+            rig.traceContours(c);
+            c.moveTo(clasp.x-30.,clasp.y-30.); c.lineTo(clasp.x+30.,clasp.y-30.);
+            c.lineTo(clasp.x+30.,clasp.y+30.); c.lineTo(clasp.x-30.,clasp.y+30.); c.closePath(); c.clip();
+        }
+    }
+    c.translate(clasp.x,clasp.y); c.rotate(tilt);
     c.setGlobalAlpha(c.globalAlpha()*opacity);
     if(cloak){
         ink.oval(0,1,4.65,4.65,dye(fabric,dark,.28),gold,0,1.1);
@@ -311,7 +345,7 @@ inline void Wardrobe::neck(Ink ink, const Rig& r, const CatRig& rig, const Dress
         ink.oval(0,0,3.4,3.2,dye(fabric,cream,.12),dye(fabric,dark,.57)); c.restore();
     }
     if (bow) {
-        uint32_t fill = d.colors[4]?d.colors[4]:bow==144?0xd93b48:bow==141?0xbf3d5b:bow==142?0xeda0a2:0x644a84;
+        const uint32_t fill=bowTint;
         c.save(); c.scale(.32+.68*std::max(0.,face),1.); c.rotate(sway*.075);
         if (scarf) c.scale(.82,.85);
         if (bow==144) {

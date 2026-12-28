@@ -13,12 +13,17 @@ import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun IconAction(image: ImageVector, @StringRes label: Int, primary: Boolean = false, onClick: () -> Unit) {
+internal fun IconAction(image: ImageVector, @StringRes label: Int, primary: Boolean = false,
+    enabled: Boolean = true, onClick: () -> Unit) {
     val description = stringResource(label)
     TooltipBox(text = description) {
-        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(image, contentDescription = description, modifier = Modifier.size(26.dp),
-                tint = if (primary) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
+                tint = when {
+                    !enabled -> MiuixTheme.colorScheme.onSurface.copy(alpha = .3f)
+                    primary -> MiuixTheme.colorScheme.primary
+                    else -> MiuixTheme.colorScheme.onSurface
+                })
         }
     }
 }

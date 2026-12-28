@@ -1,78 +1,161 @@
 package io.github.wboat.touchcat.ui
 
 import android.content.Intent
-import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Base64
-import android.webkit.*
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.compose.runtime.*
+import androidx.lifecycle.lifecycleScope
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.profiles.PhotoTextures
+import io.github.wboat.touchcat.overlay.background.decodeWallpaper
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 
-/** Private offline CatCursorNew studio. The only result is a validated local texture ID. */
+/** Only the canvas and offline segmentation run in the private WebView. */
 class CoatStudioActivity : ComponentActivity() {
-    private var chooser: ValueCallback<Array<Uri>>? = null
     private lateinit var page: WebView
+    private val photo = AtomicReference<String>()
+    private var model by mutableStateOf(JSONObject())
+    private var draft by mutableStateOf<Pair<Int, ByteArray>?>(null)
+    private var busy by mutableStateOf(false)
+    private var failed by mutableStateOf(false)
+    private val textures by lazy { PhotoTextures(filesDir) }
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        chooser?.onReceiveValue(uri?.takeIf { it.scheme == "content" }?.let { arrayOf(it) })
-        chooser = null
+        if (uri == null) return@registerForActivityResult
+        busy = true
+        lifecycleScope.launch {
+            val data = withContext(Dispatchers.IO) {
+                runCatching {
+                    require(uri.scheme == "content")
+                    // Apply EXIF orientation and downsample before passing pixels to the 1250px editor.
+                    val bitmap = decodeWallpaper(this@CoatStudioActivity, uri, 1250, 1250, 1250)
+                    try {
+                        require(minOf(bitmap.width, bitmap.height) >= 10)
+                        val out = ByteArrayOutputStream()
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+                        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    } finally { bitmap.recycle() }
+                }.getOrNull()
+            }
+            if (data == null) {
+                busy = false
+                errorMessage()
+            } else {
+                photo.set(data)
+                command("photo", "")
+            }
+        }
+    }
+
+    private fun errorMessage() = Toast.makeText(this, R.string.coat_error, Toast.LENGTH_LONG).show()
+
+    private fun command(key: String, value: String) {
+        page.evaluateJavascript("window.coatCommand(${JSONObject.quote(key)},${JSONObject.quote(value)})", null)
+    }
+
+    private fun applyDraft(bytes: ByteArray) {
+        if (busy) return
+        busy = true
+        lifecycleScope.launch {
+            val id = withContext(Dispatchers.IO) { runCatching { textures.importAtlas(bytes.inputStream()) }.getOrNull() }
+            if (id == null) {
+                busy = false
+                errorMessage()
+            } else {
+                setResult(RESULT_OK, Intent().putExtra("texture", id))
+                finish()
+            }
+        }
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface fun takePhoto(): String = photo.getAndSet(null).orEmpty()
+        @JavascriptInterface fun failed() = runOnUiThread {
+            if (!isDestroyed && !isFinishing) { busy = false; errorMessage() }
+        }
+        @JavascriptInterface fun state(json: String) {
+            val next = runCatching { JSONObject(json) }.getOrNull() ?: return
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                model = next
+                if (next.optBoolean("opening")) busy = false
+            }
+        }
+        @JavascriptInterface fun preview(id: Int, encoded: String) {
+            val bytes = runCatching {
+                require(encoded.length == 393260)
+                textures.readAtlas(Base64.decode(encoded, Base64.NO_WRAP).inputStream())
+            }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing || id != model.optInt("generation")) return@runOnUiThread
+                busy = false
+                draft = bytes?.let { id to it }
+                if (bytes == null) errorMessage()
+            }
+        }
     }
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        page = WebView(this)
-        ViewCompat.setOnApplyWindowInsetsListener(page) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-        setContentView(page)
-        page.settings.apply {
-            allowFileAccess = false
-            allowContentAccess = false
-            blockNetworkLoads = true
-            javaScriptEnabled = true
-        }
-        page.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-        }
-        page.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                chooser?.onReceiveValue(null)
-                chooser = callback
-                pick.launch(arrayOf("image/*"))
-                return true
+        enableEdgeToEdge()
+        page = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            settings.apply {
+                allowFileAccess = false
+                allowContentAccess = false
+                blockNetworkLoads = true
+                javaScriptEnabled = true
             }
-        }
-        page.addJavascriptInterface(object {
-            @JavascriptInterface fun applyCoat(encoded: String) {
-                val id = runCatching {
-                    require(encoded.length == 393260)
-                    PhotoTextures(filesDir).importAtlas(Base64.decode(encoded, Base64.NO_WRAP).inputStream())
-                }.getOrNull()
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (id == null) Toast.makeText(this@CoatStudioActivity, R.string.pet_photo_error, Toast.LENGTH_SHORT).show()
-                    else {
-                        setResult(RESULT_OK, Intent().putExtra("texture", id))
-                        finish()
-                    }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.evaluateJavascript("typeof window.coatCommand === 'function'") { failed = it != "true" }
                 }
             }
-        }, "TouchCatStudio")
-        val html = assets.open("PhotoCoatStudio.html").bufferedReader().use { it.readText() }
-        page.loadDataWithBaseURL("https://studio.invalid/", html, "text/html", "UTF-8", null)
+            addJavascriptInterface(Bridge(), "TouchCatStudio")
+        }
+        setContent {
+            MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
+                val current = draft?.takeIf { model.optBoolean("valid") && it.first == model.optInt("generation") }?.second
+                CoatStudio(page, model, current, busy, failed, ::command, ::finish, {
+                    runCatching { pick.launch(arrayOf("image/*")) }.onFailure { errorMessage() }
+                }, ::applyDraft)
+            }
+        }
+        lifecycleScope.launch {
+            val html = withContext(Dispatchers.IO) {
+                fun asset(path: String) = assets.open(path).bufferedReader().use { it.readText() }
+                asset("PhotoCoatStudio.html").replace("/* TOUCHCAT_MOBILE */", asset("CoatCanvas.js"))
+            }
+            page.loadDataWithBaseURL("https://studio.invalid/", html, "text/html", "UTF-8", null)
+        }
     }
 
     override fun onDestroy() {
-        chooser?.onReceiveValue(null)
+        photo.set(null)
         page.removeJavascriptInterface("TouchCatStudio")
-        page.destroy()
         super.onDestroy()
+        page.destroy()
     }
 }

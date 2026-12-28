@@ -1003,7 +1003,9 @@ function installEditor(){
  document.addEventListener('keyup',e=>{if(e.code==='Space'){ed.space=false;refreshEdPrefs();}});window.addEventListener('blur',()=>{ed.space=false;ed.g=ed.pinch=null;ed.touches.clear();ed.noTap=false;refreshEdPrefs();rafDraw();});
 }
 
-makeEyes();installEditor();refreshEyes();startNativePreview();
+makeEyes();installEditor();refreshEyes();
+/* TOUCHCAT_MOBILE */
+if (!window.TouchCatStudio) startNativePreview();
 example(0);
 </script><template id="license">MIT License
 

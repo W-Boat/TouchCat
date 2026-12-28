@@ -341,6 +341,8 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     dress_.worldX = centerX_ / scale;
     dress_.worldY = centerY_ / scale;
     dress_.heading = pose->pose.root.yaw;
+    dress_.walking = !indirect_ && clip == static_cast<int>(cat::ClipId::Walk);
+    dress_.resting = clip == static_cast<int>(cat::ClipId::Idle) || clip == static_cast<int>(cat::ClipId::Sit);
     dress_.burstScale = clip == static_cast<int>(cat::ClipId::PawBoth) ? 1.5 :
         (info[11] == 4 || info[11] == 7) ? 1.3 : 1.;
     wardrobe_.draw(canvas_, rig_, pose->pose, opts, dress_, effectClock, clip, burst,

@@ -34,7 +34,7 @@ class HeroPowers {
     uint32_t main = 0, second = 0, seed = 0x1788bacu;
     Pt previous{};
     double lastMs = 0, burstMs = -100000, clock = 0, nextIdle = 1.5, owed = 0;
-    bool quiet = false;
+    bool quiet = false, running = false;
 
     double random(double a, double b) {
         seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
@@ -220,23 +220,29 @@ class HeroPowers {
             kind = d.hero; quiet = calm;
         }
         lastMs = now; previous = feet;
-        if (quiet) return;
+        if (quiet) { running = false; return; }
         const double dt = jump ? 0 : elapsed/std::clamp(d.trail,.6,1.6);
         clock += dt;
-        const double x = std::sin(d.heading), y = std::cos(d.heading);
+        running = fast || (d.walking && !jump && dist > 170*std::max(.001,elapsed));
         if (jump) shift = {};
         // A run preview animates on the spot. Real world deltas always win.
-        if (fast && dist < .001 && dt > 0) shift = {-x*320*elapsed,-y*210*elapsed};
+        if (fast && dist < .001 && dt > 0)
+            shift = {-std::sin(d.heading)*320*elapsed,-std::cos(d.heading)*210*elapsed};
         advance(shift,dt);
-        if (kind == Lightning) trail[stepCount++] = {{},0,fast && dt>0};
-        if (fast && dt > 0) emitTrail(shift,std::hypot(shift.x,shift.y));
+        if (kind == Lightning) {
+            // Keep just the starting point while stationary once the trail fades.
+            if (!running && !std::any_of(trail,trail+stepCount,[](const Step& s){return s.on;}))
+                stepCount = 0;
+            trail[stepCount++] = {{},0,running && dt>0};
+        }
+        if (running && dt > 0) emitTrail(shift,std::hypot(shift.x,shift.y));
         if (cue && now-burstMs >= d.cooldownMs) {
             burstMs = now;
             const double size = std::clamp(d.burstScale,1.,1.5);
-            const Pt origin = size == 1.3 ? Pt{0,-30} : Pt{33*x,33*.42*y};
+            const Pt origin = size == 1.3 ? Pt{0,-30} : Pt{33*std::sin(d.heading),33*.42*std::cos(d.heading)};
             burst(origin,size);
         }
-        if (!fast && clock >= nextIdle) idle();
+        if (d.resting && !running && clock >= nextIdle) idle();
     }
 public:
     bool active() const { return kind != 0; }
