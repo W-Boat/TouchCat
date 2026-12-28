@@ -2,6 +2,7 @@ package io.github.wboat.touchcat.ui
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Base64
@@ -16,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import io.github.wboat.touchcat.R
@@ -31,11 +33,12 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
-/** Only the canvas and offline segmentation run in the private WebView. */
+/** Only offline image processing runs in the private WebView. Android presents its pixels. */
 class CoatStudioActivity : ComponentActivity() {
     private lateinit var page: WebView
     private val photo = AtomicReference<String>()
     private var model by mutableStateOf(JSONObject())
+    private val drawing = mutableStateOf<CoatFrame?>(null)
     private var draft by mutableStateOf<Pair<Int, ByteArray>?>(null)
     private var busy by mutableStateOf(false)
     private var failed by mutableStateOf(false)
@@ -70,6 +73,7 @@ class CoatStudioActivity : ComponentActivity() {
     private fun errorMessage() = Toast.makeText(this, R.string.coat_error, Toast.LENGTH_LONG).show()
 
     private fun command(key: String, value: String) {
+        if (isDestroyed || isFinishing) return
         page.evaluateJavascript("window.coatCommand(${JSONObject.quote(key)},${JSONObject.quote(value)})", null)
     }
 
@@ -101,6 +105,24 @@ class CoatStudioActivity : ComponentActivity() {
                 if (next.optBoolean("opening")) busy = false
             }
         }
+        // JavaScript interfaces run on WebView's bridge thread. Only a validated,
+        // immutable image crosses onto the UI thread. No photo is written to disk.
+        @JavascriptInterface fun frame(stage: Int, token: Int, encoded: String) {
+            val next = runCatching {
+                require(stage in 0..2 && encoded.length in 1..1_400_000)
+                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (stage == 2) require(bounds.outWidth == 384 && bounds.outHeight == 256)
+                else require(bounds.outWidth == 560 && bounds.outHeight == 420)
+                val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                CoatFrame(stage, token, image.asImageBitmap())
+            }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing || token < model.optInt("sourceToken")) return@runOnUiThread
+                if (next == null) errorMessage() else drawing.value = next
+            }
+        }
         @JavascriptInterface fun preview(id: Int, encoded: String) {
             val bytes = runCatching {
                 require(encoded.length == 393260)
@@ -121,9 +143,8 @@ class CoatStudioActivity : ComponentActivity() {
         enableEdgeToEdge()
         page = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            // Only this small, event-driven 2D editor uses a bitmap layer. Compose
-            // can then clip it without losing the WebView's hardware draw functor.
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isFocusable = false
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             settings.apply {
@@ -143,7 +164,7 @@ class CoatStudioActivity : ComponentActivity() {
         setContent {
             MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
                 val current = draft?.takeIf { model.optBoolean("valid") && it.first == model.optInt("generation") }?.second
-                CoatStudio(page, model, current, busy, failed, ::command, ::finish, {
+                CoatStudio(page, drawing, model, current, busy, failed, ::command, ::finish, {
                     runCatching { pick.launch(arrayOf("image/*")) }.onFailure { errorMessage() }
                 }, ::applyDraft)
             }

@@ -1,42 +1,57 @@
 // TouchCat's offline adapter for the CatCursorNew editor. Android owns all
-// navigation and controls. Only the actual source and texture canvases are shown.
+// navigation, controls, touch input and presentation. The DOM stays offscreen.
 (() => {
     const host = window.TouchCatStudio;
     if (!host) return;
-    const style = document.createElement('style');
-    // The WebView can be loaded before Compose has measured it. Let the viewport
-    // size the canvas continuously, including after returning from DocumentsUI.
-    style.textContent = `html,body{width:100%;height:100%;background:transparent!important;
-        padding:0!important;margin:0!important;overflow:hidden;overscroll-behavior:none}
-        body>main,body>header,body>footer{display:none!important}
-        body>canvas{position:absolute;left:0;top:0;right:0;bottom:0;margin:auto;
-        width:100%;height:100%;max-width:133.333333vh;max-height:75vw;touch-action:none;
-        border:0;border-radius:0;box-shadow:none;background:transparent}
-        body>canvas#atlas{max-width:150vh;max-height:66.666667vw}`;
-    document.head.append(style);
+    document.querySelector('main').hidden = true;
     const canvases = [C,S,A];
-    canvases.forEach(canvas => {
-        document.body.append(canvas);
-        canvas.removeAttribute('aria-label');
-    });
-    let stage = 0, pendingDraw = 0;
-    function redraw() {
-        if (pendingDraw || document.hidden) return;
-        pendingDraw = requestAnimationFrame(() => {
-            pendingDraw = 0;
-            if (stage === 0) editorDraw();
-            else if (stage === 1) drawStyled();
-            else if (stage === 2 && baked) ax.putImageData(new ImageData(baked.data, baked.width, baked.height), 0, 0);
-        });
+    let stage = 0, sending = false, again = false;
+    // Read the bitmap itself, independent of WebView layout and compositing. Keep
+    // one encode in flight and coalesce drag updates to the latest painted state.
+    function sendFrame() {
+        if (stage < 0 || !source || openingImage) return;
+        if (sending) { again = true; return; }
+        sending = true;
+        setTimeout(async () => {
+            again = false;
+            const index = stage, token = sourceToken, canvas = canvases[index];
+            try {
+                if (!canvas || openingImage || (index !== 0 && !baked)) return;
+                const format = index === 2 ? 'image/png' : 'image/jpeg';
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, format, .95));
+                const data = blob ? await new Promise((resolve,reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                }) : canvas.toDataURL(format, .95);
+                if (token === sourceToken && index === stage) host.frame(index,token,data.split(',')[1]);
+            } catch (_) { host.failed(); }
+            finally {
+                sending = false;
+                if (again) sendFrame();
+            }
+        }, 0);
     }
+    window.coatDrawing = () => { if (stage === 0) sendFrame(); };
     function showStage(next) {
         stage = next;
-        canvases.forEach((canvas,i) => { canvas.hidden = i !== stage; });
-        redraw();
+        sendFrame();
     }
-    window.addEventListener('resize', redraw);
-    document.addEventListener('visibilitychange', redraw);
-    showStage(0);
+    function touch(value) {
+        if (value === 'cancel') {
+            ed.touches.clear(); ed.g = ed.pinch = ed.hover = null; ed.noTap = false;
+            if (source) editorDraw();
+            return;
+        }
+        if (stage !== 0 || !source || openingImage) return;
+        const [action,id,x,y] = value.split(',');
+        const e = {pointerType:'touch', pointerId:+id, button:0, preventDefault(){},
+                   coatPoint:[+x*C.width,+y*C.height]};
+        if (action === 'down') editorStart(e);
+        else if (action === 'move') editorMove(e);
+        else if (action === 'up') { editorEnd(e); ed.hover = null; }
+    }
     let lastState, sentSkin, sentEyes, generation = 0, scheduled = false;
     function publish() {
         scheduled = false;
@@ -49,12 +64,13 @@
             sentEyes = eyes.join('');
             generation++;
         }
-        const state = JSON.stringify({source:!!source, opening:!!openingImage, valid, generation, error, sampleId, mode, marks,
+        const state = JSON.stringify({source:!!source, sourceToken, opening:!!openingImage, valid, generation, error, sampleId, mode, marks,
             op:ed.op, undo:ed.past.length>0, redo:ed.future.length>0, brush:+$('brushSize').value,
             mask:$('maskMode').value, strength:+$('strength').value, levels:+$('levels').value,
             sharpness:+$('sharpness').value, removeFeatures, enhance, eyes, zoom:Math.round(ed.zoom*100)});
         if (state !== lastState) { lastState = state; host.state(state); }
         if (changed) {
+            sendFrame();
             const id = generation;
             const reader = new FileReader();
             reader.onload = () => {
@@ -64,7 +80,7 @@
         }
     }
     function schedule() {
-        if (!scheduled) { scheduled = true; requestAnimationFrame(publish); }
+        if (!scheduled) { scheduled = true; setTimeout(publish, 0); }
     }
     const observer = new MutationObserver(schedule);
     for (const id of ['status','save','undo','redo','zoomValue','eyeStatus','showmarks','hint']) {
@@ -80,6 +96,7 @@
     let lastRange = '', lastTime = 0;
     window.coatCommand = (key, value) => {
         if (key === 'stage') { showStage(Number(value)); return; }
+        if (key === 'touch') { touch(value); return; }
         if (key === 'photo') { openPhoto(); return; }
         if (key === 'sample') { example(+value); return; }
         if (!source || openingImage) return;

@@ -1,12 +1,16 @@
 package io.github.wboat.touchcat.ui
 
 import android.webkit.WebView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -35,8 +39,40 @@ private val anchors = listOf("face", "left", "right", "nose", "body", "back", "e
 private val masks = listOf("auto", "crop", "alpha")
 private val levels = listOf(0, 2, 3, 4, 6)
 
+internal data class CoatFrame(val stage: Int, val token: Int, val image: ImageBitmap)
+
 @Composable
-internal fun CoatStudio(page: WebView, model: JSONObject, draft: ByteArray?, busy: Boolean, failed: Boolean,
+private fun CoatImage(drawing: State<CoatFrame?>, stage: Int, token: Int, label: String, send: Command) {
+    val frame = drawing.value?.takeIf { it.stage == stage && it.token == token } ?: return
+    val command by rememberUpdatedState(send)
+    // Size the touch region to the image itself, including in a landscape split view.
+    val fit = Modifier.aspectRatio(frame.image.width.toFloat() / frame.image.height)
+    val input = if (stage != 0) fit else fit.pointerInput(token) {
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    for (point in event.changes) {
+                        val action = when {
+                            point.pressed && !point.previousPressed -> "down"
+                            !point.pressed && point.previousPressed -> "up"
+                            point.pressed && point.position != point.previousPosition -> "move"
+                            else -> continue
+                        }
+                        val x = point.position.x / size.width
+                        val y = point.position.y / size.height
+                        command("touch", "$action,${point.id.value},$x,$y")
+                        point.consume()
+                    }
+                }
+            }
+        } finally { command("touch", "cancel") }
+    }
+    Image(bitmap = frame.image, contentDescription = label, modifier = input, contentScale = ContentScale.Fit)
+}
+
+@Composable
+internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONObject, draft: ByteArray?, busy: Boolean, failed: Boolean,
     send: Command, close: () -> Unit, pick: () -> Unit, apply: (ByteArray) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var atlas by remember { mutableStateOf(false) }
@@ -71,9 +107,9 @@ internal fun CoatStudio(page: WebView, model: JSONObject, draft: ByteArray?, bus
             val canvas: @Composable () -> Unit = {
                 Card(modifier = Modifier.size(w, h)) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        AndroidView(factory = { page }, modifier = Modifier.fillMaxSize(), update = {
-                            it.contentDescription = tabs[tab]
-                        })
+                        // Keep the JS engine attached. Its view is never the display or touch surface.
+                        AndroidView(factory = { page }, modifier = Modifier.size(1.dp).align(Alignment.TopStart))
+                        if (stage >= 0) CoatImage(drawing, stage, model.optInt("sourceToken"), tabs[tab], send)
                         if (tab == 2 && draft != null) key(zoom) {
                             AndroidView(factory = { StudioView(it, zoom).also { view -> preview = view } },
                                 modifier = Modifier.fillMaxSize(), update = {
