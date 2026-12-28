@@ -522,17 +522,27 @@ def recovery():
     session_state('late connection does not revive a stopped session',False,False)
 
 def reboot_emulator():
-    # A broadcast alone cannot exercise Android's start restrictions. Only the
-    # disposable CI emulator above is eligible for these two actual OS reboots.
+    # Exercise Android's normal power-menu shutdown path. A low-level `adb reboot`
+    # can bypass the framework shutdown broadcast entirely.
+    assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu','goldfish')
     before = sh('cat','/proc/sys/kernel/random/boot_id')
-    adb('reboot')
+    count = int(sh('settings','get','global','boot_count'))
+    # adbd can disconnect while the framework power call is still outstanding.
+    subprocess.run(['adb','shell','svc','power','reboot'],timeout=90,check=False)
     time.sleep(5)
-    subprocess.run(['adb','wait-for-device'],check=True,timeout=150)
-    deadline = time.monotonic()+120
-    while sh('getprop','sys.boot_completed') != '1':
-        assert time.monotonic() < deadline, 'Emulator did not finish booting'
+    deadline = time.monotonic()+165
+    while time.monotonic()<deadline:
+        try:
+            if sh('cat','/proc/sys/kernel/random/boot_id') != before and sh('getprop','sys.boot_completed') == '1':
+                break
+        except subprocess.CalledProcessError:
+            pass  # adbd is still coming back online
         time.sleep(2)
-    assert sh('cat','/proc/sys/kernel/random/boot_id') != before
+    else:
+        raise AssertionError('Emulator did not finish a new boot')
+    current = int(sh('settings','get','global','boot_count'))
+    print('System boot count',count,current,flush=True)
+    assert current == count+1
     sh('input','keyevent','KEYCODE_WAKEUP')
     sh('wm','dismiss-keyguard')
     time.sleep(6)

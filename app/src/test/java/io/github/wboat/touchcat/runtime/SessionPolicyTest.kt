@@ -24,25 +24,38 @@ class SessionPolicyTest {
             }
         }
         for (boot in listOf(false, true)) {
-            assertFalse(canRestoreSession(123, false, boot, true) { error("must not query exit history") })
+            assertFalse(canRestoreSession(123, false, boot, true, 5, 6) { error("must not query exit history") })
         }
     }
 
     @Test fun bootPreferenceAloneNeverRestoresAStoppedOrPausedSession() {
         for (boot in listOf(false, true)) {
-            assertFalse(canRestoreSession(0, true, boot, true) { error("no session") })
+            assertFalse(canRestoreSession(0, true, boot, true, 5, 6) { error("no session") })
         }
     }
 
     @Test fun bootOptInIsCheckedAgainButStickyRestartDoesNotRequireIt() {
-        assertTrue(canRestoreSession(123, true, true, true) { 0 })
-        assertFalse(canRestoreSession(123, true, true, false) { error("boot disabled") })
+        assertTrue(canRestoreSession(123, true, true, true, 5, 6) { 0 })
+        assertFalse(canRestoreSession(123, true, true, false, 5, 6) { error("boot disabled") })
         assertTrue(canRestoreSession(123, true, false, false) { 0 })
     }
 
+    @Test fun taskManagerStopBlocksRebootEvenWhenExitHistoryIsEmpty() {
+        assertFalse(canRestoreSession(123, true, true, true, -1, 6) { 0 })
+        assertFalse(canRestoreSession(123, true, true, true, -1, 0) { 0 })
+        assertFalse(canRestoreSession(123, true, true, true, -1, -1) { 0 })
+    }
+
+    @Test fun shutdownProofIsOnlyValidOnTheVeryNextBoot() {
+        assertTrue(canRestoreSession(123, true, true, true, 0, 1) { 0 })
+        for (count in listOf(-1, 4, 5, 7)) {
+            assertFalse(canRestoreSession(123, true, true, true, 5, count) { error("stale proof") })
+        }
+    }
+
     @Test fun blockingExitOnlyVetoesSessionsThatHadAlreadyStarted() {
-        assertTrue(canRestoreSession(123, true, true, true) { 122 })
-        assertFalse(canRestoreSession(123, true, true, true) { 123 })
+        assertTrue(canRestoreSession(123, true, true, true, 5, 6) { 122 })
+        assertFalse(canRestoreSession(123, true, true, true, 5, 6) { 123 })
         assertFalse(canRestoreSession(123, true, false, false) { 124 })
     }
 

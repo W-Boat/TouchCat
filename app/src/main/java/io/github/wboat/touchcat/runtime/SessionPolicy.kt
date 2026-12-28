@@ -16,8 +16,16 @@ internal fun canRestoreSession(
     overlayAllowed: Boolean,
     fromBoot: Boolean,
     bootEnabled: Boolean,
+    shutdownBoot: Int = -1,
+    currentBoot: Int = -1,
     latestBlockingExit: () -> Long,
-): Boolean = startedAt > 0 && overlayAllowed && (!fromBoot || bootEnabled) && latestBlockingExit() < startedAt
+): Boolean {
+    if (startedAt <= 0 || !overlayAllowed) return false
+    // A task-manager stop kills the process without callbacks. Its exit reason
+    // may not yet be on disk when Android reboots. Require positive evidence.
+    if (fromBoot && (!bootEnabled || currentBoot <= 0 || shutdownBoot != currentBoot - 1)) return false
+    return latestBlockingExit() < startedAt
+}
 
 /** A delayed main-thread callback must not extend the reconnection window. */
 internal class ScrollReconnect {

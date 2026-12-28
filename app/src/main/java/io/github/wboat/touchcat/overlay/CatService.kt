@@ -63,6 +63,10 @@ class CatService : Service() {
     }
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SHUTDOWN) {
+                if (started && !paused) Session.onShutdown(context)
+                return
+            }
             screenOff = intent.action == Intent.ACTION_SCREEN_OFF
             refresh()
         }
@@ -115,6 +119,7 @@ class CatService : Service() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SHUTDOWN)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionListener)
         started = true
