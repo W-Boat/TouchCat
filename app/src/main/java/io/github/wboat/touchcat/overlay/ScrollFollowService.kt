@@ -206,7 +206,12 @@ class ScrollFollowService : AccessibilityService() {
         }
         if (type == TYPE_VIEW_SELECTED) {
             lastSelected = window to at
-            if (tap?.window == window) tap?.select(at)
+            // Some tabs publish only SELECTED, or publish it before CLICKED. Shield
+            // the pending tab lookup from its own horizontal page animation.
+            if (tap?.takeIf { it.window == window }?.select(at) != true &&
+                selection == null && at - lastScroll > 180) {
+                tap = TabClick(window, at).apply { select(at) }
+            }
         }
         val changes = event.contentChangeTypes
         // Compose and Chromium can emit CHECKED even when running on an older platform.

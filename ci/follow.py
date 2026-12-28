@@ -25,22 +25,21 @@ def selection_edge(name):
                     if 115 < r < 201 and 185 < g < 224 and g-r > 31 and abs(g-b) < 23),default=0)
 
 def capture_selection():
-    # Allow asynchronous character bounds and the rendered overlay to arrive.
-    # Never repeat the input. Save all frames and keep the same color/size test.
-    started = time.monotonic()
-    time.sleep(.38)
-    for frame in range(3):
-        sample = f'selection-frame-{frame}'
-        pixels = adb('exec-out', 'screencap', '-p')
-        (out / (sample + '.png')).write_bytes(pixels)
-        with Image.open(out / (sample + '.png')) as screen:
-            area = screen.crop((0,680,1080,985)).convert('RGB')
-            gold = sum(1 for r,g,b in area.getdata() if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211)
-        elapsed = time.monotonic() - started
-        print('Selection sample', frame, round(elapsed, 2), gold, flush=True)
-        if gold > 600 or elapsed >= 1.2: break
-        time.sleep(.12)
-    (out / 'reader-selection.png').write_bytes(pixels)
+    # A single PNG encode can outlast the entire ball animation on a busy runner.
+    # Capture raw frames on-device after one gesture, before transferring any data.
+    samples = [f'/data/local/tmp/selection-{i}.raw' for i in range(4)]
+    sh('sleep .25; ' + '; sleep .19; '.join('screencap ' + f for f in samples))
+    used = False
+    for frame, path in enumerate(samples):
+        screen = raw_screen(path)
+        screen.save(out / f'selection-frame-{frame}.png')
+        area = screen.crop((0,680,1080,985))
+        gold = sum(1 for r,g,b in area.getdata() if r >= 165 and 31 < r-g < 51 and g-b > 76 and 105 < g < 211)
+        print('Selection sample', frame, gold, flush=True)
+        if not used and gold > 600:
+            screen.save(out / 'reader-selection.png')
+            used = True
+    assert used, 'No yarn in any first-word selection frame'
 
 def find(label, scroll=False):
     for attempt in range(7 if scroll else 4):
@@ -139,15 +138,18 @@ def recents(excluded):
     print('Recents intent', intents[:1], flush=True)
     assert intents and bool(int(re.search(r'flg=(0x[0-9a-f]+)',intents[0]).group(1),16) & 0x800000) == excluded
 
+def raw_screen(path):
+    raw = adb('exec-out','cat',path)
+    w,h,fmt=struct.unpack_from('<III',raw)
+    assert (w,h)==(1080,2160) and fmt in (1,2) and len(raw)-w*h*4 in (12,16)
+    return Image.frombytes('RGBA',(w,h),raw[-w*h*4:]).convert('RGB')
+
 def swipe_live(name, x, y, end_y):
     # The emulator can spend seconds compressing a PNG. Capture raw pixels between
     # two checks for finger-down, then encode on the host after input completes.
     sh(f'input swipe {x} {y} {x} {end_y} 4200 & drag=$!; sleep 1.70; '
        'kill -0 "$drag" && screencap /data/local/tmp/during.raw && kill -0 "$drag" && wait "$drag"')
-    raw=adb('exec-out','cat','/data/local/tmp/during.raw')
-    w,h,fmt=struct.unpack_from('<III',raw)
-    assert (w,h)==(1080,2160) and fmt in (1,2) and len(raw)-w*h*4 in (12,16)
-    Image.frombytes('RGBA',(w,h),raw[-w*h*4:]).convert('RGB').save(out/(name+'-during.png'))
+    raw_screen('/data/local/tmp/during.raw').save(out/(name+'-during.png'))
     capture(name+'-end',.78)
 
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')

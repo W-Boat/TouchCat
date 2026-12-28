@@ -41,4 +41,20 @@ class TabClickTest {
         assertFalse(tap.isPageFrame(1180, 34, 0, 1080, false))
         assertFalse(tap.isPageFrame(950, 1080, 0, 1080, true))
     }
+
+    @Test fun delayedFullPageAfterSelectionDoesNotPullTheCatToTheEdge() {
+        assertTrue(tap.select(1000))
+        assertTrue(tap.isPageFrame(1785, 1040, 0, 1080, false))
+        assertTrue(tap.isPageFrame(2220, 40, 0, 1080, false))
+        assertFalse(tap.isPageFrame(2260, 1080, 0, 1080, false))
+    }
+
+    @Test fun slowPageExceptionRequiresASelectionAndHorizontalPageGeometry() {
+        assertFalse(tap.select(1220))
+        assertFalse(tap.isPageFrame(1850, -1080, 0, 1080, false))
+        assertTrue(tap.select(1020))
+        assertFalse(tap.isPageFrame(1850, -580, 0, 1080, false))
+        assertFalse(tap.isPageFrame(1851, -1080, 100, 1080, false))
+        assertTrue(tap.isPageFrame(1930, -2160, 0, 1080, false))
+    }
 }
