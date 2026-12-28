@@ -46,13 +46,22 @@ def find(label, scroll=False):
         time.sleep(.7)
         sh('uiautomator', 'dump', '/sdcard/ui.xml')
         tree = ET.fromstring(sh('cat', '/sdcard/ui.xml'))
-        # The emulator launcher can time out while the AVD is resized. Only acknowledge
-        # Quickstep's own wait prompt. Any dialog belonging to TouchCat must fail the run.
+        # Do not dismiss an ANR from the app under test. The AVD's launcher can
+        # stall on first boot when changing the display density. 'Wait' opens
+        # the same dialog again and may eat the tap that would open a menu.
         if any(n.get('text') == "Quickstep isn't responding" for n in tree.iter('node')):
-            wait = next(n for n in tree.iter('node') if n.get('text') == 'Wait')
-            x,y,r,b = map(int, re.findall(r'\d+',wait.get('bounds')))
+            close = next(n for n in tree.iter('node') if n.get('text') == 'Close app')
+            x,y,r,b = map(int, re.findall(r'\d+',close.get('bounds')))
+            print('Closing unresponsive emulator launcher',flush=True)
             sh('input','tap',(x+r)//2,(y+b)//2)
             time.sleep(2)
+            if label=='Follow across apps':
+                # The menu may have been closed by the system dialog. Inspect it
+                # again before taking any further action, while still in setup.
+                sh('uiautomator','dump','/sdcard/ui.xml')
+                fresh = ET.fromstring(sh('cat','/sdcard/ui.xml'))
+                labels = {n.get('text') for n in fresh.iter('node')}
+                if 'Follow mode' in labels and label not in labels: tap('Follow mode')
             continue
         if any(n.get('text') == 'Viewing full screen' for n in tree.iter('node')):
             got = next(n for n in tree.iter('node') if n.get('text') == 'Got it')
@@ -188,8 +197,11 @@ def swipe_live(name, x, y, end_y):
 adb('install','-r',pathlib.Path(os.environ['RUNNER_TEMP'])/'reader/fixture.apk')
 adb('install','-r','-g','artifacts/TouchCat.apk')
 sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
+# Avoid triggering a launcher restart during the first home-screen animation.
+time.sleep(8)
 sh('wm','size','1080x2160')
 sh('wm','density','360')
+time.sleep(4)
 sh('am','start','-W','-n',pkg+'/.MainActivity')
 try:
     time.sleep(3)
@@ -246,8 +258,12 @@ try:
     # Let the fresh-install notifications snackbar leave before targeting tabs.
     capture('07-system',6)
     print([line[:450] for line in sh('dumpsys','accessibility').splitlines() if 'Bound services' in line])
-    sh('input','tap',390,140)
-    capture('07-tap')
+    # Keep the 1.5 s assertion. Also save an earlier frame to tell apart a
+    # delayed tab transition, no movement, and a subsequent pager scroll.
+    sh('input tap 390 140; (sleep .55; screencap /data/local/tmp/clock-first.raw) & first=$!; '
+       'sleep 1.5; screencap /data/local/tmp/clock-tab.raw; wait "$first"')
+    raw_screen('/data/local/tmp/clock-tab.raw').save(out/'07-tap.png')
+    raw_screen('/data/local/tmp/clock-first.raw').save(out/'07-first.png')
     sh('input','tap',865,150)
     capture('07-scroll')
     sh('input','tap',535,1950)

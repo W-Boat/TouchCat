@@ -46,13 +46,14 @@ class CheckMotion {
         require(down.y - top.y > 100 && bottom.y - top.y > 500, "No downward follow");
         require(select.yarnPixels > 600 && release.yarnPixels < 400, "Selection yarn did not appear and release");
         require(range.yarnPixels > 600 && range.ballX - select.ballX > 130, "Yarn did not follow the moving selection");
+        new Frame("07-first");
         Frame clock = new Frame("07-tap"), stopwatch = new Frame("07-scroll"), play = new Frame("07-action");
+        Frame back = new Frame("return");
+        Frame checked = new Frame("checked"), forward = new Frame("indices-up"), reverse = new Frame("indices-down");
         require(clock.catPixels > 100 && Math.abs(clock.x - 370) < 165 && clock.y < 360, "Clock tab missed");
         require(stopwatch.catPixels > 100 && Math.abs(stopwatch.x - 865) < 165 && stopwatch.y < 360, "Stopwatch tab missed");
         require(play.catPixels > 100 && Math.abs(play.x - 540) < 180 && play.y > 1660, "Start button missed");
-        Frame back = new Frame("return");
         require(back.catPixels > 100 && Math.abs(back.x - 250) < 190 && Math.abs(back.y - 1620) < 240, "Re-entry missed");
-        Frame checked = new Frame("checked"), forward = new Frame("indices-up"), reverse = new Frame("indices-down");
         for (Frame f : new Frame[]{checked, forward, reverse}) require(f.catPixels > 100, "No cat over virtual control");
         require(Math.abs(checked.x - 820) < 190 && Math.abs(checked.y - 1010) < 240, "Checked-only target missed");
         require(Math.abs(forward.x - 820) < 150 && Math.abs(reverse.x - 820) < 150,
