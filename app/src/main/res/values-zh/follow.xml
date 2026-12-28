@@ -1,7 +1,7 @@
 <resources>
     <string name="follow_mode">跟随方式</string>
     <string-array name="follow_modes">
-        <item>拖动悬浮猫</item>
+        <item>拖动悬浮宠物</item>
         <item>跨应用跟随（Beta）</item>
         <item>桌面动态壁纸</item>
         <item>全屏逗猫</item>
@@ -23,7 +23,7 @@
     <string name="crop_reset">重置</string>
     <string name="crop_apply">应用</string>
     <string name="crop_hint">拖动调整位置，双指缩放</string>
-    <string name="pet_opacity">猫咪不透明度　%1$d%%</string>
+    <string name="pet_opacity">宠物不透明度　%1$d%%</string>
     <string name="wallpaper_media">选择图片或视频</string>
     <string name="wallpaper_default">当前使用默认背景</string>
     <string name="wallpaper_video">视频背景 · 静音循环</string>

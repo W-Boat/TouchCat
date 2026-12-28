@@ -8,7 +8,7 @@ import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.VisitMode
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Layers
+import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -16,7 +16,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 @Composable
 internal fun InviteAction(value: CatSettings, change: (CatSettings) -> Unit) {
     if (value.visits.mode != VisitMode.OFF) {
-        IconAction(MiuixIcons.Layers, R.string.invite_now) {
+        IconAction(MiuixIcons.AddCircle, R.string.invite_now) {
             change(value.copy(visitRequest = SystemClock.uptimeMillis()))
         }
     }

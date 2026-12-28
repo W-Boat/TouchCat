@@ -1,7 +1,7 @@
 <resources>
     <string name="settings_gestures_yarn">Tap to swat, drag to play, hold for yarn</string>
     <string name="settings_gestures">Tap to swat, drag to play</string>
-    <string name="settings_overlay">Floating cat</string>
+    <string name="settings_overlay">Floating pet</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_coat">Species</string>
     <string-array name="settings_coats">
@@ -24,7 +24,7 @@
         <item>Red fox</item>
         <item>Cub</item>
     </string-array>
-    <string name="settings_size">Cat size  %1$d%%</string>
+    <string name="settings_size">Pet size  %1$d%%</string>
     <string name="size_reset">Restore default size</string>
     <string name="settings_sounds">Pet sounds</string>
     <string name="sound_volume">Sound volume  %1$d%%</string>

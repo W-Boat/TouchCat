@@ -1,7 +1,7 @@
 <resources>
-    <string name="settings_gestures_yarn">轻点拍爪，滑动逗猫，长按推球</string>
-    <string name="settings_gestures">轻点拍爪，滑动逗猫</string>
-    <string name="settings_overlay">悬浮猫</string>
+    <string name="settings_gestures_yarn">轻点拍爪，滑动追逐，长按推球</string>
+    <string name="settings_gestures">轻点拍爪，滑动追逐</string>
+    <string name="settings_overlay">悬浮宠物</string>
     <string name="settings_appearance">外观</string>
     <string name="settings_coat">物种</string>
     <string-array name="settings_coats">
@@ -24,7 +24,7 @@
         <item>赤狐</item>
         <item>小熊</item>
     </string-array>
-    <string name="settings_size">猫咪大小  %1$d%%</string>
+    <string name="settings_size">宠物大小  %1$d%%</string>
     <string name="size_reset">恢复默认大小</string>
     <string name="settings_sounds">宠物音效</string>
     <string name="sound_volume">音效音量  %1$d%%</string>

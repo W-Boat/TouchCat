@@ -1,7 +1,7 @@
 <resources>
     <string name="follow_mode">Follow mode</string>
     <string-array name="follow_modes">
-        <item>Drag the cat</item>
+        <item>Drag the pet</item>
         <item>Follow across apps (Beta)</item>
         <item>Live wallpaper</item>
         <item>Full screen</item>
@@ -23,7 +23,7 @@
     <string name="crop_reset">Reset</string>
     <string name="crop_apply">Apply</string>
     <string name="crop_hint">Drag to reposition and pinch to zoom</string>
-    <string name="pet_opacity">Cat opacity　%1$d%%</string>
+    <string name="pet_opacity">Pet opacity　%1$d%%</string>
     <string name="wallpaper_media">Choose image or video</string>
     <string name="wallpaper_default">Default background</string>
     <string name="wallpaper_video">Video · Muted loop</string>

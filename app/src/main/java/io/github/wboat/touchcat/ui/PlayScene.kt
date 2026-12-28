@@ -45,7 +45,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Image
-import top.yukonga.miuix.kmp.icon.extended.Layers
+import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.icon.extended.Playlist
 import top.yukonga.miuix.kmp.icon.extended.RotateLeft
 import top.yukonga.miuix.kmp.icon.extended.VolumeOff
@@ -151,7 +151,7 @@ internal fun PlayScene(settings: CatSettings, onSettingsChange: (CatSettings) ->
                 if (clip < 0 && settings.visits.mode != VisitMode.OFF) TooltipBox(text = stringResource(R.string.invite_now)) {
                     IconButton(onClick = { onSettingsChange(settings.copy(visitRequest = SystemClock.uptimeMillis())) },
                         modifier = Modifier.size(48.dp), backgroundColor = cream) {
-                        Icon(MiuixIcons.Layers, stringResource(R.string.invite_now), Modifier.size(23.dp), tint = ink)
+                        Icon(MiuixIcons.AddCircle, stringResource(R.string.invite_now), Modifier.size(23.dp), tint = ink)
                     }
                 }
                 if (clip >= 0) TooltipBox(text = stringResource(R.string.studio_rotate)) {
