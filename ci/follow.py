@@ -1203,20 +1203,38 @@ def film_tabs():
     sh('wm','density','213')
     sh('cmd','locale','set-app-locales',pkg,'--locales','zh-CN')
     sh('settings','put','system','show_touches','1')
+    def record(speed, name, rail=False):
+        sh('settings','put','global','animator_duration_scale',speed)
+        time.sleep(1)
+        restart_settings()
+        points = {title:find(title) for title in ('首页','外观','互动','设置')}
+        xs, ys = zip(*points.values())
+        assert (max(ys)-min(ys) > max(xs)-min(xs)) == rail, points
+        print(name, 'animation scale',sh('settings','get','global','animator_duration_scale'),points,flush=True)
+        def change_pages():
+            for title in ('外观','互动','设置','首页'):
+                sh('input','tap',*points[title])
+                time.sleep(1.75 if speed == 1 else 2.8)
+        film_take(name,15 if speed == 1 else 20,change_pages,'1280x640' if rail else '640x1280')
+        find('跟随方式')
+        return points
     try:
-        for speed,name in [(1,'tabs'),(4,'tabs-slow')]:
-            sh('settings','put','global','animator_duration_scale',speed)
-            time.sleep(1)
-            restart_settings()
-            points = {title:find(title) for title in ('首页','外观','互动','设置')}
-            print('Animation scale',sh('settings','get','global','animator_duration_scale'),points,flush=True)
-            def change_pages():
-                for title in ('外观','互动','设置','首页'):
-                    sh('input','tap',*points[title])
-                    time.sleep(1.75 if speed == 1 else 2.8)
-            film_take(name,15 if speed == 1 else 20,change_pages,'640x1280')
-            find('跟随方式')
+        record(1,'tabs')
+        points = record(4,'tabs-slow')
+        # Keep the animator running while interrupting transitions in both directions.
+        # Avoid waiting for UIAutomator idle between taps.
+        order = ('外观','互动','设置','互动','外观','设置')
+        sh('; '.join('input tap %d %d' % points[title] for title in order))
+        find('权限管理')
+        capture('rapid-settings')
+        sh('input','keyevent','BACK')
+        find('跟随方式')
+        capture('rapid-home')
+        sh('wm','user-rotation','lock',1)
+        time.sleep(2)
+        record(4,'rail-slow',rail=True)
     finally:
+        sh('wm','user-rotation','free')
         sh('settings','put','global','animator_duration_scale',0)
         sh('settings','put','system','show_touches','0')
 
