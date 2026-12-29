@@ -2,7 +2,7 @@
 
 ## 1.0.0 · 抓取、折返和四栏导航
 
-[GitHub Actions 主构建 `55732e3`](https://github.com/W-Boat/TouchCat/actions/runs/52447213067) 的 7 个任务均通过。[签名任务](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/job/162245543068)生成的 [APK 和校验文件](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18114256830)对应同一份应用代码。下方的签名版专项另计。
+[TouchCat 1.0.0 正式版](https://github.com/W-Boat/TouchCat/releases/tag/v1.0.0)使用 [GitHub Actions 主构建 `55732e3`](https://github.com/W-Boat/TouchCat/actions/runs/52447213067) 的[签名任务](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/job/162245543068)生成的 [APK 和校验文件](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18114256830)。7 个主构建任务均通过，签名版专项另计。
 
 | 核验项 | 结果 |
 | --- | --- |
@@ -12,6 +12,12 @@
 | 内容 | ZIP 完整。arm64-v8a 和 x86_64 各 3 个原生库，ZIP 偏移和 ELF 段对齐均满足 16 KB 要求。已核对 23 条拟音、8 份许可、离线工坊页面和脚本 |
 | [原生回归](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/job/162244276465) | 3 组 CTest 通过。另有 19 项长测工具模拟用例通过，与实际持续运行时长分开统计 |
 | [单元测试和 Lint](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18113712797) | 114 项单元测试全部通过，0 跳过。Lint 有 20 条警告、1 条提示，0 错误 |
+
+### 覆盖升级与角色包
+
+在 Android 15 模拟器上安装公开版 0.7.1，选橘猫、桌面动态壁纸和小红点，授予悬浮窗与通知权限。用 `55732e3` 的签名包[覆盖安装](https://github.com/W-Boat/TouchCat/actions/runs/52498202750/job/162413100118)后，三项选择仍在，两项权限均保留。脚本未向新版本补授权限。
+
+[角色库测试](../ci/follow.py#L435-L497)保存、重命名并更新角色。取消系统文件选择后原角色仍在。随后导入 [24 套预设](../packs/TouchCat-Pets.json)，应用并收藏第一套，再通过系统文件选择器导出。导出的 24 个角色与原包逐字段一致，收藏仅包含所选角色，重启应用后仍显示已收藏。[权限记录、界面和导出结果](https://github.com/W-Boat/TouchCat/actions/runs/52498202750/artifacts/18135966032)
 
 ### 折返要等几步
 
@@ -223,7 +229,7 @@ Android 15 的[全屏与壁纸专项](https://github.com/W-Boat/TouchCat/actions
 
 位置统计只用于确认这一组控件的响应方向。选区末端和毛线球相隔几个像素，不能据此推断全局触点误差。
 
-三段录屏共 652 帧，已逐帧解码核对。跨应用跟随 213 帧，全屏逗猫 281 帧，调试标记 158 帧。模拟器使用英文界面，[首页](../README.md#安装与试玩)的三张截图均来自这次签名包复测。
+三段录屏共 652 帧，已逐帧解码核对。跨应用跟随 213 帧，全屏逗猫 281 帧，调试标记 158 帧。模拟器使用英文界面，[0.7.1 首页](https://github.com/W-Boat/TouchCat/blob/v0.7.1/README.md#安装与试玩)的三张截图均来自这次签名包复测。
 
 ## 0.7.0 · 操作光标、预览调节、音效与闲时动作
 
