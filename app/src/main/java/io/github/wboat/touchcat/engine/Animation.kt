@@ -14,6 +14,7 @@ import android.view.Choreographer
 import android.view.Display
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.sound.CatSounds
 import kotlin.math.roundToInt
@@ -24,6 +25,7 @@ internal class Sprites(sidePx: Int) {
     private val toyPixels = (sidePx + 1) / 2
     val toy = createBitmap(toyPixels, toyPixels)
     val info = FloatArray(NativeCat.FRAME_FLOATS)
+    var sample = 0L
     var presentationTimeNanos = 0L
     val catBounds = RectF()
     val toyBounds = RectF()
@@ -120,9 +122,7 @@ internal class Animation(
     private var handle = 0L
     private var inputBuffer = FrameInput()
     private var spareInput = FrameInput()
-    private var pointerX = 0f
-    private var pointerY = 0f
-    private var dragging = false
+    private val drag = LiveDrag(width, height)
     private var holdingYarn = false
     private var front: Sprites? = null
     private var back: Sprites? = null
@@ -173,7 +173,7 @@ internal class Animation(
             if (value == field || closed) return
             val prior = field
             if (prior.toy != value.toy || prior.size != value.size || prior.follow != value.follow) {
-                dragging = false
+                drag.reset()
                 holdingYarn = false
             }
             field = value
@@ -250,7 +250,7 @@ internal class Animation(
     fun preview(clip: Int, angle: Float, playing: Boolean, seek: Float) {
         if (closed) return
         flushInput()
-        dragging = false
+        drag.reset()
         holdingYarn = false
         resetVisitors(settings.visitRequest)
         wake()
@@ -276,18 +276,46 @@ internal class Animation(
         }
         val px = x.coerceIn(0f, width)
         val py = y.coerceIn(0f, height)
-        inputBuffer.add(action, px, py, time)
+        val indirect = settings.follow == FollowMode.SCROLL
         when (action) {
-            Gesture.MOVE -> {
-                dragging = !holdingYarn && settings.toy in 0..2
-                pointerX = px.coerceIn(minOf(width / 2, 6f), maxOf(width / 2, width - 6f)) * density
-                pointerY = py.coerceIn(minOf(height / 2, 6f), maxOf(height / 2, height - 6f)) * density
+            Gesture.CONTACT -> {
+                drag.reset()
+                val frame = front
+                val pad = 5f * density
+                val b = frame?.touchBounds
+                if (!indirect && settings.toy in 0..2 && frame != null && b != null && !b.isEmpty &&
+                    px * density in (b.left - pad)..(b.right + pad) && py * density in (b.top - pad)..(b.bottom + pad)) {
+                    // The visible pose can be newer than the native gesture's last position.
+                    // Capture its precise offset now, before slop or a long press is resolved.
+                    drag.grab(frame.catBounds.centerX() / density - px, frame.catBounds.centerY() / density - py)
+                    inputBuffer.add(Gesture.CANCEL, 0f, 0f, time)
+                } else inputBuffer.add(Gesture.TRACK, px, py, time)
+                holdingYarn = false
+                return
             }
-            Gesture.YARN, Gesture.RELEASE, Gesture.CANCEL, Gesture.TRACK, Gesture.TAP, Gesture.CHASE_TAP -> {
+            Gesture.MOVE -> {
+                if (!holdingYarn && settings.toy in 0..2) {
+                    if (drag.needsOffset) {
+                        inputBuffer.add(Gesture.GRAB_OFFSET, drag.offsetX, drag.offsetY, time)
+                        if (inputBuffer.full) flushInput()
+                    }
+                    drag.move(px, py, time, estimate = false)
+                }
+            }
+            Gesture.TRACK -> {
+                holdingYarn = false
+                if (indirect) drag.move(px, py, time, estimate = true) else drag.reset()
+            }
+            Gesture.RELEASE, Gesture.CANCEL -> {
+                drag.end(px, py, action == Gesture.CANCEL)
+                holdingYarn = false
+            }
+            Gesture.YARN, Gesture.TAP, Gesture.CHASE_TAP -> {
                 holdingYarn = action == Gesture.YARN
-                dragging = false
+                drag.reset()
             }
         }
+        inputBuffer.add(action, px, py, time)
     }
 
     private val sendInput = FrameInput.Sink { action, x, y, time ->
@@ -302,12 +330,43 @@ internal class Animation(
         queue.post { samples.drain(sendInput) }
     }
 
+    // Only the front buffer's rectangles change here. Never touch a bitmap being
+    // rasterized, replay a cue, or count a position-only update as a rendered frame.
+    private fun placeLatest(frame: Sprites, nanos: Long): Boolean {
+        if (frame.owner != settings.coat) return false
+        val b = frame.catBounds
+        val interval = if (frame.presentationTimeNanos == 0L) 1f / displayHz else
+            (nanos - frame.presentationTimeNanos).coerceIn(0L, 50_000_000L) / 1e9f
+        var changed = false
+        if (frame.info[14].toInt() !in 11..12 && drag.place(frame.sample, nanos / 1_000_000,
+                settings.size, b.centerX() / density, b.centerY() / density, 3200f * settings.motion.speed * interval)) {
+            val dx = drag.centerX * density - b.centerX()
+            val dy = drag.centerY * density - b.centerY()
+            if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > .01f) {
+                b.offset(dx, dy)
+                frame.touchBounds.offset(dx, dy)
+                changed = true
+            }
+        }
+        if (drag.active && frame.info[16] == 1f) {
+            val half = frame.toyBounds.width() / 2
+            val left = drag.x.coerceIn(minOf(width / 2, 6f), maxOf(width / 2, width - 6f)) * density - half
+            val top = drag.y.coerceIn(minOf(height / 2, 6f), maxOf(height / 2, height - 6f)) * density - half
+            if (left != frame.toyBounds.left || top != frame.toyBounds.top) {
+                frame.toyBounds.offsetTo(left, top)
+                changed = true
+            }
+        }
+        return changed
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (closed) return
         delayed = false
         // Publish before this vsync's traversal. Leave one full display interval between
         // retiring a bitmap and handing it back to the rasterizer.
-        ready?.let { frame ->
+        val completed = ready
+        completed?.let { frame ->
             ready = null
             busy = false
             back = retired
@@ -338,22 +397,22 @@ internal class Animation(
             }
             highRate = requestHighRate(frameCap(frame), settings.matchRefreshRate, settings.frameRateLimit,
                 motionTier(frame, frameTimeNanos / 1_000_000L))
-            // The latest finger position is already available, even when the bend
-            // of the wand was rasterized one refresh earlier. Never move a thrown toy.
-            if (dragging && frame.info[16] == 1f) {
-                val half = frame.toyBounds.width() / 2
-                frame.toyBounds.offsetTo(pointerX - half, pointerY - half)
-            }
+            placeLatest(frame, frameTimeNanos)
             frame.presentationTimeNanos = frameTimeNanos
             present(frame)
         }
         if (closed) return
-        if (busy) { choreographer.postFrameCallback(this); return }
-        if (paused && !dirty) return
+        if (paused && !dirty && !busy) return
         val now = frameTimeNanos / 1_000_000L
         val current = front
         val target = frameCadence(displayHz, frameCap(current), settings.matchRefreshRate, settings.frameRateLimit,
             motionTier(current, now), current?.activeVisit == true, current?.info?.get(14) == 6f)
+        if (completed == null && current != null && !paused && target >= displayHz && placeLatest(current, frameTimeNanos)) {
+            current.presentationTimeNanos = frameTimeNanos
+            present(current)
+            if (closed) return
+        }
+        if (busy) { choreographer.postFrameCallback(this); return }
         if (reportOverlayFps) FrameStats.targetFps = target.roundToInt()
         if (target < displayHz) {
             val interval = (1_000_000_000L / target).toLong()
@@ -378,12 +437,15 @@ internal class Animation(
         // Only one render is in flight. Reading volatile ready above hands the
         // previous sample buffer back to this looper before its next use.
         val samples = inputBuffer
+        val sample = drag.revision
         inputBuffer = spareInput
         spareInput = samples
         choreographer.postFrameCallback(this)
         queue.post {
             samples.drain(sendInput)
             val frame = spare ?: Sprites(rasterSide)
+            frame.sample = sample
+            frame.presentationTimeNanos = 0L
             frame.owner = value.coat
             frame.powerLimit = pacing.limit(now)
             if (restricted != (frame.powerLimit <= 30)) {

@@ -159,6 +159,30 @@ class TouchCatTest {
         }
     }
 
+    private fun openTab(id: Int, expected: Int) {
+        val tab = By.text(context.getString(id))
+        requireNotNull(device.wait(Until.findObject(tab), 6000)).click()
+        assertTrue(device.wait(Until.hasObject(By.text(context.getString(expected))), 6000))
+    }
+
+    @Test fun navigationReturnsToHomeAndKeepsTheSelectedSection() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            openTab(R.string.settings_play, R.string.settings_toy)
+            capture("interaction")
+            scenario.recreate()
+            assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.settings_toy))), 6000))
+            device.pressBack()
+            assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.follow_mode))), 6000))
+            openTab(R.string.nav_settings, R.string.access_title)
+            capture("preferences")
+            requireNotNull(device.findObject(By.text(context.getString(R.string.access_title)))).click()
+            assertTrue(device.wait(Until.gone(By.text(context.getString(R.string.nav_home))), 6000))
+            device.pressBack()
+            assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.show_cursor))), 6000))
+            openTab(R.string.nav_home, R.string.follow_mode)
+        }
+    }
+
     @Test fun previewRespondsAndSettingsPersist() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val area = Rect()
@@ -185,12 +209,8 @@ class TouchCatTest {
             }
             measureDrag(scenario, area, true)
             scenario.onActivity { app.change(CatSettings()) }
+            openTab(R.string.settings_appearance, R.string.settings_coat)
             val coat = By.text(context.getString(R.string.settings_coat))
-            if (!device.hasObject(coat)) {
-                device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
-                    device.displayWidth / 2, device.displayHeight / 2, 65)
-                device.waitForIdle(1800)
-            }
             val item = requireNotNull(device.wait(Until.findObject(coat), 6000))
             item.click()
             val choice = By.text(context.resources.getStringArray(R.array.settings_coats)[1])
@@ -228,11 +248,14 @@ class TouchCatTest {
             device.pressBack()
             assertTrue(device.wait(Until.gone(rotate), 5000))
             scenario.onActivity { app.change(CatSettings()) }
+            openTab(R.string.nav_settings, R.string.access_title)
             val about = By.text(context.getString(R.string.about_title))
             val bottom = device.displayHeight - (56 * context.resources.displayMetrics.density).toInt()
             // LazyColumn may expose the last row while it is still moving or
             // clipped by the navigation bar. Check its actual screen bounds.
             for (step in 1..9) {
+                val row = device.findObject(about)?.visibleBounds
+                if (row != null && !row.isEmpty && row.bottom < bottom) break
                 device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
                     device.displayWidth / 2, device.displayHeight / 3, 45)
                 device.waitForIdle(1800)

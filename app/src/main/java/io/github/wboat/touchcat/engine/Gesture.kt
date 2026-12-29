@@ -80,6 +80,8 @@ internal class Gesture(
         const val SCROLL = 9
         const val PAT = 10
         const val MEOW = 11
+        const val GRAB_OFFSET = 12
+        const val CONTACT = 13 // Consumed by the presenting looper before the native queue.
         const val OFFSET = 0f
     }
 }

@@ -130,7 +130,7 @@ class CatWallpaper : WallpaperService() {
                 val y = (event.y - top) / density
                 val yarnToy = settings?.yarnToy == true
                 input.down(event.getPointerId(0), x, y, event.eventTime, yarnToy)
-                if (!yarnToy) renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
+                if (!yarnToy) renderer?.input(Gesture.CONTACT, x, y - Gesture.OFFSET, event.eventTime)
                 handler.removeCallbacks(hold)
                 if (input.allowYarn) handler.postAtTime(hold, event.eventTime + holdMs)
                 return

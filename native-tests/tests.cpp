@@ -155,6 +155,53 @@ void checkContinuousDrag() {
     }
 }
 
+void checkGuidedDrag() {
+    std::vector<uint8_t> pixels(128 * 128 * 4);
+    const Sprite body{pixels.data(), 128, 512};
+    for (int hz : {30, 60, 120, 165}) for (bool scroll : {false, true}) for (bool vertical : {false, true}) {
+        Engine engine(600, 900);
+        if (scroll) {
+            int style[25]{}, play[2]{0, 100};
+            float shape[5]{1,1,1,1,1}, motion[6]{1,1,1,1,1,1};
+            engine.customize(style, shape, motion, 6, play, 2, false, true);
+        }
+        auto tick = [&](int i) { return engine.frame(1000. + i * 1000. / hz, 1. / hz, body, {}); };
+        tick(0);
+        const int steps = hz / 5;
+        double previous = 0;
+        for (int i = 1; i <= steps * 2; ++i) {
+            const double delta = (i <= steps ? i : 2 * steps - i) * 120. / steps;
+            const double time = 1000. + i * 1000. / hz;
+            engine.input(scroll ? Action::Track : Action::Move, 300 + (vertical ? 0 : delta),
+                         482 + (vertical ? delta : 0), time);
+            if (scroll) engine.input(Action::Scroll, 0, 12, time);
+            const auto result = tick(i);
+            const double distance = vertical ? result[1] - 330. : result[0] - 180.;
+            check(std::abs(distance - delta) < 2., "Short swipe retained a paw-length dead zone");
+            if (i == steps + 1) check(previous - distance > 2., "Reversal missed first frame");
+            previous = distance;
+        }
+    }
+    Engine pet(400, 600);
+    auto tick = [&](int ms) { return pet.frame(ms, .008, body, {}); };
+    tick(1000);
+    pet.input(Action::GrabOffset, -19, 11, 1001);
+    pet.input(Action::Move, 232, 280, 1004);
+    const auto held = tick(1008);
+    check(held[0] == 93 && held[1] == 171, "Lost offset of off-center grab");
+    pet.input(Action::Move, 289, 414, 1010);
+    pet.input(Action::Release, 290, 420, 1012);
+    for (int t = 1016; t <= 1232; t += 8) {
+        const auto drop = tick(t);
+        check(std::abs(drop[0] - 151) < 1 && std::abs(drop[1] - 311) < 1, "Dropped pet recoiled");
+    }
+    pet.input(Action::GrabOffset, 0, 0, 1240);
+    pet.input(Action::Move, 90, 120, 1241);
+    pet.input(Action::Cancel, 0, 0, 1242);
+    const auto cancel = tick(1248);
+    check(std::abs(cancel[0] + 30) < 1 && std::abs(cancel[1]) < 1, "Cancel moved the pet to zero");
+}
+
 void checkEngine() {
     Engine engine(400, 600);
     engine.configure(1, 100, 2, false);
@@ -494,6 +541,7 @@ int main() {
         checkPixels();
         checkClips();
         checkContinuousDrag();
+        checkGuidedDrag();
         checkEngine();
 #ifndef TOUCHCAT_NO_PNG
         exportSamples();

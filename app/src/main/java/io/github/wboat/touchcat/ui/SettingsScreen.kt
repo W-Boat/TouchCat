@@ -36,7 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
@@ -54,15 +54,20 @@ import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.engine.Animation
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
+import top.yukonga.miuix.kmp.icon.extended.Home
+import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -72,6 +77,13 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO, EDITOR }
+
+private enum class Tab(val label: Int, val icon: ImageVector) {
+    HOME(R.string.nav_home, MiuixIcons.Home),
+    LOOKS(R.string.settings_appearance, MiuixIcons.Theme),
+    PLAY(R.string.settings_play, MiuixIcons.Play),
+    SETTINGS(R.string.nav_settings, MiuixIcons.Settings),
+}
 
 @Composable
 internal fun SettingsScreen(
@@ -111,7 +123,9 @@ internal fun SettingsScreen(
         draftScene = -1
         page = Page.HOME
     }
-    val listState = rememberLazyListState()
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    val lists = Tab.entries.map { rememberLazyListState() }
+    BackHandler(page == Page.HOME && tab != Tab.HOME) { tab = Tab.HOME }
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     MiuixTheme(controller = theme) {
         AnimatedContent(
@@ -153,7 +167,7 @@ internal fun SettingsScreen(
                     scrollConnected, openAccessibility, applyWallpaper, ::selectMedia, {
                         draftScene = settings.wallpaperScene.takeIf { it >= 0 } ?: settings.scene
                         page = Page.CROP
-                    }, testing, testEvents, listState, { next ->
+                    }, testing, testEvents, tab, { tab = it }, lists[tab.ordinal], { next ->
                         if (next == Page.PERMISSIONS) access.refresh()
                         page = next
                     }, preview)
@@ -175,6 +189,8 @@ private fun SettingsHome(
     selectWorld: () -> Unit,
     testing: Boolean,
     testEvents: (Boolean) -> Unit,
+    tab: Tab,
+    selectTab: (Tab) -> Unit,
     listState: LazyListState,
     navigate: (Page) -> Unit,
     preview: @Composable (Modifier, ((Animation?) -> Unit)?) -> Unit,
@@ -209,24 +225,31 @@ private fun SettingsHome(
         }
     }
     val showWindow = settings.follow == FollowMode.WINDOW || scroll
-    Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val showPreview = !(scroll && overlayEnabled)
-            val split = maxWidth >= 660.dp && showPreview
-            val compact = split || maxHeight < 700.dp
-            val behavior = if (compact) null else MiuixScrollBehavior()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rail = maxWidth >= 660.dp || maxWidth > maxHeight && maxHeight < 480.dp
+        val showPreview = tab != Tab.SETTINGS && !(scroll && overlayEnabled)
+        val split = rail && maxWidth >= 660.dp && showPreview
+        val title = stringResource(if (tab == Tab.HOME) R.string.app_name else tab.label)
+        Row(Modifier.fillMaxSize()) {
+            if (rail) NavigationRail(showDivider = false) {
+                for (item in Tab.entries) NavigationRailItem(selected = tab == item, onClick = { selectTab(item) },
+                    icon = item.icon, label = stringResource(item.label))
+            }
             Scaffold(
-                topBar = {
-                    val title = stringResource(R.string.app_name)
-                    if (compact) SmallTopAppBar(title = title)
-                    else TopAppBar(title = title, scrollBehavior = behavior)
+                modifier = Modifier.weight(1f),
+                topBar = { SmallTopAppBar(title = title) },
+                bottomBar = {
+                    if (!rail) NavigationBar(showDivider = false) {
+                        for (item in Tab.entries) NavigationBarItem(selected = tab == item, onClick = { selectTab(item) },
+                            icon = item.icon, label = stringResource(item.label))
+                    }
                 },
             ) { insets ->
-                // Keep the cat and the expanded controls together on short landscape displays.
                 val available = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
-                val previewHeight = (available - 112.dp).coerceIn(144.dp, 216.dp)
+                val previewHeight = if (split) (available - 112.dp).coerceIn(144.dp, 320.dp)
+                    else (available * .33f).coerceIn(144.dp, 216.dp)
                 val playground: @Composable () -> Unit = {
-                    Playground(settings, onSettingsChange) { onVisitorsChanged ->
+                    Playground(settings, onSettingsChange, shortcuts = tab == Tab.HOME, controls = tab != Tab.LOOKS) { onVisitorsChanged ->
                         preview(Modifier.fillMaxWidth().height(previewHeight), onVisitorsChanged)
                     }
                 }
@@ -234,7 +257,7 @@ private fun SettingsHome(
                     modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Row(Modifier.widthIn(max = 1080.dp).fillMaxSize()) {
+                    Row(Modifier.widthIn(max = if (split) 1080.dp else 620.dp).fillMaxSize()) {
                         if (split) {
                             Column(
                                 modifier = Modifier.weight(0.44f)
@@ -245,9 +268,8 @@ private fun SettingsHome(
                             }
                         }
 
-                        val scrollModifier = behavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
                         LazyColumn(
-                            modifier = Modifier.weight(0.56f).then(scrollModifier),
+                            modifier = Modifier.weight(0.56f),
                             state = listState,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
@@ -255,7 +277,7 @@ private fun SettingsHome(
                             if (!split && showPreview) {
                                 item(key = "preview") { playground() }
                             }
-                            item(key = "overlay") {
+                            if (tab == Tab.HOME) item(key = "overlay") {
                                 Card {
                                     OverlayDropdownPreference(
                                         title = stringResource(R.string.follow_mode),
@@ -291,18 +313,6 @@ private fun SettingsHome(
                                             summary = stringResource(if (testing) R.string.test_events else R.string.test_touch),
                                             checked = testing,
                                             onCheckedChange = testEvents,
-                                        )
-                                        if (scroll) SwitchPreference(
-                                            title = stringResource(R.string.blank_tap),
-                                            summary = stringResource(R.string.blank_tap_detail),
-                                            checked = settings.blankTap,
-                                            onCheckedChange = { onSettingsChange(settings.copy(blankTap = it)) },
-                                        )
-                                        if (scroll) SwitchPreference(
-                                            title = stringResource(R.string.follow_debug),
-                                            summary = stringResource(R.string.debug_hint),
-                                            checked = settings.followDebug,
-                                            onCheckedChange = { onSettingsChange(settings.copy(followDebug = it)) },
                                         )
                                     } else if (settings.follow == FollowMode.WALLPAPER) {
                                         val worlds = stringArrayResource(R.array.play_worlds)
@@ -346,40 +356,67 @@ private fun SettingsHome(
                                         ArrowPreference(title = stringResource(R.string.enter_play),
                                             onClick = { navigate(Page.PLAY) })
                                     }
+                                }
+                            }
+                            if (tab == Tab.SETTINGS) item(key = "system") {
+                                Card {
                                     ArrowPreference(
                                         title = stringResource(R.string.access_title),
                                         onClick = { navigate(Page.PERMISSIONS) },
                                     )
+                                    if (showWindow) RuntimePanel()
+                                    SwitchPreference(
+                                        title = stringResource(R.string.hide_from_recents),
+                                        checked = settings.hideFromRecents,
+                                        onCheckedChange = { onSettingsChange(settings.copy(hideFromRecents = it)) },
+                                    )
+                                }
+                            }
+                            if (tab == Tab.SETTINGS) item(key = "pointer") {
+                                Card {
                                     SwitchPreference(
                                         title = stringResource(R.string.show_cursor),
                                         checked = settings.showCursor,
                                         onCheckedChange = { onSettingsChange(settings.copy(showCursor = it)) },
                                     )
                                     if (settings.showCursor) SystemTouchPreference()
+                                    if (scroll) SwitchPreference(
+                                        title = stringResource(R.string.blank_tap),
+                                        summary = stringResource(R.string.blank_tap_detail),
+                                        checked = settings.blankTap,
+                                        onCheckedChange = { onSettingsChange(settings.copy(blankTap = it)) },
+                                    )
+                                    if (scroll) SwitchPreference(
+                                        title = stringResource(R.string.follow_debug),
+                                        summary = stringResource(R.string.debug_hint),
+                                        checked = settings.followDebug,
+                                        onCheckedChange = { onSettingsChange(settings.copy(followDebug = it)) },
+                                    )
                                 }
                             }
-                            item(key = "appearance") {
-                                SectionTitle(stringResource(R.string.settings_appearance))
+                            if (tab == Tab.SETTINGS) item(key = "about") {
+                                Card {
+                                    ArrowPreference(title = stringResource(R.string.about_title), onClick = { navigate(Page.ABOUT) })
+                                }
+                            }
+                            if (tab == Tab.LOOKS) item(key = "appearance") {
                                 Card {
                                     CoatPreference(settings, onSettingsChange)
                                     ArrowPreference(title = stringResource(R.string.pet_editor), onClick = { navigate(Page.EDITOR) })
+                                    ArrowPreference(title = stringResource(R.string.cat_studio), onClick = { navigate(Page.STUDIO) })
+                                }
+                            }
+                            if (tab == Tab.LOOKS) item(key = "proportions") {
+                                Card {
+                                    SizePreference(settings, onSettingsChange)
                                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                                         Text(stringResource(R.string.pet_opacity, settings.opacity),
                                             style = MiuixTheme.textStyles.body1)
                                         OpacitySlider(settings, onSettingsChange, Modifier.fillMaxWidth().padding(top = 10.dp))
                                     }
-                                    SizePreference(settings, onSettingsChange)
-                                    ArrowPreference(title = stringResource(R.string.cat_studio),
-                                        onClick = { navigate(Page.STUDIO) })
-                                    MotionPanel(settings, onSettingsChange)
                                 }
                             }
-                            item(key = "visitors") {
-                                SectionTitle(stringResource(R.string.visitor_title))
-                                Card { VisitPanel(settings, onSettingsChange) }
-                            }
-                            item(key = "play") {
-                                SectionTitle(stringResource(R.string.settings_play))
+                            if (tab == Tab.PLAY) item(key = "play") {
                                 Card {
                                     OverlayDropdownPreference(
                                         title = stringResource(R.string.settings_toy),
@@ -398,13 +435,21 @@ private fun SettingsHome(
                                         onCheckedChange = { onSettingsChange(settings.copy(funEnabled = it)) },
                                     )
                                     PlayPanel(settings, onSettingsChange)
+                                    MotionPanel(settings, onSettingsChange)
+                                }
+                            }
+                            if (tab == Tab.PLAY) item(key = "visitors") {
+                                SectionTitle(stringResource(R.string.visitor_title))
+                                Card { VisitPanel(settings, onSettingsChange) }
+                            }
+                            if (tab == Tab.PLAY) item(key = "sounds") {
+                                Card {
                                     SoundPreferences(settings, onSettingsChange)
                                     if (settings.sounds) SoundPanel(settings, onSettingsChange)
                                 }
                             }
-                            item(key = "general") {
+                            if (tab == Tab.HOME) item(key = "refresh") {
                                 Card {
-                                    if (showWindow) RuntimePanel()
                                     SwitchPreference(
                                         title = stringResource(R.string.settings_match_refresh),
                                         checked = settings.matchRefreshRate,
@@ -424,15 +469,6 @@ private fun SettingsHome(
                                         summary = stringResource(R.string.settings_power_limit),
                                         checked = settings.powerSaving,
                                         onCheckedChange = { onSettingsChange(settings.copy(powerSaving = it)) },
-                                    )
-                                    SwitchPreference(
-                                        title = stringResource(R.string.hide_from_recents),
-                                        checked = settings.hideFromRecents,
-                                        onCheckedChange = { onSettingsChange(settings.copy(hideFromRecents = it)) },
-                                    )
-                                    ArrowPreference(
-                                        title = stringResource(R.string.about_title),
-                                        onClick = { navigate(Page.ABOUT) },
                                     )
                                 }
                             }

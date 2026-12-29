@@ -10,7 +10,7 @@
 
 namespace touchcat {
 
-enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded, Scroll, Pat, Meow };
+enum class Action { Move, Tap, BeginYarn, Release, Cancel, Track, ChaseTap, Loading, Loaded, Scroll, Pat, Meow, GrabOffset };
 enum class Toy { FlexibleWand, StaticWand, Laser };
 using FrameInfo = std::array<float, 17>;
 
@@ -39,6 +39,7 @@ private:
     enum class Mode { Hidden, Chasing, Holding, Rolling };
     void ensureController();
     void hideToy();
+    void guide(double x, double y, double timeMs, bool indirect);
     void grip();
     void updateYarn(const cat::CatController::FrameOut& pose, double dt);
     static void resetCanvas(cat::Canvas2D& target, int pixels, double extent);
@@ -69,6 +70,8 @@ private:
     cat::play::Playground play_;
     int toyId_ = 0;
     bool indirect_ = false;
+    struct Offset { double x, y; };
+    std::optional<Offset> grabOffset_;
     double lastTouch_ = -1e9;
     cat::Canvas2D canvas_;
     cat::Canvas2D toyCanvas_;

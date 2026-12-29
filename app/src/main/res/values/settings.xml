@@ -1,4 +1,6 @@
 <resources>
+    <string name="nav_home">Home</string>
+    <string name="nav_settings">Settings</string>
     <string name="settings_gestures_yarn">Tap to swat, drag to play, hold for yarn</string>
     <string name="settings_gestures">Tap to swat, drag to play</string>
     <string name="settings_overlay">Floating pet</string>

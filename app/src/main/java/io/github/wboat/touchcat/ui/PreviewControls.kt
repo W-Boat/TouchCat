@@ -46,22 +46,24 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit,
+    shortcuts: Boolean, controls: Boolean,
     preview: @Composable ((Animation?) -> Unit) -> Unit) {
     var visitors by remember { mutableStateOf<Animation?>(null) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable(shortcuts) { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var gallery by rememberSaveable { mutableStateOf(false) }
     if (gallery) PetGallery(settings, change) { gallery = false }
     Card {
         preview { visitors = it }
+        if (!controls) return@Card
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             // Reserve enough width for both visit actions before a guest arrives.
-            val buttons = if (settings.visits.mode == VisitMode.OFF) 2 else 4
+            val buttons = (if (shortcuts) 2 else 0) + (if (settings.visits.mode == VisitMode.OFF) 0 else 2)
             val stack = maxWidth - 48.dp * buttons < 150.dp * LocalDensity.current.fontScale
             Column {
                 if (!expanded && stack) GestureHint(settings, Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(MiuixIcons.Theme, R.string.preview_choose_cat) { gallery = true }
+                    if (shortcuts) IconAction(MiuixIcons.Theme, R.string.preview_choose_cat) { gallery = true }
                     if (expanded) {
                         TabRowWithContour(
                             tabs = listOf(stringResource(R.string.preview_size), stringResource(R.string.preview_opacity)),
@@ -74,7 +76,7 @@ internal fun Playground(settings: CatSettings, change: (CatSettings) -> Unit,
                         if (stack) Spacer(Modifier.weight(1f)) else GestureHint(settings, Modifier.weight(1f))
                         InviteAction(settings, visitors, change)
                     }
-                    IconAction(if (expanded) MiuixIcons.Basic.Close else MiuixIcons.Tune,
+                    if (shortcuts) IconAction(if (expanded) MiuixIcons.Basic.Close else MiuixIcons.Tune,
                         if (expanded) R.string.settings_close else R.string.preview_adjust) { expanded = !expanded }
                 }
             }

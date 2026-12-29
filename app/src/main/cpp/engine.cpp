@@ -145,9 +145,20 @@ void Engine::detectSound(const cat::CatController::FrameOut& f) {
 }
 
 void Engine::hideToy() {
+    if (controller_) controller_->releaseGuide();
+    grabOffset_.reset();
     if (mode_ == Mode::Holding) controller_->drop();
     mode_ = Mode::Hidden;
     wand_ = {};
+}
+
+void Engine::guide(double x, double y, double timeMs, bool indirect) {
+    const double feet = anchorY_ - side_ * .5;
+    const auto offset = grabOffset_.value_or(Offset{0., -feet});
+    controller_->dragTo(inset(x, width_, 6), inset(y, height_, 6), timeMs);
+    controller_->guideBody(inset(x + offset.x, width_, 48 * scale_),
+                           inset(y + offset.y, height_, 56 * scale_) + feet,
+                           grabOffset_.has_value(), indirect);
 }
 
 void Engine::grip() {
@@ -157,6 +168,13 @@ void Engine::grip() {
 void Engine::input(Action action, double x, double y, double timeMs) {
     if (preview_) return;
     if (!std::isfinite(timeMs) || !std::isfinite(x) || !std::isfinite(y)) return;
+    if (action == Action::GrabOffset) {
+        if (!indirect_ && toyId_ <= 2 && mode_ != Mode::Holding) {
+            hideToy();
+            grabOffset_ = Offset{std::clamp(x, -side_, side_), std::clamp(y, -side_, side_)};
+        }
+        return;
+    }
     if (action != Action::Loading && action != Action::Loaded) lastTouch_ = timeMs;
     if (toyId_ >= 4 && !indirect_) {
         const bool yarnHeld = mode_ == Mode::Holding || action == Action::BeginYarn;
@@ -187,6 +205,7 @@ void Engine::input(Action action, double x, double y, double timeMs) {
                 yarn_.vz = 70.0 * tuning_.toyForce;
             }
         } else if (mode_ == Mode::Chasing) {
+            if (grabOffset_) guide(x, y, timeMs, false);
             hideToy();
         }
         return;
@@ -206,7 +225,7 @@ void Engine::input(Action action, double x, double y, double timeMs) {
     }
     if (action == Action::Track) {
         if (hasToy()) hideToy();
-        if (indirect_) controller_->dragTo(inset(x, width_, 6), inset(y, height_, 6), timeMs);
+        if (indirect_) guide(x, y, timeMs, true);
         else controller_->pointerMove(inset(x, width_, 6), inset(y, height_, 6), timeMs);
         return;
     }
@@ -231,6 +250,10 @@ void Engine::input(Action action, double x, double y, double timeMs) {
         grip();
     } else if (mode_ != Mode::Holding) {
         mode_ = Mode::Chasing;
+        if (toyId_ <= 2) {
+            guide(x, y, timeMs, false);
+            return;
+        }
     }
     const double margin = mode_ == Mode::Holding ? yarn_.r + 3.4 : 6.0;
     controller_->dragTo(inset(x, width_, margin), inset(y, height_, margin), timeMs);

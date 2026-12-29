@@ -113,7 +113,7 @@ internal open class CatView(context: Context, scale: Float = 1f) : View(context)
             val y = (event.y + offsetY) / density
             showPointer(event.x + offsetX, event.y + offsetY, held = true)
             gesture.down(event.getPointerId(0), x, y, event.eventTime, settings.yarnToy)
-            if (!settings.yarnToy) renderer?.input(Gesture.TRACK, x, y - Gesture.OFFSET, event.eventTime)
+            if (!settings.yarnToy) renderer?.input(Gesture.CONTACT, x, y - Gesture.OFFSET, event.eventTime)
             removeCallbacks(hold)
             postDelayed(hold, holdMs)
             return true

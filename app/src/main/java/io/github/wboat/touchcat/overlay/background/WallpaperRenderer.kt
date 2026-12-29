@@ -94,7 +94,7 @@ internal class WallpaperRenderer(
                     val old = frame
                     frame = sprites
                     if (old == null || old.info[5] != sprites.info[5] || old.powerLimit != sprites.powerLimit) updateRate()
-                    changed = true
+                    if (old !== sprites) changed = true
                     enqueueDraw(sprites.presentationTimeNanos)
                 }
             }

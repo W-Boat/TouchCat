@@ -58,6 +58,7 @@ class AccessTest {
         requireTestDevice()
         assertFalse(Settings.canDrawOverlays(context))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            click(R.string.nav_settings)
             click(R.string.access_title)
             see(R.string.access_shizuku_offline)
             capture("permissions")
@@ -90,6 +91,7 @@ class AccessTest {
         assertFalse(notificationManager.areNotificationsEnabled())
         assertFalse(Settings.canDrawOverlays(context))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            click(R.string.nav_settings)
             click(R.string.access_title)
             see(R.string.access_shizuku_ask)
             click(R.string.access_shizuku)

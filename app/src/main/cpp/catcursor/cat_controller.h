@@ -171,6 +171,7 @@ public:
 
     void pointerMove(double x, double y, double nowMs) {
         if (!std::isfinite(x) || !std::isfinite(y)) return;
+        guide_.reset();
         x = clamp(x, 0.0, PA_);
         y = clamp(y, 0.0, Uq_);
         double dist = std::hypot(x - RA_.x, y - RA_.y);
@@ -214,6 +215,31 @@ public:
             shakeRes_ = {};
             eV_ = 0.0;
         }
+    }
+
+    // Keep the actual finger for yaw, gesture history and paws. A guided body
+    // has a separate destination so reversing doesn't cross two paw lengths.
+    void guideBody(double x, double y, bool held, bool indirect) {
+        guide_ = Guide{wq(x), Bq(y), held, indirect};
+    }
+
+    void releaseGuide() {
+        if (!guide_) return;
+        const auto target = *guide_;
+        guide_.reset();
+        if (isTrick(pA_.name)) return;
+        if (target.held) t_ = {target.x, target.z};
+        else if (std::hypot(toScrX(t_.x - target.x), toScrY(t_.z - target.z)) > 8.0) return;
+        // At rest the old controller expects a pointer one paw length ahead.
+        // Rebase it at the drop location, including a move and up in one batch.
+        C_ = {t_.x + oA_ * std::sin(q_), t_.z + oA_ * std::cos(q_)};
+        RA_.x = clamp(toScrX(C_.x), 0.0, PA_);
+        RA_.y = clamp(toScrY(C_.z), 0.0, Uq_);
+        RA_.hist.clear();
+        Sq_ = {RA_.x, RA_.y};
+        g_ = q_;
+        V_ = L_ = EA_ = 0.0;
+        P_ = false;
     }
 
     // Touch targets are discrete. Wake promptly and let the existing dash queue deliver
@@ -492,6 +518,7 @@ public:
             dt = 1e-4;
         }
 
+        if (guide_ && guide_->indirect && nowMs > dragUntil_) releaseGuide();
         auto E = pointerVel();
         double S = std::hypot(E.first, E.second);
         double U = std::hypot(RA_.x - Sq_.x, RA_.y - Sq_.y);
@@ -824,13 +851,27 @@ public:
             int sub = std::max(1, static_cast<int>(std::ceil(dt / 0.006)));
             double sdt = dt / sub;
             double vqSum = 0.0, mqSum = 0.0;
+            const bool guided = guiding();
             for (int k = 1; k <= sub; ++k) {
                 double f = static_cast<double>(k) / sub;
-                stepMove(sdt, {mix(C_.x, aA.x, f), mix(C_.z, aA.z, f)}, H);
+                stepMove(sdt, {mix(C_.x, aA.x, f), mix(C_.z, aA.z, f)}, H, guided);
+                if (guided) continue;
                 vqSum += l_.x / sub;
                 mqSum += l_.z / sub;
             }
-            l_.x = vqSum; l_.z = mqSum;
+            if (guided) {
+                const double dx = guide_->x - t_.x, dz = guide_->z - t_.z;
+                const double distance = std::hypot(toScrX(dx), toScrY(dz));
+                const double response = -std::expm1(-dt * tuning_.followStiffness / (.004 * tuning_.followDamping));
+                const double amount = guide_->held ? 1.0 : std::min(response, 3200.0 * tuning_.speed * dt / std::max(.001, distance));
+                t_.x += dx * amount;
+                t_.z += dz * amount;
+                // Fast flicks must not blow up gait, head or tail velocities.
+                const double speed = std::min(amount / dt, 3200.0 / std::max(.001, distance));
+                l_ = {dx * speed, dz * speed};
+            } else {
+                l_.x = vqSum; l_.z = mqSum;
+            }
         } else {
             l_.x = l_.z = 0.0;
             V_ *= std::exp(-dt / 0.05);
@@ -1673,7 +1714,11 @@ private:
         return bestU;
     }
 
-    void stepMove(double dt, Vec2 target, Vec2 vel) {
+    bool guiding() const {
+        return guide_ && !isTrick(pA_.name) && (guide_->held || eV_ < .05);
+    }
+
+    void stepMove(double dt, Vec2 target, Vec2 vel, bool guided) {
         double S = target.x - t_.x, U = target.z - t_.z;
         double m = std::hypot(S, U); if (m < 1e-6) m = 1e-6;
         double D = std::hypot(vel.x, vel.z * FQ);
@@ -1700,6 +1745,8 @@ private:
         V_ = clamp(V_ + H * dt, -17.0, 17.0);
         q_ = CatPose::wrap(q_ + V_ * dt);
 
+        // A guide integrates the latest position once, after all steering substeps.
+        if (guided) return;
         double aA = t_.x, MA = t_.z;
         if (Z_.active) {
             double x = target.x - oA_ * std::sin(q_) - t_.x;
@@ -2051,6 +2098,8 @@ private:
     struct { bool active = false; double v = 0, max = 0; } w_;
     double chaseV_ = 720.0;
     double dragUntil_ = -1e9;
+    struct Guide { double x, z; bool held, indirect; };
+    std::optional<Guide> guide_;
     double L_ = 0.0, EA_ = 0.0;
     bool P_ = false;
     struct { bool active = false; double to = 0, w = 0; } Z_;

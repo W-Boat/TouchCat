@@ -142,7 +142,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_input(JNIEnv* env, jobject, jlong handle, jint action,
                                                     jfloat x, jfloat y, jlong timeMs) {
     checked(env, [&] {
-        if (action < 0 || action > static_cast<jint>(touchcat::Action::Meow)) {
+        if (action < 0 || action > static_cast<jint>(touchcat::Action::GrabOffset)) {
             throw std::invalid_argument("Unknown touch action");
         }
         engine(handle).input(static_cast<touchcat::Action>(action), x, y, timeMs);

@@ -184,10 +184,11 @@ def adjust_preview(name, end):
 
 def diagnostics():
     restart_settings()
+    tap('Settings')
     tap('React to blank areas', True)
     tap('Follow diagnostics', True)
     tap('Show pointer', True)
-    sh('input','swipe',775,450,775,1950,240)
+    tap('Home')
     toggle = find('Floating pet')
     sh('settings','put','secure','enabled_accessibility_services',pkg+'/.overlay.ScrollFollowService')
     sh('settings','put','secure','accessibility_enabled',1)
@@ -416,11 +417,14 @@ def upgrade():
     retained = grants('1.0.0')
     sh('am','start','-W','-n',pkg+'/.MainActivity')
     find('Live wallpaper')
+    tap('Appearance')
     find('Ginger',True)
     capture('upgraded-ginger')
+    tap('Play')
     find('Red dot',True)
     capture('upgraded-toy',.5)
     restart_settings()
+    tap('Appearance')
     tap('Appearance editor',True)
     find('Category')
     capture('editor-outfit',.5)
@@ -471,6 +475,7 @@ def upgrade():
     assert saved['favorites'] == [source['characters'][0]['id']]
     assert saved['characters'] == source['characters'] and saved['format'] == source['format']
     restart_settings()
+    tap('Appearance')
     tap('Appearance editor',True)
     tap('Library')
     find('Remove from favorites',True)
@@ -608,6 +613,7 @@ def reboot_emulator():
     time.sleep(6)
 
 def boot():
+    tap('Settings')
     tap('Background operation',True,True)
     tap('Resume active pet after reboot',True)
     capture('boot-enabled',1)
@@ -628,6 +634,7 @@ def boot():
 def follow():
     # The position check tracks the calico's orange pixels. Keep other pets out of
     # the centroid measurement. A separate run exercises selections with guests.
+    tap('Play')
     if 'visits' in sys.argv:
         tap('Let friends stay',True)
         find('Let friends stay')
@@ -758,11 +765,13 @@ def follow():
     capture('preview-coats',.6)
     tap('Maodie',True)
     capture('preview-maodie',.6)
+    tap('Settings')
     tap('Hide TouchCat from Recents',True)
     recents(True)
     sh('input','keyevent','HOME')
     time.sleep(.8)
     sh('am','start','-W','-n',pkg+'/.MainActivity')
+    tap('Settings')
     tap('Hide TouchCat from Recents',True)
     recents(False)
     tap('About TouchCat',True)
@@ -770,9 +779,7 @@ def follow():
     capture('04-about')
     sh('input','keyevent','BACK')
     time.sleep(1)
-    sh('input','swipe',760,430,760,1960,240)
-    time.sleep(1)
-    sh('input','swipe',760,430,760,1960,240)
+    tap('Home')
     tap('Linked apps')
     tap('Deselect all')
     capture('05-none',.6)
@@ -851,6 +858,7 @@ def studio():
     tap('No preset')
     find('Choose a pet')
     restart_settings()
+    tap('Appearance')
     tap('Appearance editor',True)
     tap('Body')
     find('Photo cat')
@@ -872,6 +880,7 @@ def wardrobe():
         tree = ET.fromstring(sh('cat','/sdcard/ui.xml'))
         assert not any(n.get('content-desc') == 'Send one friend home' for n in tree.iter('node'))
     # The automated UI dumps can outlast the normal 32-second visit on a loaded AVD.
+    tap('Play')
     tap('Let friends stay',True)
     time.sleep(1)
     restart_settings()
@@ -891,6 +900,7 @@ def wardrobe():
     tap('Presets')
     tap('No preset')
     find('Choose a pet')
+    tap('Appearance')
     tap('Appearance editor',True)
     find('Starlit witch hat')
     capture('wardrobe-hats',1.3)
@@ -941,6 +951,7 @@ def gallery():
             tap('Presets')
             tap('Show hand-drawn presets')
     restart_settings()
+    tap('Appearance')
     tap('Appearance editor',True)
     tap('Library')
     find('Midnight Host')
@@ -1004,7 +1015,9 @@ def wallpaper():
     print('Wallpaper draft, cancellation, built-ins, saved scrolling and launcher verified',flush=True)
 
 def play():
+    tap('Settings')
     tap('Show pointer',True)
+    tap('Play')
     tap('Invitations',True)
     tap('Manual')
     restart_settings()
