@@ -274,7 +274,7 @@ def swipe_live(name, x, y, end_y):
     raw_screen('/data/local/tmp/during.raw').save(out/(name+'-during.png'))
     capture(name+'-end',.78)
 
-def installed_wallpaper(wide=False):
+def installed_wallpaper(wide=False, record=False):
     # Only the ephemeral CI emulator has a disposable home screen. Some system
     # images omit the picker altogether. Record that distinction in the logs.
     assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu', 'goldfish')
@@ -282,7 +282,7 @@ def installed_wallpaper(wide=False):
     picker = sh('cmd','package','resolve-activity','--brief','-a',action)
     print('Wallpaper picker', picker, flush=True)
     if not picker or 'No activity' in picker:
-        assert not wide, 'Missing live wallpaper chooser'
+        assert not wide and not record, 'Missing live wallpaper chooser'
         print('Wallpaper picker unavailable on this image',flush=True)
         return
     sh('input','swipe',750,420,750,1900,260)
@@ -301,13 +301,22 @@ def installed_wallpaper(wide=False):
                      for text,n in options if text.strip().lower()==label and n.get('enabled')=='true'),None)
         if item is None:
             capture('12-wallpaper-other-picker',.25)
-            assert not wide, 'Unrecognized wallpaper picker'
+            assert not wide and not record, 'Unrecognized wallpaper picker'
             print('Wallpaper picker requires manual confirmation on this image',flush=True)
             return
         x,y,r,b = map(int,re.findall(r'\d+',item.get('bounds')))
         sh('input','tap',(x+r)//2,(y+b)//2)
         time.sleep(2)
     assert applied(), 'Live wallpaper not installed'
+    if record:
+        # Some images leave the chooser above the launcher after applying.
+        sh('input','keyevent','HOME')
+        time.sleep(3)
+        sh('input','keyevent','HOME')
+        capture('launcher',2)
+        focus = sh('dumpsys','window')
+        assert any('mCurrentFocus=' in line and 'launcher' in line.lower() for line in focus.splitlines())
+        return
     def launcher(name):
         # The launcher can show its transition snapshot until the first frame
         # reaches SurfaceFlinger. Wait for actual photo pixels on this visit.
@@ -1104,10 +1113,94 @@ def play():
     find('Choose image or video')
     installed_wallpaper()
 
+def film_take(name, seconds, gesture):
+    dest = '/sdcard/' + name + '.mp4'
+    capture(name+'-before',.6)
+    with subprocess.Popen(['adb','shell','screenrecord','--size','864x1728','--bit-rate','11000000',
+                           '--time-limit',str(seconds),dest]) as video:
+        time.sleep(1.6)
+        gesture()
+        assert video.wait(timeout=seconds+12) == 0, name
+    adb('pull',dest,out/(name+'.mp4'))
+    capture(name+'-after',.2)
+    print('Recorded',name,(out/(name+'.mp4')).stat().st_size,flush=True)
+
+def film_size():
+    tap('Adjust size and opacity')
+    adjust_preview('Pet size',.86)
+    tap('Close')
+    time.sleep(.8)
+
+def film_drag():
+    film_size()
+    start_window()
+    def chase():
+        sh('input swipe 540 1055 815 630 870; sleep .26; input swipe 815 630 264 1410 1080; '
+           'sleep .3; input swipe 264 1410 748 1270 640; sleep .35; input swipe 748 1270 338 732 700; '
+           'sleep .25; input swipe 338 732 540 1055 630; sleep .45; input tap 540 1055')
+    film_take('desktop',12,chase)
+    # An underlying application remains usable while the pet stays on screen.
+    sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
+    time.sleep(2)
+    film_take('over-clock',11,chase)
+    sh('input','keyevent','HOME')
+    time.sleep(2)
+    film_take('drop',11,lambda: sh('input swipe 540 1055 200 760 1220; sleep .4; '
+                                  'input swipe 200 760 860 770 850; sleep .4; input swipe 860 770 540 1380 1100; '
+                                  'sleep .4; input swipe 540 1380 540 1055 550'))
+
+def film_wall():
+    film_size()
+    tap('Follow mode')
+    tap('Live wallpaper')
+    tap('Play scenes',True)
+    find('Reset',description_only=True)
+    tap('Moonlit pond')
+    time.sleep(1)
+    tap('Apply',description_only=True)
+    find('Moonlit pond · Fixed',True)
+    installed_wallpaper(record=True)
+    def on_home():
+        sh('input tap 253 750; sleep 1.3; input tap 787 1370; sleep 1.2; input tap 470 1040; '
+           'sleep 1.3; input swipe 840 980 240 820 1080; sleep .6; input swipe 237 920 864 1130 1000; '
+           'sleep .8; input tap 525 1090')
+    film_take('pond-home',15,on_home)
+    sh('am','start','-W','-n',pkg+'/.MainActivity')
+    tap('Play scenes',True)
+    tap('Flower garden')
+    time.sleep(1)
+    tap('Apply',description_only=True)
+    find('Flower garden · Fixed',True)
+    sh('input','keyevent','HOME')
+    time.sleep(3)
+    film_take('garden-home',15,on_home)
+
+def film_play():
+    film_size()
+    tap('Follow mode')
+    tap('Full screen')
+    find('Start automatic play')
+    def free_play():
+        sh('input swipe 313 1280 803 755 980; sleep .3; input swipe 803 755 244 980 1020; '
+           'sleep .2; input swipe 245 980 740 1420 880; sleep .3; input swipe 743 1420 472 890 910; '
+           'sleep .35; input tap 420 1120; input tap 420 1120; input tap 420 1120')
+    film_take('wand',12,free_play)
+    tap('Yarn ball')
+    film_take('yarn',12,free_play)
+    tap('Change scene, Flower garden')
+    tap('Red dot')
+    tap('Start automatic play')
+    film_take('laser',10,lambda: None)
+    tap('Call a friend')
+    film_take('duo',12,lambda: None)
+    tap('Change scene, Moonlit pond')
+    film_take('sunroom',10,lambda: None)
+
 try:
     time.sleep(3)
     cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow,
                  wallpaper=wallpaper, gallery=gallery, wardrobe=wardrobe, studio=studio)
+    cases.update({'film-drag':film_drag, 'film-wall':film_wall, 'film-play':film_play})
     cases[sys.argv[1]]()
 finally:
     if b'\tdevice' in adb('devices'):

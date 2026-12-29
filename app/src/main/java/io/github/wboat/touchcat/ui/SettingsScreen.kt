@@ -226,6 +226,7 @@ private fun SettingsHome(
     }
     val showWindow = settings.follow == FollowMode.WINDOW || scroll
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
         val rail = maxWidth >= 660.dp || maxWidth > maxHeight && maxHeight < 480.dp
         val showPreview = tab != Tab.SETTINGS && !(scroll && overlayEnabled)
         val split = rail && maxWidth >= 660.dp && showPreview
@@ -245,7 +246,7 @@ private fun SettingsHome(
                     }
                 },
             ) { insets ->
-                val available = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+                val available = viewportHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
                 val previewHeight = if (split) (available - 112.dp).coerceIn(144.dp, 320.dp)
                     else (available * .33f).coerceIn(144.dp, 216.dp)
                 val playground: @Composable () -> Unit = {
