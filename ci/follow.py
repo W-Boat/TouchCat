@@ -1196,6 +1196,30 @@ def film_play():
     tap('Change scene, Moonlit pond')
     film_take('sunroom',10,lambda: None)
 
+def film_tabs():
+    # The normal CI suite runs without Android animations. In this disposable
+    # AVD, record both normal and deliberately slowed transitions for inspection.
+    sh('wm','size','640x1280')
+    sh('wm','density','213')
+    sh('cmd','locale','set-app-locales',pkg,'--locales','zh-CN')
+    sh('settings','put','system','show_touches','1')
+    try:
+        for speed,name in [(1,'tabs'),(4,'tabs-slow')]:
+            sh('settings','put','global','animator_duration_scale',speed)
+            time.sleep(1)
+            restart_settings()
+            points = {title:find(title) for title in ('首页','外观','互动','设置')}
+            print('Animation scale',sh('settings','get','global','animator_duration_scale'),points,flush=True)
+            def change_pages():
+                for title in ('外观','互动','设置','首页'):
+                    sh('input','tap',*points[title])
+                    time.sleep(1.75 if speed == 1 else 2.8)
+            film_take(name,15 if speed == 1 else 20,change_pages,'640x1280')
+            find('跟随方式')
+    finally:
+        sh('settings','put','global','animator_duration_scale',0)
+        sh('settings','put','system','show_touches','0')
+
 def film_touch():
     # Keep the same dp layout but reduce the software GPU and encoder load.
     # The only touch marker in these takes is the Android system overlay.
@@ -1236,7 +1260,7 @@ try:
     cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow,
                  wallpaper=wallpaper, gallery=gallery, wardrobe=wardrobe, studio=studio)
     cases.update({'film-drag':film_drag, 'film-wall':film_wall, 'film-play':film_play,
-                  'film-touch':film_touch, 'film-chase':film_touch})
+                  'film-touch':film_touch, 'film-chase':film_touch, 'film-tabs':film_tabs})
     cases[sys.argv[1]]()
 finally:
     if b'\tdevice' in adb('devices'):

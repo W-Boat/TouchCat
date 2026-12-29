@@ -28,7 +28,9 @@ class ScrollFollowService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val outside by lazy { OutsidePress(this, scope) }
     // A slow provider serving a list of children must not hold up a click or a selection handle.
-    private val actions = Dispatchers.IO.limitedParallelism(1)
+    // Cancelling a coroutine cannot interrupt a blocking Binder lookup. Leave a
+    // second slot for the newest click or handle position while the old one exits.
+    private val actions = Dispatchers.IO.limitedParallelism(2)
     private val hints = Dispatchers.IO.limitedParallelism(1)
     private var subscription: Job? = null
     private var lookup: Job? = null
@@ -581,7 +583,7 @@ class ScrollFollowService : AccessibilityService() {
                             source()
                         } else null
                         try {
-                            if (!isActive || (node != null && !safe(node, pkg, window))) return@withContext null
+                            if (!valid() || (node != null && !safe(node, pkg, window))) return@withContext null
                             val value = read(node)
                             // A refresh for character geometry can replace the queried node.
                             if (node != null && !safe(node, pkg, window)) null else value

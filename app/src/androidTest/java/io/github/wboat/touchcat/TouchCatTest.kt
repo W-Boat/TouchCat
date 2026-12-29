@@ -165,6 +165,25 @@ class TouchCatTest {
         assertTrue(device.wait(Until.hasObject(By.text(context.getString(expected))), 6000))
     }
 
+    @Test fun rapidTabChangesLeaveOnlyTheLastPageInteractive() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val targets = listOf(R.string.settings_appearance, R.string.settings_play, R.string.nav_settings)
+                .map { id -> requireNotNull(device.wait(Until.findObject(By.text(context.getString(id))), 6000)).visibleCenter }
+            for (index in listOf(0, 1, 2, 1, 0, 2)) {
+                val p = targets[index]
+                assertTrue(device.click(p.x, p.y))
+            }
+            val permissions = By.text(context.getString(R.string.access_title))
+            assertTrue(device.wait(Until.hasObject(permissions), 6000))
+            assertTrue(device.wait(Until.gone(By.desc(context.getString(R.string.preview_description))), 6000))
+            assertFalse(device.hasObject(By.text(context.getString(R.string.settings_toy))))
+            assertFalse(device.hasObject(By.text(context.getString(R.string.settings_coat))))
+            device.pressBack()
+            assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.follow_mode))), 6000))
+            assertTrue(device.wait(Until.gone(permissions), 6000))
+        }
+    }
+
     @Test fun navigationReturnsToHomeAndKeepsTheSelectedSection() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             openTab(R.string.settings_play, R.string.settings_toy)

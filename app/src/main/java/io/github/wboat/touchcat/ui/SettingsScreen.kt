@@ -6,13 +6,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,11 +40,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -53,6 +59,8 @@ import io.github.wboat.touchcat.frameRateOptions
 import io.github.wboat.touchcat.access.AccessModel
 import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.engine.Animation
+import top.yukonga.miuix.kmp.anim.DecelerateEasing
+import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -167,7 +175,7 @@ internal fun SettingsScreen(
                     scrollConnected, openAccessibility, applyWallpaper, ::selectMedia, {
                         draftScene = settings.wallpaperScene.takeIf { it >= 0 } ?: settings.scene
                         page = Page.CROP
-                    }, testing, testEvents, tab, { tab = it }, lists[tab.ordinal], { next ->
+                    }, testing, testEvents, tab, { tab = it }, lists, { next ->
                         if (next == Page.PERMISSIONS) access.refresh()
                         page = next
                     }, preview)
@@ -189,9 +197,9 @@ private fun SettingsHome(
     selectWorld: () -> Unit,
     testing: Boolean,
     testEvents: (Boolean) -> Unit,
-    tab: Tab,
+    selectedTab: Tab,
     selectTab: (Tab) -> Unit,
-    listState: LazyListState,
+    lists: List<LazyListState>,
     navigate: (Page) -> Unit,
     preview: @Composable (Modifier, ((Animation?) -> Unit)?) -> Unit,
 ) {
@@ -228,37 +236,63 @@ private fun SettingsHome(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportHeight = maxHeight
         val rail = maxWidth >= 660.dp || maxWidth > maxHeight && maxHeight < 480.dp
-        val showPreview = tab != Tab.SETTINGS && !(scroll && overlayEnabled)
-        val split = rail && maxWidth >= 660.dp && showPreview
-        val title = stringResource(if (tab == Tab.HOME) R.string.app_name else tab.label)
+        val canSplit = maxWidth >= 660.dp
+        val direction = if (!rail && LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+        val title = stringResource(if (selectedTab == Tab.HOME) R.string.app_name else selectedTab.label)
         Row(Modifier.fillMaxSize()) {
             if (rail) NavigationRail(showDivider = false) {
-                for (item in Tab.entries) NavigationRailItem(selected = tab == item, onClick = { selectTab(item) },
+                for (item in Tab.entries) NavigationRailItem(selected = selectedTab == item, onClick = { selectTab(item) },
                     icon = item.icon, label = stringResource(item.label))
             }
             Scaffold(
                 modifier = Modifier.weight(1f),
-                topBar = { SmallTopAppBar(title = title) },
+                topBar = {
+                    Crossfade(title, animationSpec = tween(170), label = "Section title") {
+                        SmallTopAppBar(title = it)
+                    }
+                },
                 bottomBar = {
                     if (!rail) NavigationBar(showDivider = false) {
-                        for (item in Tab.entries) NavigationBarItem(selected = tab == item, onClick = { selectTab(item) },
+                        for (item in Tab.entries) NavigationBarItem(selected = selectedTab == item, onClick = { selectTab(item) },
                             icon = item.icon, label = stringResource(item.label))
                     }
                 },
             ) { insets ->
                 val available = viewportHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
-                val previewHeight = if (split) (available - 112.dp).coerceIn(144.dp, 320.dp)
-                    else (available * .33f).coerceIn(144.dp, 216.dp)
-                val playground: @Composable () -> Unit = {
-                    Playground(settings, onSettingsChange, shortcuts = tab == Tab.HOME, controls = tab != Tab.LOOKS) { onVisitorsChanged ->
-                        preview(Modifier.fillMaxWidth().height(previewHeight), onVisitorsChanged)
-                    }
-                }
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets),
+                AnimatedContent(
+                    targetState = selectedTab,
+                    modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).clipToBounds(),
                     contentAlignment = Alignment.TopCenter,
-                ) {
-                    Row(Modifier.widthIn(max = if (split) 1080.dp else 620.dp).fillMaxSize()) {
+                    transitionSpec = {
+                        val sign = if (targetState.ordinal > initialState.ordinal) direction else -direction
+                        val enter = if (rail) {
+                            slideInVertically(folmeSpring(.93f, .34f)) { sign * it / 5 }
+                        } else {
+                            slideInHorizontally(folmeSpring(.93f, .34f)) { sign * it / 5 }
+                        }
+                        val exit = if (rail) {
+                            slideOutVertically(tween(145)) { -sign * it / 9 }
+                        } else {
+                            slideOutHorizontally(tween(145)) { -sign * it / 9 }
+                        }
+                        (enter + fadeIn(tween(190, 32, DecelerateEasing()))) togetherWith
+                            (exit + fadeOut(tween(125)))
+                    },
+                    label = "Section navigation",
+                ) { tab ->
+                    // Both pages exist during the transition. Each keeps its own scroll owner.
+                    val listState = lists[tab.ordinal]
+                    val showPreview = tab != Tab.SETTINGS && !(scroll && overlayEnabled)
+                    val split = canSplit && showPreview
+                    val previewHeight = if (split) (available - 112.dp).coerceIn(144.dp, 320.dp)
+                        else (available * .33f).coerceIn(144.dp, 216.dp)
+                    val playground: @Composable () -> Unit = {
+                        Playground(settings, onSettingsChange, shortcuts = tab == Tab.HOME, controls = tab != Tab.LOOKS) { onVisitorsChanged ->
+                            preview(Modifier.fillMaxWidth().height(previewHeight), onVisitorsChanged)
+                        }
+                    }
+                    val semantics = if (tab == selectedTab) Modifier else Modifier.clearAndSetSemantics { }
+                    Row(Modifier.widthIn(max = if (split) 1080.dp else 620.dp).fillMaxSize().then(semantics)) {
                         if (split) {
                             Column(
                                 modifier = Modifier.weight(0.44f)
