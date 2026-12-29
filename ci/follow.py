@@ -1113,10 +1113,10 @@ def play():
     find('Choose image or video')
     installed_wallpaper()
 
-def film_take(name, seconds, gesture):
+def film_take(name, seconds, gesture, size='864x1728'):
     dest = '/sdcard/' + name + '.mp4'
     capture(name+'-before',.6)
-    with subprocess.Popen(['adb','shell','screenrecord','--size','864x1728','--bit-rate','11000000',
+    with subprocess.Popen(['adb','shell','screenrecord','--size',size,'--bit-rate','11000000',
                            '--time-limit',str(seconds),dest]) as video:
         time.sleep(1.6)
         gesture()
@@ -1196,11 +1196,47 @@ def film_play():
     tap('Change scene, Moonlit pond')
     film_take('sunroom',10,lambda: None)
 
+def film_touch():
+    # Keep the same dp layout but reduce the software GPU and encoder load.
+    # The only touch marker in these takes is the Android system overlay.
+    film_size()
+    tap('Play')
+    tap('Invitations',True)
+    tap('Manual')
+    find('Manual')
+    time.sleep(1)
+    sh('wm','size','640x1280')
+    sh('wm','density','213')
+    sh('settings','put','system','show_touches','1')
+    time.sleep(4)
+    restart_settings()
+    def gesture():
+        sh('input swipe 320 624 470 385 1530; sleep .23; input swipe 470 385 148 799 2020; '
+           'sleep .19; input swipe 148 799 487 765 1430; sleep .20; input swipe 487 765 320 624 960')
+    try:
+        if sys.argv[1] == 'film-touch':
+            start_window()
+            film_take('grip',14,gesture,'640x1280')
+            sh('am','start','-W','-a','android.intent.action.SHOW_ALARMS')
+            time.sleep(3)
+            film_take('clock',14,gesture,'640x1280')
+        else:
+            tap('Follow mode')
+            tap('Full screen')
+            find('Start automatic play')
+            film_take('spring',14,gesture,'640x1280')
+            tap('Yarn ball')
+            film_take('throw',12,lambda: sh('input swipe 125 735 472 532 720; sleep 1.5; '
+                      'input swipe 425 661 131 783 820; sleep 1; input swipe 315 800 379 420 610'),'640x1280')
+    finally:
+        sh('settings','put','system','show_touches','0')
+
 try:
     time.sleep(3)
     cases = dict(play=play, recovery=recovery, boot=boot, follow=follow, live=follow, visits=follow,
                  wallpaper=wallpaper, gallery=gallery, wardrobe=wardrobe, studio=studio)
-    cases.update({'film-drag':film_drag, 'film-wall':film_wall, 'film-play':film_play})
+    cases.update({'film-drag':film_drag, 'film-wall':film_wall, 'film-play':film_play,
+                  'film-touch':film_touch, 'film-chase':film_touch})
     cases[sys.argv[1]]()
 finally:
     if b'\tdevice' in adb('devices'):

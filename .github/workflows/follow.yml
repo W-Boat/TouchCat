@@ -7,7 +7,7 @@ on:
         required: true
       scope:
         type: choice
-        options: [full, live, upgrade, follow, play, visits, lifecycle, recovery, boot, wallpaper, gallery, wardrobe, studio, editor, film, film-drag, film-wall, film-play]
+        options: [full, live, upgrade, follow, play, visits, lifecycle, recovery, boot, wallpaper, gallery, wardrobe, studio, editor, film, film-drag, film-wall, film-play, film-touch, film-chase]
 permissions:
   actions: read
   contents: read
