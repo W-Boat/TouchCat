@@ -1,6 +1,75 @@
 # TouchCat 验证记录
 
-## 1.0.0 · 四种模式跟随、照片工坊和穿戴
+## 1.0.0 · 抓取、折返和四栏导航
+
+[GitHub Actions 主构建 `55732e3`](https://github.com/W-Boat/TouchCat/actions/runs/52447213067) 的 7 个任务均通过。[签名任务](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/job/162245543068)生成的 [APK 和校验文件](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18114256830)对应同一份应用代码。下方的签名版专项另计。
+
+| 核验项 | 结果 |
+| --- | --- |
+| 应用 | `io.github.wboat.touchcat` · 1.0.0（10） · 15,148,752 字节。清单未申请网络权限 |
+| APK SHA-256 | `37cf973edbe6546f517b92c7f3aba19565b3ec717519c59b06e448a696f444bb`，与随包校验文件一致 |
+| 证书 SHA-256 | `db5bc5a154c6cdc26cc9b522798015ce30654f1f000e41980b43150b37ca34fa`，与 0.7.1 一致 |
+| 内容 | ZIP 完整。arm64-v8a 和 x86_64 各 3 个原生库，ZIP 偏移和 ELF 段对齐均满足 16 KB 要求。已核对 23 条拟音、8 份许可、离线工坊页面和脚本 |
+| [原生回归](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/job/162244276465) | 3 组 CTest 通过。另有 19 项长测工具模拟用例通过，与实际持续运行时长分开统计 |
+| [单元测试和 Lint](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18113712797) | 114 项单元测试全部通过，0 跳过。Lint 有 20 条警告、1 条提示，0 错误 |
+
+### 折返要等几步
+
+旧版把持续拖动交给追逐动作。猫快碰到目标时会留出伸爪距离，反向短划要越过这段距离，身体才会转向。后台还在画下一帧时，屏幕上的猫也要等它画完。
+
+新版在[按下时](../app/src/main/java/io/github/wboat/touchcat/engine/Animation.kt)记录手指与宠物的相对位置。按住身体拖动时保留偏移，松手后以落点为准。划过空地时，[控制器](../app/src/main/cpp/catcursor/cat_controller.h)分别计算身体位移和转身，毛线球与其他物理玩具仍按各自的规则运动。屏幕刷新时可用[最新触点](../app/src/main/java/io/github/wboat/touchcat/engine/LiveDrag.kt)移动已有画面和触摸区域，不重复播放声音或把移动算成新的绘制帧。只有速度和方向连续稳定的近期触点会外推，最多 5 毫秒且不超过 6 dp。折返、抬手和无障碍估算不外推。
+
+在 600 × 900 dp 的场地上，目标从 (300, 482) 沿单轴以 600 dp/s 移动 120 dp 后原路返回。下表从目标折返算起，记录脚底锚点首次反向超过 2 dp 的更新步数。直接移动和注入位置后同时滚动得到相同结果。旧版为 `4ab7c51`，新版为 `55732e3`。
+
+| 引擎更新频率 | 横向，旧 → 新 | 纵向，旧 → 新 |
+| --- | ---: | ---: |
+| 60 Hz | 6 → 1 | 4 → 1 |
+| 120 Hz | 15 → 1 | 7 → 1 |
+| 165 Hz | 21 → 1 | 10 → 1 |
+
+120 Hz 下按绝对误差从小到大排序，48 个样本中的第 25 个，横向从 36.60 降到 0.71 dp，纵向从 18.19 降到 0.71 dp。[引擎回归](../native-tests/tests.cpp)覆盖 30、60、120、165 Hz 及偏心抓取、落点和取消。[显示侧回归](../app/src/test/java/io/github/wboat/touchcat/engine/LiveDragTest.kt)单独检查触点更新。回放不含系统事件传递、无障碍查询和屏幕合成，不能换算成真机触控延迟。
+
+### 导航与设备验收
+
+[四栏导航](../app/src/main/java/io/github/wboat/touchcat/ui/SettingsScreen.kt)使用 Miuix 0.9.4。竖屏按栏目方向左右切换，侧栏模式改为上下切换。导航本身固定，标题淡换。列表位置分别保存，回到上层时恢复原栏目。常规设备测试关闭系统动画，另在 Android 15 的签名包上开启动画，分别按正常时长和四倍时长录制[首页、外观、互动、设置、返回首页](https://github.com/W-Boat/TouchCat/actions/runs/52447702174/artifacts/18114421195)。
+
+[签名版连点与横屏实录](https://github.com/W-Boat/TouchCat/actions/runs/52449370017/artifacts/18114687433)使用 `c934e94` 的[验收脚本](../ci/follow.py#L1199-L1239)安装 `55732e3` 的包。系统动画时长调到四倍后，连续点击「外观 → 互动 → 设置 → 互动 → 外观 → 设置」，中途不等待动画结束。最后一屏能看到「权限管理」，按系统返回键后重新看到首页的「跟随方式」。旋转到 1280 × 640 后，四个导航项位于左侧同一列。逐段回看录像，前三次切换时新页从下方滑入，从设置回首页时从上方滑入。
+
+调试包三种系统共通过 49 次设备用例。每种系统均验证[连续切换六次、返回首页、重建活动和进入子页后返回](../app/src/androidTest/java/io/github/wboat/touchcat/TouchCatTest.kt)，也检查了预览、声音、权限、悬浮窗、伙伴和壁纸。Android 15 另有一项 Shizuku 验收。
+
+| 系统与实拍 | 通过次数 | 原生混合动作，中位 / P95 毫秒 | 预览拖动窗口，中位 / P95 毫秒 |
+| --- | ---: | ---: | ---: |
+| [Android 9](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18113259042) | 16 | 2.414 / 3.630 | 127.218 / 163.766 |
+| [Android 15](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18113967978) | 17 | 1.782 / 2.120 | 121.908 / 150.182 |
+| [Android 17](https://github.com/W-Boat/TouchCat/actions/runs/52447213067/artifacts/18114092798) | 16 | 2.003 / 2.317 | 136.033 / 166.832 |
+
+每组原生混合动作采样 149 帧。窗口使用关闭省电模式时的 `FrameMetrics.TOTAL_DURATION`。共享模拟器采用软件图形后端，有明显慢帧。两列计时覆盖范围不同，均不能代表手机的持续帧率。
+
+### 签名版全屏与桌面
+
+Android 15 的[全屏与壁纸专项](https://github.com/W-Boat/TouchCat/actions/runs/52449051467/artifacts/18115091894)使用 `55732e3`，通过。全屏点击 (412, 720) 后，指针区域内有 913 个深色像素和 501 个白色像素，超过 260 和 70 的判定门槛。截图可见三花和两位伙伴。随后切换毛线球与羽毛，启动并中断自动逗猫，换宠物、播放动作、暂停并旋转 45 度。
+
+脚本把全屏花园截图作为自选图片，裁剪后通过 Android 壁纸选择器设到主屏幕。首次回桌面和切回「拖动悬浮宠物」后，取样区分别有 528,280 和 550,370 个像素符合草地颜色，均超过 120,000。两次都核实了系统当前壁纸组件。图中的全屏按钮来自选用的截图。
+
+另有 `314cb0d` 的[桌面壁纸、手拖悬浮和全屏录屏](https://github.com/W-Boat/TouchCat/actions/runs/52445055261)、[悬浮触点特写](https://github.com/W-Boat/TouchCat/actions/runs/52446168408)和[逗猫棒与甩球特写](https://github.com/W-Boat/TouchCat/actions/runs/52446179587)。这些镜头用于演示玩法。时钟画面录的是手动拖动悬浮宠物，跨应用自动跟随另行测试。从该版到 `55732e3`，应用目录内的变更限于四栏切换、导航测试和跨应用无障碍服务。
+
+### 跨应用专项复测
+
+无障碍查询允许两个操作并行，给最新点击或拖选预留机会。返回后仍校验窗口、应用、敏感字段和 850 毫秒时效。专项沿用[原有位置和像素判据](../ci/follow-fixture/CheckMotion.java)，未放宽容差。
+
+| Android 15 签名版 `55732e3` | 结果 |
+| --- | --- |
+| [多宠阅读器](https://github.com/W-Boat/TouchCat/actions/runs/52447722208/artifacts/18113597810) | 通过。选区右缘从 390 移到 851 像素，球心从 382 移到 857 像素。释放后匹配像素 168，低于上限 400 |
+| [单宠首次](https://github.com/W-Boat/TouchCat/actions/runs/52447708495/artifacts/18114111748) | 未通过。球心从 383 移到 857 像素，释放后匹配数为零。点击阅读器上方 (820, 250) 后猫仍在 (829, 764)，下方按钮能跟随。重启并开启诊断后，三次均未捕获上方按钮的绿色标记 |
+| [单宠复测](https://github.com/W-Boat/TouchCat/actions/runs/52448649428/artifacts/18114871585) | 未通过。阅读器两个按钮、拖选、释放和双向滚动均符合位置要求。球心从 382 移到 611 像素。系统时钟标签已选中，猫仍在 (336, 1595)。秒表、启动键、切回阅读器、勾选和虚拟列表坐标符合要求，诊断标记仍未捕获 |
+
+两轮云端脚本都在诊断标记处中断。下载截图后，另用原 Java 检查器复核，首个失败点分别为阅读器上方按钮和系统时钟标签。仅凭截图不能确定事件是否已送达服务。跨应用跟随仍标为 Beta。悬浮宠物的手动拖动、全屏互动和桌面转发的壁纸触点走独立输入路径。
+
+同一专项在 `314cb0d` 上也有波动。单宠[首次通过](https://github.com/W-Boat/TouchCat/actions/runs/52445059797)，[复测](https://github.com/W-Boat/TouchCat/actions/runs/52445895208)漏跟上方按钮。多宠[首次](https://github.com/W-Boat/TouchCat/actions/runs/52445900877)和[复测](https://github.com/W-Boat/TouchCat/actions/runs/52446672053)均在系统选区扩大后未捕获毛线球。新版多宠结果仅代表本次通过。
+
+实体机高刷新率、厂商后台限制和 8、24、72 小时运行尚未实测。照片工坊上轮 Chelsea 样例的侧脸有轻微横向拉伸，本轮没有重新验证该项。
+
+## 1.0.0 · 早期四种模式跟随、照片工坊和穿戴
 
 [构建 `9c90fbc`](https://github.com/W-Boat/TouchCat/actions/runs/52358074563)由 GitHub Actions 打包和签名。以下数据取自[签名日志](https://github.com/W-Boat/TouchCat/actions/runs/52358074563/job/161943655232)和[下载的安装包](https://github.com/W-Boat/TouchCat/actions/runs/52358074563/artifacts/18075093566)。
 
