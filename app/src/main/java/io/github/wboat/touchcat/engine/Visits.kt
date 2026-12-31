@@ -22,11 +22,17 @@ internal class Visits(private val width: Float, private val height: Float, priva
         var size = 0f
         var opacity = 0f
         var clip = RUN
+        var clipSince = 0L
         var leaveAt = Long.MAX_VALUE
         val departing get() = leaveAt != Long.MAX_VALUE
         var calling = 0L
         var answered = false
         var relayed = false
+        var tucked = false
+        var moving = false
+        var speed = 0f
+        var lastStep = 0L
+        var lastRun = 0L
     }
 
     val guests = ArrayList<Guest>(4)
@@ -71,7 +77,7 @@ internal class Visits(private val width: Float, private val height: Float, priva
         lastCall = now - 1000L
     }
 
-    private fun invite(now: Long, opts: VisitSettings, caller: Int, hostX: Float, hostY: Float) {
+    private fun invite(now: Long, opts: VisitSettings, caller: Int) {
         if (guests.size >= opts.limit || now - lastCall < 950L) return
         val id = if (guests.isEmpty() && opts.preferred in 0 until COAT_COUNT && opts.preferred != host) opts.preferred else {
             // Give cats, dogs and smaller families equal chances, regardless of coat count.
@@ -82,11 +88,7 @@ internal class Visits(private val width: Float, private val height: Float, priva
         if (guests.isEmpty()) groupStart = now
         newest = now
         lastCall = now
-        val visitor = Guest(id, now + 480L, caller)
-        val left = if (guests.size % 2 == 0) hostX > width / 2 else hostX <= width / 2
-        visitor.x = if (left) -20f else width + 20f
-        visitor.y = (hostY + if (guests.size < 2) -28f else 36f).coerceIn(0f, height)
-        guests.add(visitor)
+        guests.add(Guest(id, now + 480L, caller))
     }
 
     fun tick(now: Long, coat: Int, opts: VisitSettings, request: Long, hostX: Float, hostY: Float,
@@ -147,7 +149,7 @@ internal class Visits(private val width: Float, private val height: Float, priva
             (idle && guests.isEmpty() && now >= nextVisit))
         if (!leave && (manual || natural) && now - lastCall >= 950L) {
             hostCalls = !called
-            if (guests.size < opts.limit) invite(now, opts, -1, hostX, hostY)
+            if (guests.size < opts.limit) invite(now, opts, -1)
             else {
                 // At capacity an explicit call gets an answer, without spawning a fifth guest.
                 lastCall = now
@@ -156,7 +158,10 @@ internal class Visits(private val width: Float, private val height: Float, priva
         }
         if (guests.isEmpty()) return
         val base = min(142f * scale, min(width * .55f, height * .94f))
-        val distance = min(base * .62f, width * .27f)
+        val pad = base * .24f
+        val distance = min(base * .66f, width * .27f)
+        val middle = hostX.coerceIn(pad + distance, width - pad - distance)
+        val gap = base * .56f
         val active = guests.indexOfLast { !it.departing } + 1
         var relay = -1
         for (i in guests.indices) {
@@ -182,67 +187,101 @@ internal class Visits(private val width: Float, private val height: Float, priva
             val join = (age / 280f).coerceIn(0f, 1f)
             g.opacity = if (departing) min(g.opacity, 1f - ((now - g.leaveAt) / 900f).coerceIn(0f, 1f)) else join
             g.size = base * (if (secondRow) .85f else 1f)
-            val pad = g.size * .23f
-            val time = age * .001f
             val chasing = !departing && toyX != null && toyY != null && i == ((now - groupStart) / 2400L % active).toInt()
             val side = if (i % 2 == 0) -1f else 1f
-            // Take turns chasing the toy, gather around the host, then curl up.
-            val roaming = !idle || time in 2f..10f || time % 33f in 24f..32f
-            val mood = if (roaming) sin(time * 1.35f + i * 1.9f) else 0f
-            var x = if (chasing) toyX else hostX + side * distance * (1f + .30f * mood)
-            var y = if (chasing) toyY else hostY + base * ((if (secondRow) .35f else -.20f) + .17f * mood)
-            // If a wall blocks both spots on one side, move those guests across the host.
-            if (!chasing && (x < pad || x > width - pad)) {
-                x = hostX - side * distance * (if (secondRow) 1.55f else .84f)
-                y += if (hostY < height / 2) base * .32f else -base * .32f
-            }
-            for (j in 0 until i) {
-                val other = guests[j]
-                val dx = x - other.x
-                val dy = y - other.y
-                val d = hypot(dx, dy)
-                if (d < base * .39f) {
-                    x += (if (dx >= 0) 1 else -1) * (base * .39f - d) * .8f
-                    y += (if (dy >= 0) 1 else -1) * (base * .39f - d) * .6f
-                }
-            }
-            x = x.coerceIn(pad, width - pad)
-            y = y.coerceIn(pad, height - pad)
+            // Layout is relative to the host, never another guest's moving feet. At a wall,
+            // spread the near column vertically. Only a blocked corner needs the middle slot.
+            var x = middle + side * distance
+            val spread = (distance - abs(x - hostX)).coerceAtLeast(0f) * .72f
+            val top = hostY - base * .22f
+            var y = if (secondRow) (top + gap + spread).coerceIn(pad + gap, height - pad)
+                else (top - spread).coerceIn(pad, height - pad - gap)
             if (departing) {
                 x = if (g.x < width * .5f) -base else width + base
                 y = g.y
+            } else if (chasing) {
+                x = toyX.coerceIn(pad, width - pad)
+                y = toyY.coerceIn(pad, height - pad)
+            } else {
+                g.tucked = hypot(x - hostX, y - hostY) < base * (if (g.tucked) .54f else .44f)
+                if (g.tucked) x = (hostX + middle - side * distance) * .5f
             }
-            val dx = x - g.x
-            val dy = y - g.y
-            val d = hypot(dx, dy)
-            val step = min(d, dt * min(12f * d, if (age < 1300L || departing) width * 1.8f else 215f * scale))
-            val moving = d > 3f
-            if (d > .01f) { g.x += dx / d * step; g.y += dy / d * step }
-            val face = if (moving) atan2(dx, dy * 1.8f) else atan2(hostX - g.x, (hostY - g.y).coerceAtLeast(22f))
-            val turn = atan2(sin(face - g.yaw), cos(face - g.yaw))
-            g.yaw += turn * min(1f, 14f * dt)
-            val callAge = now - g.calling
-            val clip = when {
-                departing -> RUN
-                g.calling != 0L && callAge in 0L..620L -> CALL
-                chasing && d < 14f -> PAW
-                d > 34f -> RUN
-                moving -> WALK
-                idle && (time % 33f) in 15f..23f -> SLEEP
-                else -> SIT
+            if (g.lastStep == 0L) {
+                val left = x < width / 2
+                // Fade in within a short run of the assigned slot on wide screens.
+                val approach = g.size * 1.55f
+                g.x = if (left) maxOf(-20f, x - approach) else min(width + 20f, x + approach)
+                g.y = y
+                g.yaw = if (left) HALF_PI else -HALF_PI
+                g.lastStep = now
             }
-            if (g.clip != clip) { g.clip = clip; g.phase = 0f }
-            g.phase = when (clip) {
-                CALL -> callAge / 630f
-                RUN, WALK -> (g.phase + step / (if (clip == RUN) 64f else 35f) / scale) % 1f
-                PAW -> (g.phase + dt * 1.5f) % 1f
-                else -> (g.phase + dt * .47f) % 1f
-            }
+            g.follow(x, y, hostX, hostY, now, dt, chasing, idle)
         }
-        if (relay >= 0) invite(now, opts, relay, guests[relay].x, guests[relay].y)
+        if (relay >= 0) invite(now, opts, relay)
+    }
+
+    private fun Guest.follow(tx: Float, ty: Float, hostX: Float, hostY: Float, now: Long, dt: Float,
+        chasing: Boolean, idle: Boolean) {
+        val dx = tx - x
+        val dy = ty - y
+        val d = hypot(dx, dy)
+        val unit = size / 142f
+        // Finish a step before sitting. Ignore minor shifts of a settled target and
+        // keep the current gait through a brief pause or reversal.
+        val recent = now - lastStep < 180L
+        moving = d > unit * (if (moving) .75f else if (recent) 3.5f else 6f)
+        val face = when {
+            moving && d > 5f * unit -> atan2(dx, dy * 1.8f)
+            moving || recent || chasing -> yaw
+            else -> atan2(hostX - x, (hostY - y).coerceAtLeast(22f * unit))
+        }
+        val turn = atan2(sin(face - yaw), cos(face - yaw))
+        val limit = 5.5f * dt
+        val rotation = if (moving || abs(turn) > .035f) (turn * min(1f, 10f * dt)).coerceIn(-limit, limit) else 0f
+        yaw += rotation
+
+        // Turn before reversing. The old direction must not carry the feet backwards
+        // through a switchback or make a sleeping guest slide away at a sprint.
+        val cruise = maxOf(330f * unit, min(560f, d * 1.45f))
+        val aligned = cos(turn).coerceAtLeast(0f)
+        speed = if (moving) minOf(speed + 1900f * dt, 10f * d, cruise * aligned) else 0f
+        val step = min(d, dt * speed)
+        if (moving) {
+            x += dx / d * step
+            y += dy / d * step
+            lastStep = now
+            if (d > unit * (if (clip == RUN) 14f else 26f)) lastRun = now
+        }
+        val callAge = now - calling
+        val next = when {
+            departing -> RUN
+            calling != 0L && callAge in 0L..620L && d < 12f * unit -> CALL
+            chasing && d < (if (clip == PAW) 18f else 9f) * unit -> PAW
+            now - lastRun < 100L && (clip != WALK || now - clipSince >= 150L) -> RUN
+            moving || recent -> WALK
+            (idle || clip == SLEEP) && (now - arrival) % 33000L in 15000L..23000L -> SLEEP
+            else -> SIT
+        }
+        if (clip != next) {
+            if (next !in WALK..RUN || clip !in WALK..RUN) phase = 0f
+            clip = next
+            clipSince = now
+        }
+        // The rig is authored at 160 units, rendered at .84 scale. Bound cadence
+        // independently of screen width, including entrance on a large tablet.
+        val stride = maxOf(step, abs(rotation) * 12f * unit)
+        phase = when (clip) {
+            CALL -> callAge / 630f
+            RUN -> (phase + min(3.5f * dt, stride / (size * .525f))) % 1f
+            WALK -> (phase + min(2.6f * dt, stride / (size * .21f))) % 1f
+            PAW -> (phase + dt / .52f) % 1f
+            SLEEP -> (phase + dt / 3.6f) % 1f
+            else -> (phase + dt / 4f) % 1f
+        }
     }
 
     private companion object {
+        const val HALF_PI = 1.5707964f
         fun family(coat: Int) = when (coat) { in 0..9 -> 0; in 10..13 -> 1; else -> coat }
         const val WALK = 1
         const val RUN = 2

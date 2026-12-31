@@ -29,6 +29,7 @@ internal class LiveDrag(private val width: Float, private val height: Float) {
         private set
     val active get() = moving && !ending
     val needsOffset get() = grabbed && !moving
+    val carryingPet get() = grabbed && active
 
     fun reset() {
         revision++

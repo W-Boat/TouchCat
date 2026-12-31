@@ -172,6 +172,7 @@ public:
     void pointerMove(double x, double y, double nowMs) {
         if (!std::isfinite(x) || !std::isfinite(y)) return;
         guide_.reset();
+        planted_ = false;
         x = clamp(x, 0.0, PA_);
         y = clamp(y, 0.0, Uq_);
         double dist = std::hypot(x - RA_.x, y - RA_.y);
@@ -220,6 +221,7 @@ public:
     // Keep the actual finger for yaw, gesture history and paws. A guided body
     // has a separate destination so reversing doesn't cross two paw lengths.
     void guideBody(double x, double y, bool held, bool indirect) {
+        planted_ = false;
         guide_ = Guide{wq(x), Bq(y), held, indirect};
     }
 
@@ -229,14 +231,14 @@ public:
         guide_.reset();
         if (isTrick(pA_.name)) return;
         if (target.held) t_ = {target.x, target.z};
-        else if (std::hypot(toScrX(t_.x - target.x), toScrY(t_.z - target.z)) > 8.0) return;
-        // At rest the old controller expects a pointer one paw length ahead.
-        // Rebase it at the drop location, including a move and up in one batch.
-        C_ = {t_.x + oA_ * std::sin(q_), t_.z + oA_ * std::cos(q_)};
-        RA_.x = clamp(toScrX(C_.x), 0.0, PA_);
-        RA_.y = clamp(toScrY(C_.z), 0.0, Uq_);
+        else if (!target.indirect && std::hypot(toScrX(t_.x - target.x), toScrY(t_.z - target.z)) > 8.0) return;
+        // A drop fixes the feet. Turn the virtual pointer with the body during
+        // the subsequent idle turn, until a real pointer takes over again.
+        planted_ = true;
+        l_ = {};
+        alignRestPointer();
         RA_.hist.clear();
-        Sq_ = {RA_.x, RA_.y};
+        hasPrevPtr_ = false;
         g_ = q_;
         V_ = L_ = EA_ = 0.0;
         P_ = false;
@@ -876,7 +878,8 @@ public:
             l_.x = l_.z = 0.0;
             V_ *= std::exp(-dt / 0.05);
         }
-        C_ = aA;
+        if (planted_) alignRestPointer();
+        else C_ = aA;
 
         double cx = std::cos(q_), sx = std::sin(q_);
         double TA = std::hypot(sx, cx * 0.72);
@@ -1714,6 +1717,13 @@ private:
         return bestU;
     }
 
+    void alignRestPointer() {
+        C_ = {t_.x + oA_ * std::sin(q_), t_.z + oA_ * std::cos(q_)};
+        RA_.x = clamp(toScrX(C_.x), 0.0, PA_);
+        RA_.y = clamp(toScrY(C_.z), 0.0, Uq_);
+        Sq_ = {RA_.x, RA_.y};
+    }
+
     bool guiding() const {
         return guide_ && !isTrick(pA_.name) && (guide_->held || eV_ < .05);
     }
@@ -1746,7 +1756,7 @@ private:
         q_ = CatPose::wrap(q_ + V_ * dt);
 
         // A guide integrates the latest position once, after all steering substeps.
-        if (guided) return;
+        if (guided || planted_) return;
         double aA = t_.x, MA = t_.z;
         if (Z_.active) {
             double x = target.x - oA_ * std::sin(q_) - t_.x;
@@ -2100,6 +2110,7 @@ private:
     double dragUntil_ = -1e9;
     struct Guide { double x, z; bool held, indirect; };
     std::optional<Guide> guide_;
+    bool planted_ = false;
     double L_ = 0.0, EA_ = 0.0;
     bool P_ = false;
     struct { bool active = false; double to = 0, w = 0; } Z_;

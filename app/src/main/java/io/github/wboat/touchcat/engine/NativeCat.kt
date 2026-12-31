@@ -19,7 +19,8 @@ internal object NativeCat {
     external fun customize(handle: Long, style: IntArray, proportions: FloatArray, motion: FloatArray,
         play: IntArray, lowPower: Boolean, indirect: Boolean)
     external fun call(handle: Long)
-    external fun guest(handle: Long, coat: Int, clip: Int, phase: Float, yaw: Float, target: Bitmap)
+    external fun guest(handle: Long, coat: Int, clip: Int, phase: Float, yaw: Float, target: Bitmap,
+        index: Int, arrival: Long, nowMs: Long)
     external fun preview(handle: Long, clip: Int, angle: Float, playing: Boolean, seek: Float)
 
     fun applySettings(handle: Long, s: CatSettings, restricted: Boolean) {

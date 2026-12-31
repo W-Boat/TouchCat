@@ -202,6 +202,39 @@ void checkGuidedDrag() {
     check(std::abs(cancel[0] + 30) < 1 && std::abs(cancel[1]) < 1, "Cancel moved the pet to zero");
 }
 
+void checkRestAfterGuide() {
+    for (int hz : {30, 60, 144}) for (bool scroll : {false, true}) for (int dir : {-1, 1, -2, 2}) {
+        cat::CatController pet(460, 350, .78);
+        pet.setBounds(960, 640);
+        const double dt = 1. / hz;
+        double x = 0, y = 0;
+        for (int i = 0; i <= hz; ++i) {
+            const double now = 1000. + 1000. * i / hz;
+            x = 480 + (std::abs(dir) == 1 ? dir * 240. * i / hz : 0.);
+            y = 320 + (std::abs(dir) == 2 ? dir * 90. * i / hz : 0.);
+            pet.dragTo(x, y, now);
+            pet.guideBody(x, y + (scroll ? 0 : 32), !scroll, scroll);
+            if (scroll) pet.scroll(0, 12, now);
+            pet.update(dt, now);
+        }
+        if (!scroll) pet.releaseGuide();
+        bool rested = false, answered = false;
+        for (int i = 1; i <= 8 * hz; ++i) {
+            if (i == hz * 2) pet.meow();
+            const auto& f = pet.update(dt, 2000. + 1000. * i / hz);
+            check(std::hypot(f.x - x, f.y - y - (scroll ? 0 : 32)) < .5, "Rest turn moved a dropped pet");
+            const std::string_view state = f.state;
+            answered |= state == "meow";
+            rested |= state == "sit" || state == "sleep";
+        }
+        check(answered && rested, "Fixing the feet stopped calls or rest");
+        pet.press(cat::PawSide::Both, 120, 120, 10010);
+        for (int i = 1; i <= hz; ++i) pet.update(dt, 10010. + 1000. * i / hz);
+        const auto& resumed = pet.update(dt, 11010 + dt * 1000.);
+        check(std::hypot(resumed.x - x, resumed.y - y) > 80, "Next pointer could not move a dropped pet");
+    }
+}
+
 void checkEngine() {
     Engine engine(400, 600);
     engine.configure(1, 100, 2, false);
@@ -395,6 +428,31 @@ void checkWardrobe() {
     }
 }
 
+void checkGuestTransitions() {
+    constexpr int side = 160;
+    std::vector<uint8_t> pixels(side * side * 4);
+    const Sprite out{pixels.data(), side, side * 4};
+    Engine scene(960, 640);
+    auto render = [&](int slot, int arrival, int ms, cat::ClipId clip, int coat = 14) {
+        scene.guest(coat, static_cast<int>(clip), .37f, .54f, out, slot, arrival, ms);
+        return pixels;
+    };
+    using enum cat::ClipId;
+    const auto walk = render(0, 50, 1000, Walk);
+    const auto sit = render(1, 60, 1000, Sit);
+    const auto sleep = render(2, 70, 1000, Sleep);
+    check(walk != sit && sit != sleep, "Visitor reference poses missing");
+    check(render(0, 50, 1016, Sit) == walk, "Jumped into sit on the first frame");
+    const auto middle = render(0, 50, 1116, Sit);
+    check(middle != walk && middle != sit, "Missing intermediate visitor pose");
+    check(render(1, 60, 1116, Sleep) == sit, "Visitor slots shared transition history");
+    check(render(0, 50, 1130, Run) == middle, "Interrupted sit snapped back to its clip");
+    check(render(1, 60, 1516, Sleep) == sleep, "Visitor did not finish lying down");
+    check(render(0, 250, 1530, Sleep) == sleep, "Reused pose on a new visit by the same coat");
+    const auto other = render(3, 40, 1550, Walk, 2);
+    check(render(0, 250, 1550, Walk, 2) == other, "Reused pose after switching coat");
+}
+
 void checkPhotoCoats() {
     constexpr int side = 280;
     std::vector<uint8_t> pixels(side*side*4), guest(pixels.size()), toy(pixels.size());
@@ -403,7 +461,7 @@ void checkPhotoCoats() {
     for (auto* e : {&host, &second}) { e->configure(2,100,0,true); e->preview(3,0,false,.38); }
     auto frame = [&](Engine& e){ e.frame(1500,.016,out,toyOut); return pixels; };
     const auto base = frame(host);
-    host.guest(2,3,.38f,0,other);
+    host.guest(2,3,.38f,0,other,0,1000,1500);
     const auto visitor = guest;
     std::vector<uint8_t> file(cat::PhotoCoat::Bytes);
     constexpr uint8_t header[] = {'C','A','T','U','V','1','0','1',128,1,0,1,44,219,186,251,187,52};
@@ -415,7 +473,7 @@ void checkPhotoCoats() {
     int teal=0;
     for (size_t i=0;i<pixels.size();i+=4) teal += custom[i]==42 && custom[i+1]==165 && custom[i+2]==184;
     check(teal > 180, "Atlas did not color the cat");
-    host.guest(2,3,.38f,0,other);
+    host.guest(2,3,.38f,0,other,0,1000,1600);
     check(guest == visitor, "Visitor inherited the host atlas");
     file[31]=99;
     check(!host.setPhoto(file.data(),file.size()) && !host.setPhoto(file.data(),file.size()-1),"Bad header accepted");
@@ -436,7 +494,7 @@ void checkVisitorsAndStyle() {
     const auto original = body;
     for (int coat = 0; coat < 18; ++coat) {
         for (int clip : {1, 2, 3, 6, 10, 14}) {
-            e.guest(coat, clip, .39f, .45f, guestSprite);
+            e.guest(coat, clip, .39f, .45f, guestSprite, 0, 1000 + clip, 1500);
             int solid = 0;
             for (size_t i = 3; i < guest.size(); i += 4) solid += guest[i] >= 115;
             check(solid > 120 && solid < small * small / 2, "Empty or corrupt visitor bitmap");
@@ -542,6 +600,8 @@ int main() {
         checkClips();
         checkContinuousDrag();
         checkGuidedDrag();
+        checkRestAfterGuide();
+        checkGuestTransitions();
         checkEngine();
 #ifndef TOUCHCAT_NO_PNG
         exportSamples();

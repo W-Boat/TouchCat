@@ -124,11 +124,11 @@ Java_io_github_wboat_touchcat_engine_NativeCat_call(JNIEnv* env, jobject, jlong 
 
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_guest(JNIEnv* env, jobject, jlong handle,
-        jint coat, jint clip, jfloat phase, jfloat yaw, jobject target) {
+        jint coat, jint clip, jfloat phase, jfloat yaw, jobject target, jint index, jlong arrival, jlong nowMs) {
     checked(env, [&] {
         if (!target) throw std::invalid_argument("Missing visitor bitmap");
         LockedBitmap output(env, target);
-        engine(handle).guest(coat, clip, phase, yaw, output.sprite);
+        engine(handle).guest(coat, clip, phase, yaw, output.sprite, index, arrival, nowMs);
     });
 }
 

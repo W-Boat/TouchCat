@@ -3,6 +3,9 @@ package io.github.wboat.touchcat.engine
 import io.github.wboat.touchcat.COAT_COUNT
 import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.VisitSettings
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
@@ -356,6 +359,85 @@ class VisitsTest {
         assertTrue(visitors.guests.isEmpty())
         visitors.step(1050, manual, 1050, coat = 11)
         assertEquals(1, visitors.guests.size)
+    }
+
+    @Test fun aGroupStaysPlantedThroughIdleAnimationSleepAndMinorEdgeNoise() {
+        val options = manual.copy(limit = 4, stay = true, relay = false)
+        for (hz in listOf(30, 60, 144)) for (hostX in listOf(121f, 480f, 839f)) {
+            val scene = Visits(960f, 640f, Random(42))
+            val fixed = FloatArray(8)
+            val slept = BooleanArray(4)
+            for (i in 0..hz * 35) {
+                val t = i * 1000L / hz
+                val x = if (hostX == 480f) hostX else hostX + sin(t * .025f)
+                scene.tick(t + 1000, 0, options, 1000L * (1 + minOf(i / hz, 3)), x, 320f, 1f,
+                    idle = i < hz * 26, called = false)
+                if (i < hz * 7) continue
+                assertEquals(4, scene.guests.size)
+                for ((k, g) in scene.guests.withIndex()) {
+                    if (i == hz * 7) { fixed[2 * k] = g.x; fixed[2 * k + 1] = g.y }
+                    assertEquals(fixed[2 * k], g.x, .001f)
+                    assertEquals(fixed[2 * k + 1], g.y, .001f)
+                    assertTrue(g.clip == 3 || g.clip == 6)
+                    if (g.clip == 6) slept[k] = true
+                }
+            }
+            assertTrue(slept.all { it })
+        }
+    }
+
+    @Test fun arrivalsAndReversalsBoundStepTurnAndStrideAcrossRefreshRates() {
+        for (hz in listOf(24, 60, 144)) {
+            val scene = Visits(960f, 640f, Random(42))
+            val opts = manual.copy(limit = 2, relay = false)
+            var previous = 0L
+            var peak = 0f
+            for (i in 0..hz * 13) {
+                val t = i * 1000L / hz
+                val dt = (t - previous) * .001f
+                previous = t
+                val host = when (t) { in 5000L..6199L -> 810f; in 6200L..7999L -> 85f; else -> 480f }
+                val old = scene.guests.map { floatArrayOf(it.x, it.y, it.yaw, it.phase, it.clip.toFloat(), it.opacity) }
+                scene.tick(t + 1000, 0, opts, if (i < hz) 1000L else 2000L, host, 300f, 1f, false, false)
+                for ((k, g) in scene.guests.withIndex()) {
+                    if (k >= old.size || old[k][5] == 0f) continue
+                    val p = old[k]
+                    val step = hypot(g.x - p[0], g.y - p[1])
+                    peak = maxOf(peak, step / dt)
+                    assertTrue(step <= 560f * dt + .001f)
+                    assertTrue(abs(g.yaw - p[2]) <= 5.5f * dt + .001f)
+                    if (g.clip in 1..2 && p[4].toInt() in 1..2) {
+                        val delta = g.phase - p[3]
+                        val advance = if (delta < 0f) 1f + delta else delta
+                        assertTrue("$hz Hz, $t ms, phase ${p[3]} to ${g.phase}", advance <= 3.5f * dt + .001f)
+                    }
+                }
+            }
+            assertTrue(peak > 150f)
+            val (left, right) = scene.guests
+            assertTrue(left.x < 410f && right.x > 550f && left.clip == 3 && right.clip == 3)
+        }
+    }
+
+    @Test fun cornersKeepDistinctSlotsEvenOnSmallPreviews() {
+        val opts = manual.copy(limit = 4, relay = false)
+        for ((w, h) in listOf(360f to 216f, 960f to 640f, 320f to 640f)) {
+            for (x in listOf(38f, w - 38f)) for (y in listOf(44f, h - 44f)) {
+                val scene = Visits(w, h, Random(42))
+                for (t in 0L..9000L step 16) {
+                    scene.tick(t + 1000, 0, opts, minOf(4L, t / 1000 + 1) * 1000, x, y, 1f, true, false)
+                }
+                assertEquals(4, scene.guests.size)
+                for ((i, g) in scene.guests.withIndex()) {
+                    assertTrue(g.x in 0f..w && g.y in 0f..h)
+                    assertTrue(hypot(g.x - x, g.y - y) > 55f)
+                    for (j in 0 until i) {
+                        val other = scene.guests[j]
+                        assertTrue(hypot(g.x - other.x, g.y - other.y) > 55f)
+                    }
+                }
+            }
+        }
     }
 
     @Test fun arrivalRunsTowardsTheToyAndRaisesPaws() {

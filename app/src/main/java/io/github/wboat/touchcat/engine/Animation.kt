@@ -41,9 +41,9 @@ internal class Sprites(sidePx: Int) {
         var phase = 0f
         var yaw = 0f
 
-        fun render(handle: Long, side: Int) {
+        fun render(handle: Long, side: Int, index: Int, nowMs: Long) {
             if (!::bitmap.isInitialized) bitmap = createBitmap(side, side)
-            NativeCat.guest(handle, coat, clip, phase, yaw, bitmap)
+            NativeCat.guest(handle, coat, clip, phase, yaw, bitmap, index, arrival, nowMs)
         }
     }
     val friends = arrayOfNulls<Friend>(4)
@@ -77,7 +77,7 @@ internal class Sprites(sidePx: Int) {
         if (info[6] != 0f) drawToy(canvas)
     }
 
-    fun visitors(handle: Long, visit: Visits, density: Float, deferred: Boolean) {
+    fun visitors(handle: Long, visit: Visits, density: Float, now: Long, deferred: Boolean) {
         guestCount = 0
         canSendHome = false
         reply = visit.reply
@@ -96,8 +96,8 @@ internal class Sprites(sidePx: Int) {
             val half = g.size * .5f
             image.bounds.set((g.x - half) * density, (g.y - half) * density,
                 (g.x + half) * density, (g.y + half) * density)
-            if (g.clip != 3 && g.clip != 6) activeVisit = true
-            if (!deferred) image.render(handle, guestSide(density))
+            if ((g.clip != 3 && g.clip != 6) || now - g.clipSince < 320L) activeVisit = true
+            if (!deferred) image.render(handle, guestSide(density), index, now)
         }
         for (i in guestCount until friends.size) friends[i] = null
     }
@@ -464,6 +464,7 @@ internal class Animation(
         // previous sample buffer back to this looper before its next use.
         val samples = inputBuffer
         val sample = drag.revision
+        val carryingPet = drag.carryingPet
         inputBuffer = spareInput
         spareInput = samples
         choreographer.postFrameCallback(this)
@@ -481,14 +482,15 @@ internal class Animation(
             NativeCat.frame(handle, now, dt, frame.cat, frame.toy, frame.info)
             frame.place(density)
             if (!inStudio) {
-                val toy = frame.info[4] > .1f
+                // A wand at the grab point should not pull guests on top of the carried pet.
+                val toy = frame.info[4] > .1f && !carryingPet
                 visits.tick(now, value.coat, value.visits, value.visitRequest,
                     frame.catBounds.centerX() / density, frame.catBounds.centerY() / density, value.size / 100f,
                     idle = frame.info[5] >= 1f && value.funEnabled, called = value.funEnabled && frame.info[11] == 4f,
                     toyX = if (toy) frame.toyBounds.centerX() / density else null,
                     toyY = if (toy) frame.toyBounds.centerY() / density else null)
                 if (visits.hostCalls) NativeCat.call(handle)
-                frame.visitors(handle, visits, density, deferred = overlay)
+                frame.visitors(handle, visits, density, now, deferred = overlay)
             } else {
                 frame.reply = -1
                 frame.guestCount = 0

@@ -97,14 +97,35 @@ void Engine::customize(const int* style, const float* proportions, const float* 
 }
 
 // All guests on a surface share one scratch canvas and rig. No per-guest controller is needed.
-void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output) {
-    if (clip < 0 || clip >= static_cast<int>(cat::ClipId::Count) || !std::isfinite(phase) || !std::isfinite(yaw))
+void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output, int index, int64_t arrival, int64_t nowMs) {
+    if (index < 0 || index >= static_cast<int>(guestPoses_.size()) || clip < 0 ||
+        clip >= static_cast<int>(cat::ClipId::Count) || !std::isfinite(phase) || !std::isfinite(yaw))
         throw std::invalid_argument("Invalid visitor pose");
     if (guestCanvas_.width() != output.side) guestCanvas_.resize(output.side, output.side);
     guestCanvas_.resetState();
     guestCanvas_.clear();
     guestCanvas_.scale(output.side / 160., output.side / 160.);
-    auto pose = cat::CatClips::instance().eval(static_cast<cat::ClipId>(clip), std::clamp(phase, 0.f, 1.f), yaw);
+    const auto id = static_cast<cat::ClipId>(clip);
+    auto pose = cat::CatClips::instance().eval(id, std::clamp(phase, 0.f, 1.f), yaw);
+    // Blend the rig in local space. An interrupted transition starts at the last
+    // rendered pose. Slot reuse, even by the same coat, starts a fresh visit.
+    auto& guest = guestPoses_[index];
+    if (guest.clip < 0 || guest.arrival != arrival || guest.coat != coat) {
+        guest.arrival = arrival;
+        guest.coat = coat;
+        guest.duration = 0;
+    } else if (guest.clip != clip) {
+        guest.from = guest.current;
+        guest.start = nowMs;
+        guest.duration = id == cat::ClipId::Sleep ? 320 : id == cat::ClipId::Sit ? 200 : 130;
+    }
+    guest.clip = clip;
+    if (guest.duration > 0) {
+        const double t = std::clamp((nowMs - guest.start) / guest.duration, 0., 1.);
+        if (t < 1) pose = cat::CatPose::lerp(guest.from, pose, t * t * (3 - 2 * t));
+        else guest.duration = 0;
+    }
+    guest.current = pose;
     pose.root.yaw += yaw;
     cat::CatRig::DrawOpts opts;
     opts.x = 80;

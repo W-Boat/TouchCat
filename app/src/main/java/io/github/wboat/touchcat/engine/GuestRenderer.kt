@@ -60,7 +60,7 @@ internal class GuestRenderer(width: Float, height: Float, density: Float) : Auto
             val batch = back
             batch.snapshot(frame)
             queue.post {
-                for (i in 0 until batch.count) batch.images[i].render(handle, side)
+                for (i in 0 until batch.count) batch.images[i].render(handle, side, i, now / 1_000_000L)
                 ready = true
             }
         }

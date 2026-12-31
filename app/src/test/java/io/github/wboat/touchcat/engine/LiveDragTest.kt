@@ -11,7 +11,9 @@ class LiveDragTest {
     @Test fun grabKeepsItsOffsetThroughSlowFramesAndUp() {
         drag.grab(-19f, 11f)
         assertTrue(drag.needsOffset)
+        assertFalse(drag.carryingPet)
         drag.move(215f, 410f, 20, false)
+        assertTrue(drag.carryingPet)
         val submitted = drag.revision
         assertFalse(drag.needsOffset)
         drag.move(275f, 474f, 24, false)
@@ -19,9 +21,12 @@ class LiveDragTest {
         assertEquals(256f, drag.centerX, .001f)
         assertEquals(485f, drag.centerY, .001f)
         drag.end(280f, 480f, false)
+        assertFalse(drag.carryingPet)
         assertTrue(drag.place(submitted, 32, 100f, 256f, 485f, 20f))
         assertEquals(261f, drag.centerX, .001f)
         assertFalse(drag.place(drag.revision, 40, 100f, 261f, 491f, 20f))
+        drag.move(330f, 365f, 50, false)
+        assertFalse(drag.carryingPet)
     }
 
     @Test fun leadIsBoundedAndStopsOnReversalOrStaleSamples() {
