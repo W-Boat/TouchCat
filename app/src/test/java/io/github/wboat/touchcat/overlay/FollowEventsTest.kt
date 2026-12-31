@@ -73,6 +73,14 @@ class FollowEventsTest {
         assertTrue(SelectionRange(7, 3, 3).empty)
     }
 
+    @Test fun waitingForTheViewportRetainsDistanceWithoutSwallowingReversals() {
+        assertEquals(34, pendingDistance(18, 16))
+        assertEquals(-20, pendingDistance(-20, 0))
+        assertEquals(-3, pendingDistance(34, -3))
+        assertEquals(Int.MAX_VALUE, pendingDistance(Int.MAX_VALUE, 5))
+        assertEquals(Int.MIN_VALUE, pendingDistance(-1, Int.MIN_VALUE))
+    }
+
     @Test fun undefinedAxisDoesNotCreateSidewaysDrift() {
         assertFalse(ScrollReading().hasDelta)
         assertEquals(Motion(0, 70), history.update(source, ScrollReading(deltaY = 70), 1000, 64))

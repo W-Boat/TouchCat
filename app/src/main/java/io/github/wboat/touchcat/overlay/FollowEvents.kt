@@ -57,6 +57,11 @@ internal data class ScrollReading(
 
 internal data class Motion(val dx: Int, val dy: Int, val provisional: Boolean = false)
 
+/** While a viewport query is pending, preserve same-direction distance but honor a reversal. */
+internal fun pendingDistance(before: Int, next: Int): Int =
+    if ((before < 0 && next > 0) || (before > 0 && next < 0)) next
+    else (before.toLong() + next).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+
 /** Ignore resizing rows, one animated child and a viewport that moved as a whole. */
 internal data class RowBox(val left: Int, val top: Int, val width: Int, val height: Int)
 

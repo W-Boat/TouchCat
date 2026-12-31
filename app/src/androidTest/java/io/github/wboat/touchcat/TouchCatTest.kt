@@ -20,8 +20,10 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.wboat.touchcat.engine.Gesture
+import io.github.wboat.touchcat.engine.GuestRenderer
 import io.github.wboat.touchcat.engine.NativeCat
 import io.github.wboat.touchcat.engine.PreviewView
+import io.github.wboat.touchcat.engine.Sprites
 import io.github.wboat.touchcat.overlay.CatService
 import io.github.wboat.touchcat.profiles.PetLibraryCodec
 import io.github.wboat.touchcat.profiles.PetLibraryData
@@ -127,6 +129,33 @@ class TouchCatTest {
             assertEquals(saved.remove(first.id), context.characters().first())
         } finally {
             context.editCharacters { before }
+        }
+    }
+
+    @Test fun overlayVisitorNeverBorrowsThePreviousArrivalsPose() {
+        val frame = Sprites(128)
+        val guest = Sprites.Friend().apply { coat = 1; arrival = 100L; clip = 3; alpha = .8f }
+        frame.friends[0] = guest
+        GuestRenderer(360f, 720f, 1f).use { renderer ->
+            fun present(): Boolean {
+                frame.guestCount = 1
+                renderer.present(frame, System.nanoTime())
+                return frame.guestCount == 1
+            }
+            assertFalse(present())
+            waitFor("first visitor pose") { present() }
+            val first = guest.bitmap
+            assertEquals(140, first.width)
+            guest.arrival++ // Same coat, different visitor, with an old render possibly in flight.
+            guest.clip = 2
+            guest.bounds.set(40f, 10f, 180f, 150f)
+            assertFalse(present())
+            waitFor("replacement visitor pose") { present() }
+            assertTrue(first !== guest.bitmap)
+            assertEquals(110f, guest.bounds.centerX(), .001f)
+            assertEquals(.8f, guest.alpha, .001f)
+            guest.coat = 14
+            assertFalse(present())
         }
     }
 

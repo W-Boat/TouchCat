@@ -13,8 +13,8 @@ internal class LiveDrag(private val width: Float, private val height: Float) {
     private var time = -1L
     private var vx = 0f
     private var vy = 0f
-    private var leadX = 0f
-    private var leadY = 0f
+    private var period = 0f
+    private var horizon = 0f
     var offsetX = 0f
         private set
     var offsetY = 0f
@@ -38,8 +38,8 @@ internal class LiveDrag(private val width: Float, private val height: Float) {
         time = -1L
         vx = 0f
         vy = 0f
-        leadX = 0f
-        leadY = 0f
+        period = 0f
+        horizon = 0f
     }
 
     fun grab(dx: Float, dy: Float) {
@@ -55,8 +55,8 @@ internal class LiveDrag(private val width: Float, private val height: Float) {
         moving = true
         indirect = estimate
         val dt = at - time
-        // Only extrapolate two consistent, recent touch intervals. A reversal,
-        // a coalesced timestamp or an accessibility estimate cancels it immediately.
+        // Only resample two consistent touch intervals. A reversal, a coalesced
+        // timestamp or an accessibility estimate cancels it immediately.
         val valid = time >= 0 && dt in 2..24 && !estimate
         val dx = if (valid) (px - x) / dt else 0f
         val dy = if (valid) (py - y) / dt else 0f
@@ -64,9 +64,8 @@ internal class LiveDrag(private val width: Float, private val height: Float) {
         val previous = hypot(vx, vy)
         val stable = speed in .12f..3.2f && previous in speed * .55f..speed * 1.65f &&
             dx * vx + dy * vy > .92f * previous * speed
-        val lead = if (stable) minOf(5f, 6f / speed) else 0f
-        leadX = dx * lead
-        leadY = dy * lead
+        period = if (stable) dt.toFloat() else 0f
+        horizon = if (stable) minOf(6f, 6f / speed) else 0f
         vx = dx
         vy = dy
         x = px
@@ -82,12 +81,21 @@ internal class LiveDrag(private val width: Float, private val height: Float) {
     }
 
     /** A raster that already consumed the latest sample owns the final resting position. */
-    fun place(sample: Long, now: Long, size: Float, fromX: Float, fromY: Float, maxStep: Float): Boolean {
+    fun place(sample: Long, now: Long, size: Float, fromX: Float, fromY: Float, maxStep: Float,
+              fractionMs: Float = 0f): Boolean {
         if (!moving || sample == revision && (ending || indirect || !grabbed)) return false
         val ratio = size / 100f
-        val predict = !ending && now - time in -8L..12L
-        val targetX = x + (if (grabbed) offsetX else 0f) + (if (predict) leadX else 0f)
-        val targetY = y + (if (grabbed) offsetY else -32f * ratio) + (if (predict) leadY else 0f)
+        // A fixed lead repeats the last position on every vsync without input. Sample
+        // half a touch period behind vsync so most corrections stay within ±6 dp.
+        // Subtract the integer timestamps first to retain precision after long uptimes.
+        val age = (now - time).toFloat() + fractionMs
+        val shift = when {
+            ending || horizon == 0f || age < -8f || age >= 24f -> 0f
+            !grabbed -> if (age <= 12f) minOf(5f, horizon) else 0f
+            else -> (age - period * .5f).coerceIn(-horizon, horizon) * ((24f - age) / 12f).coerceAtMost(1f)
+        }
+        val targetX = x + (if (grabbed) offsetX else 0f) + vx * shift
+        val targetY = y + (if (grabbed) offsetY else -32f * ratio) + vy * shift
         val mx = minOf(width / 2, 48f * .78f * ratio)
         val my = minOf(height / 2, 56f * .78f * ratio)
         val dx = targetX.coerceIn(mx, maxOf(mx, width - mx)) - fromX

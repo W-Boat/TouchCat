@@ -96,7 +96,7 @@ void Engine::customize(const int* style, const float* proportions, const float* 
     dress_.trail = ratio(proportions[4]);
 }
 
-// Guests share the surface's scratch canvas and rig, never a second controller or animation thread.
+// All guests on a surface share one scratch canvas and rig. No per-guest controller is needed.
 void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output) {
     if (clip < 0 || clip >= static_cast<int>(cat::ClipId::Count) || !std::isfinite(phase) || !std::isfinite(yaw))
         throw std::invalid_argument("Invalid visitor pose");

@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +69,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailDefaults
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -91,6 +96,28 @@ private enum class Tab(val label: Int, val icon: ImageVector) {
     LOOKS(R.string.settings_appearance, MiuixIcons.Theme),
     PLAY(R.string.settings_play, MiuixIcons.Play),
     SETTINGS(R.string.nav_settings, MiuixIcons.Settings),
+}
+
+@Composable
+private fun SettingsRail(selectedTab: Tab, selectTab: (Tab) -> Unit) {
+    NavigationRail(showDivider = false) {
+        val colors = MiuixTheme.colorScheme
+        val inactive = lerp(colors.surface, colors.onSurfaceContainer, .66f)
+        val active = lerp(colors.primary, colors.onSurfaceContainer, .28f)
+        for (item in Tab.entries) {
+            val selected = selectedTab == item
+            val emphasis by animateFloatAsState(if (selected) 1f else 0f,
+                tween(180, easing = FastOutSlowInEasing), label = "Navigation selection")
+            // Miuix uses the same content color for the icon and its adjacent label.
+            MiuixTheme(colors = colors.copy(
+                onSurfaceContainer = lerp(inactive, active, emphasis),
+                surfaceContainerHigh = lerp(colors.surface, colors.primary, .15f * emphasis),
+            )) {
+                NavigationRailItem(selected = selected, onClick = { selectTab(item) },
+                    icon = item.icon, label = stringResource(item.label))
+            }
+        }
+    }
 }
 
 @Composable
@@ -239,39 +266,38 @@ private fun SettingsHome(
         val canSplit = maxWidth >= 660.dp
         val direction = if (!rail && LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
         val title = stringResource(if (selectedTab == Tab.HOME) R.string.app_name else selectedTab.label)
-        Row(Modifier.fillMaxSize()) {
-            if (rail) NavigationRail(showDivider = false) {
-                for (item in Tab.entries) NavigationRailItem(selected = selectedTab == item, onClick = { selectTab(item) },
-                    icon = item.icon, label = stringResource(item.label))
-            }
-            Scaffold(
-                modifier = Modifier.weight(1f),
-                topBar = {
-                    Crossfade(title, animationSpec = tween(170), label = "Section title") {
-                        SmallTopAppBar(title = it)
-                    }
-                },
-                bottomBar = {
-                    if (!rail) NavigationBar(showDivider = false) {
-                        for (item in Tab.entries) NavigationBarItem(selected = selectedTab == item, onClick = { selectTab(item) },
-                            icon = item.icon, label = stringResource(item.label))
-                    }
-                },
-            ) { insets ->
+        val travel = with(LocalDensity.current) { 32.dp.roundToPx() }
+        // The popup host must cover the rail too, including outside taps on a dropdown.
+        Scaffold(
+            topBar = {
+                Crossfade(title, modifier = if (rail) Modifier.padding(start = NavigationRailDefaults.MinWidth) else Modifier,
+                    animationSpec = tween(170), label = "Section title") {
+                    SmallTopAppBar(title = it)
+                }
+            },
+            bottomBar = {
+                if (!rail) NavigationBar(showDivider = false) {
+                    for (item in Tab.entries) NavigationBarItem(selected = selectedTab == item, onClick = { selectTab(item) },
+                        icon = item.icon, label = stringResource(item.label))
+                }
+            },
+        ) { insets ->
+            Row(Modifier.fillMaxSize()) {
+                if (rail) SettingsRail(selectedTab, selectTab)
                 val available = viewportHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
                 AnimatedContent(
                     targetState = selectedTab,
-                    modifier = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).clipToBounds(),
+                    modifier = Modifier.weight(1f).fillMaxSize().padding(insets).consumeWindowInsets(insets).clipToBounds(),
                     contentAlignment = Alignment.TopCenter,
                     transitionSpec = {
                         val sign = if (targetState.ordinal > initialState.ordinal) direction else -direction
                         val enter = if (rail) {
-                            slideInVertically(folmeSpring(.93f, .34f)) { sign * it / 5 }
+                            slideInVertically(folmeSpring(.93f, .34f)) { sign * minOf(it / 5, travel) }
                         } else {
                             slideInHorizontally(folmeSpring(.93f, .34f)) { sign * it / 5 }
                         }
                         val exit = if (rail) {
-                            slideOutVertically(tween(145)) { -sign * it / 9 }
+                            slideOutVertically(tween(145)) { -sign * minOf(it / 9, travel / 2) }
                         } else {
                             slideOutHorizontally(tween(145)) { -sign * it / 9 }
                         }
@@ -292,7 +318,7 @@ private fun SettingsHome(
                         }
                     }
                     val semantics = if (tab == selectedTab) Modifier else Modifier.clearAndSetSemantics { }
-                    Row(Modifier.widthIn(max = if (split) 1080.dp else 620.dp).fillMaxSize().then(semantics)) {
+                    Row(Modifier.wrapContentWidth().widthIn(max = if (split) 1080.dp else 620.dp).fillMaxSize().then(semantics)) {
                         if (split) {
                             Column(
                                 modifier = Modifier.weight(0.44f)

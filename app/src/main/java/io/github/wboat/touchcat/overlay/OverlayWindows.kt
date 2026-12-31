@@ -89,6 +89,7 @@ internal class OverlayWindows(
     private var holding = false
     private val release = Runnable { finishHold(Gesture.RELEASE) }
     private val unit = (12 * density).roundToInt().coerceAtLeast(1)
+    private val scroll = ScrollMotion(screen.width(), screen.height())
     private var lastScroll = 0L
     private var aimX = screen.width() * 0.5f
     private var aimY = screen.height() * 0.5f
@@ -131,12 +132,15 @@ internal class OverlayWindows(
             }
         }
         cat.renderer = Animation(context, screen.width(), screen.height(), density, settings,
-            reportOverlayFps = true, present = ::show)
+            overlay = true, present = ::show)
     }
 
     fun update(settings: CatSettings) {
         if (holding && ((!settings.yarn && !settings.yarnToy) || settings.size != cat.settings.size)) finishHold(Gesture.CANCEL)
-        if (settings.size != cat.settings.size) catArea.setEmpty()
+        if (settings.size != cat.settings.size) {
+            catArea.setEmpty()
+            scroll.reset()
+        }
         cat.settings = settings
     }
 
@@ -174,6 +178,7 @@ internal class OverlayWindows(
                 renderer.input(if (signal.active) Gesture.LOADING else Gesture.LOADED, 0f, 0f, now)
             }
             is CatSignal.Point -> {
+                scroll.reset()
                 aim(signal.x, signal.y)
                 // For selections the cat leaves space for the handles. Keep the pointer on the text.
                 val text = signal.type == android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
@@ -182,6 +187,7 @@ internal class OverlayWindows(
                 point(signal.hold, true, now)
             }
             is CatSignal.AtCat -> {
+                scroll.reset()
                 cat.clearPointer()
                 if (signal.hold) point(true, true, now) else {
                     finishHold(Gesture.RELEASE)
@@ -204,6 +210,7 @@ internal class OverlayWindows(
                     debug?.reaction(signal, aimX, aimY)
                     return
                 }
+                scroll.reset()
                 val previousX = aimX
                 val previousY = aimY
                 if (signal.action == Gesture.CANCEL) cat.clearPointer() else {
@@ -229,9 +236,6 @@ internal class OverlayWindows(
     }
 
     private fun followScroll(dx: Int, dy: Int, now: Long, bounds: Rect?) {
-        val width = screen.width().toFloat()
-        val height = screen.height().toFloat()
-        val fresh = now - lastScroll > 400
         lastScroll = now
         // A list may only say it scrolled. Roll in place until its direction is known.
         if (dx == 0 && dy == 0) {
@@ -239,32 +243,24 @@ internal class OverlayWindows(
             if (!holding) cat.renderer?.input(Gesture.SCROLL, 0f, 72f, now)
             return
         }
-        fun advance(position: Float, delta: Int, extent: Float): Float {
-            if (delta == 0) return position
-            val start = if (fresh && !holding) position.coerceIn(extent * .28f, extent * .72f) else position
-            val min = if (fresh && !holding) minOf(78 * density, extent * .15f) else 0f
-            val distance = kotlin.math.abs(delta.toFloat()).coerceIn(min, extent * .46f)
-            return (start - distance * delta.compareTo(0)).coerceIn(extent * .08f, extent * .92f)
-        }
         // A narrow pane should never move the pointer into a sibling list or a toolbar.
         if (bounds != null && cat.isAttachedToWindow) cat.getLocationOnScreen(origin)
         val area = bounds?.let {
             visibleScrollArea(it.left - origin[0], it.top - origin[1], it.right - origin[0], it.bottom - origin[1],
                 screen.width(), screen.height())
         }
-        val left = area?.left?.toFloat() ?: 0f
-        val top = area?.top?.toFloat() ?: 0f
-        val w = area?.width?.toFloat() ?: width
-        val h = area?.height?.toFloat() ?: height
-        val center = fresh && !holding && area != null && (w < width * .85f || h < height * .75f)
-        aimX = left + advance(if (center) w * .5f else (aimX - left).coerceIn(0f, w), dx, w)
-        aimY = top + advance(if (center) h * .5f else (aimY - top).coerceIn(0f, h), dy, h)
+        // A track point is at the feet. Rebase a new swipe on the visible sprite, even after idle.
+        val body = cat.sprites?.catBounds?.takeUnless { holding }
+        scroll.scroll(dx, dy, now, body?.centerX() ?: aimX,
+            if (body == null) aimY else body.centerY() + 32f * density * cat.settings.size / 100f, area)
+        aimX = scroll.targetX
+        aimY = scroll.targetY
         cat.showPointer(aimX, aimY, Source.ESTIMATE)
         // Auto-scrolling during selection must keep the same ball and its velocity.
-        if (holding) point(true, true, now) else {
-            cat.renderer?.input(Gesture.TRACK, aimX / density, aimY / density, now)
-            cat.renderer?.input(Gesture.SCROLL, dx / density, dy / density, now)
-        }
+        if (holding) {
+            scroll.reset()
+            point(true, true, now)
+        } else cat.renderer?.input(Gesture.SCROLL, dx / density, dy / density, now)
     }
 
     private fun updateHitArea(frame: Sprites) {
@@ -312,6 +308,12 @@ internal class OverlayWindows(
     private fun show(frame: Sprites) {
         if (closed) return
         if (frame.touchBounds.isEmpty) return
+        // The animation drains input immediately after presentation. Feed one track position
+        // per rendered frame, with no second vsync loop or speculative movement between events.
+        val now = frame.presentationTimeNanos / 1_000_000L
+        if (scrollMode && scroll.sample(now)) {
+            cat.renderer?.input(Gesture.TRACK, scroll.x / density, scroll.y / density, now)
+        }
         if (fixedSurface) catArea.set(screen) else fitCat(frame)
         cat.offsetX = catArea.left
         cat.offsetY = catArea.top

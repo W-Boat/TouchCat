@@ -337,8 +337,7 @@ class ScrollFollowService : AccessibilityService() {
         } else {
             sample?.cancel()
             anchors = null
-            // Ask once per burst, off the UI thread. Retain the latest direction while Android
-            // resolves the source. A slow provider must not stall later frames of a drag.
+            // Ask once per burst, off the UI thread. A slow provider must not stall later frames.
             if (newBurst || at - viewportTime > 850L) {
                 clearViewport()
                 viewportSource = source
@@ -353,11 +352,17 @@ class ScrollFollowService : AccessibilityService() {
                     pendingScroll = null
                     if (pending != null && at >= lastAction) dispatch(pending.copy(bounds = viewport))
                 }
-            } else if (viewportQuery?.isActive == true && at - viewportTime < 60L) {
-                pendingScroll = signal
             } else {
-                pendingScroll = null
-                dispatch(signal.copy(bounds = viewport))
+                val waiting = viewportQuery?.isActive == true
+                val pending = pendingScroll.takeIf { waiting && viewportTime >= lastAction }
+                val merged = if (pending == null) signal else signal.copy(
+                    dx = pendingDistance(pending.dx, signal.dx), dy = pendingDistance(pending.dy, signal.dy))
+                if (waiting && at - viewportTime < 60L) {
+                    pendingScroll = merged
+                } else {
+                    pendingScroll = null
+                    dispatch(merged.copy(bounds = viewport))
+                }
             }
         }
     }

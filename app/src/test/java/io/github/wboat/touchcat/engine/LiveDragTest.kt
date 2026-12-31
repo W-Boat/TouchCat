@@ -31,7 +31,9 @@ class LiveDragTest {
             assertTrue(drag.place(0, at, 100f, 112f, 144f, 26f))
             return drag.centerX
         }
-        assertEquals(130f, project(114), .001f)
+        assertEquals(122f, project(114), .001f)
+        assertEquals(130f, project(118), .001f)
+        assertEquals(130f, project(122), .001f)
         assertEquals(124f, project(140), .001f)
         drag.move(118f, 144f, 146, false)
         assertEquals(118f, project(146), .001f)
@@ -41,6 +43,31 @@ class LiveDragTest {
         assertEquals(110f, project(170), .001f)
         drag.end(0f, 0f, true)
         assertEquals(110f, project(171), .001f)
+    }
+
+    @Test fun a120HzGripAdvancesOnEvery144HzFrameWithoutDrifting() {
+        val start = 1_304_000_000L
+        val grip = LiveDrag(1600f, 800f)
+        grip.grab(-12f, 0f)
+        var sample = 0
+        var previous = 0f
+        for (frame in 0..144) {
+            val ms = frame * 1000.0 / 144
+            while (sample * 1000.0 / 120 <= ms) {
+                val at = (sample++ * 1000L) / 120
+                grip.move(200f + at, 300f, start + at, false)
+            }
+            assertTrue(grip.place(grip.revision, start + ms.toLong(), 100f, previous, 300f, 22f,
+                (ms - ms.toLong()).toFloat()))
+            if (frame > 5) {
+                assertTrue(grip.centerX - previous in 5.9f..8f)
+                assertEquals(188f + ms.toFloat() - 4.2f, grip.centerX, .6f)
+            }
+            previous = grip.centerX
+        }
+        grip.end(1200f, 300f, false)
+        assertTrue(grip.place(0, start + 1001, 100f, previous, 300f, 22f))
+        assertEquals(1188f, grip.centerX, .001f)
     }
 
     @Test fun estimatesAreBoundedAndDoNotMoveAnUpToDateOrUnrelatedPose() {

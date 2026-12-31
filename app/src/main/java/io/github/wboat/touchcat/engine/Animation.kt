@@ -1,6 +1,7 @@
 package io.github.wboat.touchcat.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -30,11 +31,20 @@ internal class Sprites(sidePx: Int) {
     val catBounds = RectF()
     val toyBounds = RectF()
     val touchBounds = RectF()
-    class Friend(side: Int) {
-        val bitmap = createBitmap(side, side)
+    class Friend {
+        lateinit var bitmap: Bitmap
         val bounds = RectF()
         var alpha = 0f
         var coat = -1
+        var arrival = 0L
+        var clip = 0
+        var phase = 0f
+        var yaw = 0f
+
+        fun render(handle: Long, side: Int) {
+            if (!::bitmap.isInitialized) bitmap = createBitmap(side, side)
+            NativeCat.guest(handle, coat, clip, phase, yaw, bitmap)
+        }
     }
     val friends = arrayOfNulls<Friend>(4)
     var guestCount = 0
@@ -67,7 +77,7 @@ internal class Sprites(sidePx: Int) {
         if (info[6] != 0f) drawToy(canvas)
     }
 
-    fun visitors(handle: Long, visit: Visits, density: Float) {
+    fun visitors(handle: Long, visit: Visits, density: Float, deferred: Boolean) {
         guestCount = 0
         canSendHome = false
         reply = visit.reply
@@ -76,15 +86,20 @@ internal class Sprites(sidePx: Int) {
             if (g.opacity <= 0f) continue
             if (!g.departing) canSendHome = true
             val index = guestCount++
-            val image = friends[index] ?: Friend((140 * density).roundToInt().coerceIn(96, 320)).also { friends[index] = it }
+            val image = friends[index] ?: Friend().also { friends[index] = it }
             image.alpha = g.opacity
             image.coat = g.coat
+            image.arrival = g.arrival
+            image.clip = g.clip
+            image.phase = g.phase
+            image.yaw = g.yaw
             val half = g.size * .5f
             image.bounds.set((g.x - half) * density, (g.y - half) * density,
                 (g.x + half) * density, (g.y + half) * density)
             if (g.clip != 3 && g.clip != 6) activeVisit = true
-            NativeCat.guest(handle, g.coat, g.clip, g.phase, g.yaw, image.bitmap)
+            if (!deferred) image.render(handle, guestSide(density))
         }
+        for (i in guestCount until friends.size) friends[i] = null
     }
 
     fun drawGuests(canvas: Canvas, opacity: Int) {
@@ -111,7 +126,7 @@ internal class Animation(
     heightPx: Int,
     private val density: Float,
     initial: CatSettings,
-    private val reportOverlayFps: Boolean = false,
+    private val overlay: Boolean = false,
     private val present: (Sprites) -> Unit,
 ) : Choreographer.FrameCallback, AutoCloseable {
     private val choreographer = Choreographer.getInstance()
@@ -137,6 +152,7 @@ internal class Animation(
     private var frameCount = 0
     private val pacing = FramePacing(context.applicationContext)
     private val visits = Visits(width, height, initialRequest = initial.visitRequest)
+    private var guestRenderer: GuestRenderer? = null
     private var inStudio = false
     var onVisitorsChanged: ((Animation?) -> Unit)? = null
     private var showingVisitors = false
@@ -339,7 +355,8 @@ internal class Animation(
             (nanos - frame.presentationTimeNanos).coerceIn(0L, 50_000_000L) / 1e9f
         var changed = false
         if (frame.info[14].toInt() !in 11..12 && drag.place(frame.sample, nanos / 1_000_000,
-                settings.size, b.centerX() / density, b.centerY() / density, 3200f * settings.motion.speed * interval)) {
+                settings.size, b.centerX() / density, b.centerY() / density, 3200f * settings.motion.speed * interval,
+                nanos % 1_000_000L / 1_000_000f)) {
             val dx = drag.centerX * density - b.centerX()
             val dy = drag.centerY * density - b.centerY()
             if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > .01f) {
@@ -379,6 +396,15 @@ internal class Animation(
                 frame.canSendHome = false
                 frame.activeVisit = false
             }
+            if (overlay) {
+                if (frame.guestCount > 0) {
+                    val guests = guestRenderer ?: GuestRenderer(width, height, density).also { guestRenderer = it }
+                    guests.present(frame, frameTimeNanos)
+                } else {
+                    guestRenderer?.close()
+                    guestRenderer = null
+                }
+            }
             showVisitors(frame.canSendHome)
             val cue = frame.info[11].toInt()
             if (settings.sounds && !paused && frame.owner == settings.coat) {
@@ -391,7 +417,7 @@ internal class Animation(
             if (statsStart == 0L) statsStart = frameTimeNanos
             frameCount++
             if (frameTimeNanos - statsStart >= 1_000_000_000L) {
-                if (reportOverlayFps) FrameStats.fps = (frameCount * 1e9 / (frameTimeNanos - statsStart)).roundToInt()
+                if (overlay) FrameStats.fps = (frameCount * 1e9 / (frameTimeNanos - statsStart)).roundToInt()
                 statsStart = frameTimeNanos
                 frameCount = 0
             }
@@ -413,7 +439,7 @@ internal class Animation(
             if (closed) return
         }
         if (busy) { choreographer.postFrameCallback(this); return }
-        if (reportOverlayFps) FrameStats.targetFps = target.roundToInt()
+        if (overlay) FrameStats.targetFps = target.roundToInt()
         if (target < displayHz) {
             val interval = (1_000_000_000L / target).toLong()
             nextSlowFrame = minOf(nextSlowFrame, lastFrame + interval)
@@ -462,7 +488,7 @@ internal class Animation(
                     toyX = if (toy) frame.toyBounds.centerX() / density else null,
                     toyY = if (toy) frame.toyBounds.centerY() / density else null)
                 if (visits.hostCalls) NativeCat.call(handle)
-                frame.visitors(handle, visits, density)
+                frame.visitors(handle, visits, density, deferred = overlay)
             } else {
                 frame.reply = -1
                 frame.guestCount = 0
@@ -484,12 +510,14 @@ internal class Animation(
         showVisitors(false)
         onVisitorsChanged = null
         displays?.unregisterDisplayListener(displayListener)
-        if (reportOverlayFps) {
+        if (overlay) {
             FrameStats.fps = 0
             FrameStats.targetFps = 0
         }
         audio.stop()
         choreographer.removeFrameCallback(this)
+        guestRenderer?.close()
+        guestRenderer = null
         queue.post {
             ready = null
             NativeCat.destroy(handle)
