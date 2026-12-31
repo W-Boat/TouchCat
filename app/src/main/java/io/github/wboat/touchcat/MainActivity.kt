@@ -3,7 +3,6 @@ package io.github.wboat.touchcat
 import android.Manifest
 import android.app.ActivityManager
 import android.app.WallpaperManager
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,7 +17,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +24,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wboat.touchcat.access.AccessModel
-import io.github.wboat.touchcat.access.Grant
+import io.github.wboat.touchcat.access.SystemPage
 import io.github.wboat.touchcat.engine.Gesture
 import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.overlay.CatService
@@ -40,15 +38,7 @@ class MainActivity : ComponentActivity() {
     private val access by viewModels<AccessModel>()
     private val service get() = Intent(this, CatService::class.java)
 
-    private val overlayGrant = registerForActivityResult(StartActivityForResult()) {
-        if (!canStartSelectedMode()) return@registerForActivityResult
-        if (Settings.canDrawOverlays(this)) startCat()
-        else Toast.makeText(this, R.string.overlay_denied, Toast.LENGTH_LONG).show()
-    }
-    private val notifications = registerForActivityResult(RequestPermission()) {
-        // Notification permission controls the drawer, not permission to start a foreground service.
-        launchService()
-    }
+    private val notifications = registerForActivityResult(RequestPermission()) { access.refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,22 +152,26 @@ class MainActivity : ComponentActivity() {
     }
 
     // Opening a settings row never starts the pet, even if access is granted on return.
-    private fun managePermission(grant: Grant) {
+    private fun managePermission(page: SystemPage) {
         val uri = "package:$packageName".toUri()
-        val intent = when (grant) {
-            Grant.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri)
-            Grant.NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            Grant.CHECK -> return
+        val info = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+        if (page == SystemPage.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            access.firstNotificationRequest()) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
         }
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            val fallback = if (grant == Grant.OVERLAY) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
-            runCatching { startActivity(fallback) }.onFailure { showFailure() }
-        } catch (_: SecurityException) {
-            showFailure()
+        // Some OEMs hide system handlers from resolveActivity or omit the list entirely.
+        val destinations = when (page) {
+            SystemPage.OVERLAY -> listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), info)
+            SystemPage.NOTIFICATIONS -> listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName), info)
+            SystemPage.BATTERY -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), info)
+            SystemPage.APP_INFO -> listOf(info)
+        }
+        if (destinations.none { runCatching { startActivity(it) }.isSuccess }) {
+            Toast.makeText(this, R.string.setup_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -217,41 +211,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setOverlay(enabled: Boolean) {
-        when {
-            !enabled -> stopCat()
-            !canStartSelectedMode() -> return
-            Settings.canDrawOverlays(this) -> startCat()
-            else -> {
-                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
-                try {
-                    overlayGrant.launch(intent)
-                } catch (_: ActivityNotFoundException) {
-                    try {
-                        overlayGrant.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
-                    } catch (_: ActivityNotFoundException) {
-                        showFailure()
-                    }
-                }
-            }
-        }
-    }
-
-    private fun startCat() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else launchService()
-    }
-
-    private fun launchService() {
+        if (!enabled) return stopCat()
         if (!canStartSelectedMode()) return
         if (!Settings.canDrawOverlays(this)) {
             stopCat()
-            return showFailure()
+            access.refresh()
+            return managePermission(SystemPage.OVERLAY)
         }
         try {
             startForegroundService(service)
+            access.startedFromGuide()
         } catch (_: SecurityException) {
             showFailure()
         } catch (_: IllegalStateException) {

@@ -1,8 +1,6 @@
 package io.github.wboat.touchcat.ui
 
 import android.os.SystemClock
-import android.provider.Settings
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -92,7 +90,7 @@ internal fun SoundPanel(value: CatSettings, change: (CatSettings) -> Unit) {
 }
 
 @Composable
-internal fun RuntimePanel() {
+internal fun RuntimePanel(setup: () -> Unit) {
     val context = LocalContext.current
     val status by Session.status.collectAsStateWithLifecycle()
     var boot by remember { mutableStateOf(Session.boot(context)) }
@@ -113,10 +111,6 @@ internal fun RuntimePanel() {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         SwitchPreference(title = stringResource(R.string.resume_boot), checked = boot,
             onCheckedChange = { boot = it; Session.boot(context, it) })
-        val battery = remember { Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }
-        if (battery.resolveActivity(context.packageManager) != null) {
-            ArrowPreference(title = stringResource(R.string.battery_settings), summary = stringResource(R.string.battery_help),
-                onClick = { runCatching { context.startActivity(battery) } })
-        }
+        ArrowPreference(title = stringResource(R.string.setup_title), onClick = setup)
     }
 }

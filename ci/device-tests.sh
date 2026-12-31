@@ -106,5 +106,10 @@ else
     fi
 fi
 run_tests interactive -e class "$package.TouchCatTest" || status=1
+if [ "$api" -ge 33 ]; then
+    adb shell pm revoke "$package" android.permission.POST_NOTIFICATIONS
+    run_tests unlock -e touchcatTestAvd true -e class "$package.AccessTest#crossAppUnlockWithNotificationsOff" || status=1
+    adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+fi
 run_tests wallpaper -e class "$package.WallpaperRenderTest" || status=1
 exit "$status"

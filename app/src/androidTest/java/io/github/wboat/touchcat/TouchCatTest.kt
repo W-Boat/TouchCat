@@ -30,6 +30,7 @@ import io.github.wboat.touchcat.profiles.PetLibraryData
 import io.github.wboat.touchcat.profiles.PhotoTextures
 import io.github.wboat.touchcat.profiles.characters
 import io.github.wboat.touchcat.profiles.editCharacters
+import io.github.wboat.touchcat.runtime.Session
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -384,7 +385,13 @@ class TouchCatTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val label = By.text(context.getString(R.string.settings_overlay))
                 requireNotNull(device.wait(Until.findObject(label), 8000)).click()
+                val start = By.text(context.getString(R.string.setup_start))
+                assertTrue(device.wait(Until.hasObject(start), 8000))
+                capture("overlay-setup-ready")
+                assertFalse(app.serviceActive.value)
+                requireNotNull(device.findObject(start)).click()
                 waitFor("foreground service") { app.serviceActive.value }
+                assertTrue(device.wait(Until.hasObject(label), 8000))
                 assertFalse(device.hasObject(selector))
                 device.pressHome()
                 val cat = requireNotNull(device.wait(Until.findObject(selector), 9000))
@@ -399,13 +406,21 @@ class TouchCatTest {
                 }
                 capture("after-drag")
                 File(output, "memory.txt").writeText("overlay_test_pss_kib=${Debug.getPss()}\n")
-                device.sleep()
-                waitFor("rendering stops with the screen off") {
-                    Thread.getAllStackTraces().keys.none { it.name == "TouchCat rendering" && it.isAlive }
+                fun lockAndUnlock() {
+                    try {
+                        device.sleep()
+                        waitFor("rendering stops with the screen off") {
+                            Thread.getAllStackTraces().keys.none { it.name == "TouchCat rendering" && it.isAlive }
+                        }
+                    } finally {
+                        device.wakeUp()
+                        device.executeShellCommand("wm dismiss-keyguard")
+                    }
                 }
-                device.wakeUp()
-                device.executeShellCommand("wm dismiss-keyguard")
+                lockAndUnlock()
                 assertTrue(device.wait(Until.hasObject(selector), 10000))
+                assertTrue(app.serviceActive.value)
+                capture("overlay-unlocked")
                 val notifications = requireNotNull(context.getSystemService(NotificationManager::class.java))
                 waitFor("foreground notification") { notifications.activeNotifications.any { it.id == 1 } }
                 fun sendAction(title: Int) {
@@ -420,10 +435,16 @@ class TouchCatTest {
                 capture("overlay-invitation")
                 sendAction(R.string.overlay_pause)
                 waitFor("paused without stopping") { app.serviceActive.value && !device.hasObject(selector) }
+                lockAndUnlock()
+                assertTrue(Session.status.value.paused && app.serviceActive.value)
+                assertFalse(device.wait(Until.hasObject(selector), 1200))
                 sendAction(R.string.overlay_resume)
                 assertTrue(device.wait(Until.hasObject(selector), 9000))
                 sendAction(R.string.overlay_stop)
                 waitFor("overlay removed") { !app.serviceActive.value && !device.hasObject(selector) }
+                lockAndUnlock()
+                assertFalse(device.wait(Until.hasObject(selector), 1200))
+                assertFalse(app.serviceActive.value)
             }
         } finally {
             context.stopService(service)

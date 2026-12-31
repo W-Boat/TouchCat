@@ -55,13 +55,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.FollowMode
 import io.github.wboat.touchcat.MATCH_DISPLAY
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.frameRateOptions
 import io.github.wboat.touchcat.access.AccessModel
-import io.github.wboat.touchcat.access.Grant
+import io.github.wboat.touchcat.access.SystemPage
 import io.github.wboat.touchcat.engine.Animation
 import top.yukonga.miuix.kmp.anim.DecelerateEasing
 import top.yukonga.miuix.kmp.anim.folmeSpring
@@ -89,7 +90,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO, EDITOR, FRIEND }
+private enum class Page { HOME, SETUP, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO, EDITOR, FRIEND }
 
 private enum class Tab(val label: Int, val icon: ImageVector) {
     HOME(R.string.nav_home, MiuixIcons.Home),
@@ -127,7 +128,7 @@ internal fun SettingsScreen(
     onOverlayChange: (Boolean) -> Unit,
     onSettingsChange: (CatSettings) -> Unit,
     access: AccessModel,
-    managePermission: (Grant) -> Unit,
+    managePermission: (SystemPage) -> Unit,
     scrollConnected: Boolean,
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
@@ -137,6 +138,9 @@ internal fun SettingsScreen(
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    val grants by access.state.collectAsStateWithLifecycle()
+    var disclose by rememberSaveable { mutableStateOf(false) }
+    val requestAccessibility: () -> Unit = { if (scrollConnected) openAccessibility() else disclose = true }
     var friendIndex by rememberSaveable { mutableStateOf(0) }
     var visibleCoat by rememberSaveable { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
@@ -165,6 +169,22 @@ internal fun SettingsScreen(
     BackHandler(page == Page.HOME && tab != Tab.HOME) { tab = Tab.HOME }
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     MiuixTheme(controller = theme) {
+        if (disclose) {
+            WindowDialog(
+                show = true,
+                title = stringResource(R.string.scroll_service),
+                summary = stringResource(R.string.scroll_disclosure),
+                onDismissRequest = { disclose = false },
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    IconAction(MiuixIcons.Basic.Close, R.string.settings_close) { disclose = false }
+                    IconAction(MiuixIcons.Settings, R.string.scroll_open, primary = true) {
+                        disclose = false
+                        openAccessibility()
+                    }
+                }
+            }
+        }
         AnimatedContent(
             targetState = page,
             modifier = Modifier.fillMaxSize(),
@@ -182,7 +202,12 @@ internal fun SettingsScreen(
             label = "Settings navigation",
         ) { destination ->
             when (destination) {
-                Page.PERMISSIONS -> PermissionScreen(access, managePermission) { page = Page.HOME }
+                Page.PERMISSIONS, Page.SETUP -> PermissionScreen(access, managePermission,
+                    setup = destination == Page.SETUP, scroll = settings.follow == FollowMode.SCROLL,
+                    connected = scrollConnected, accessibility = requestAccessibility,
+                    hidden = settings.hideFromRecents, showInRecents = { onSettingsChange(settings.copy(hideFromRecents = !it)) },
+                    active = overlayEnabled, start = { onOverlayChange(true); page = Page.HOME },
+                    onClose = { page = Page.HOME })
                 Page.LICENSES -> LicenseReader { page = Page.ABOUT }
                 Page.ABOUT -> About({ page = Page.LICENSES }) { page = Page.HOME }
                 Page.APPS -> AppList(settings.apps, { onSettingsChange(settings.copy(apps = it)) }) { page = Page.HOME }
@@ -201,8 +226,13 @@ internal fun SettingsScreen(
                     // coat and action dropdowns in the enclosing Scaffold's popup host.
                     Scaffold { _ -> PlayScene(settings, onSettingsChange) { page = Page.HOME } }
                 }
-                Page.HOME -> SettingsHome(settings, overlayEnabled, onOverlayChange, onSettingsChange,
-                    scrollConnected, openAccessibility, applyWallpaper, ::selectMedia, {
+                Page.HOME -> SettingsHome(settings, overlayEnabled, { enabled ->
+                    if (enabled) access.refresh()
+                    if (enabled && (access.needsSetup() || (settings.follow == FollowMode.SCROLL && !scrollConnected))) {
+                        page = Page.SETUP
+                    } else onOverlayChange(enabled)
+                }, onSettingsChange, grants.setupSummary(settings.follow == FollowMode.SCROLL, scrollConnected),
+                    scrollConnected, requestAccessibility, applyWallpaper, ::selectMedia, {
                         draftScene = settings.wallpaperScene.takeIf { it >= 0 } ?: settings.scene
                         page = Page.CROP
                     }, testing, testEvents, tab, { tab = it }, lists, { index, coat ->
@@ -210,7 +240,7 @@ internal fun SettingsScreen(
                         visibleCoat = coat
                         page = Page.FRIEND
                     }, { next ->
-                        if (next == Page.PERMISSIONS) access.refresh()
+                        if (next == Page.PERMISSIONS || next == Page.SETUP) access.refresh()
                         page = next
                     }, preview)
             }
@@ -224,6 +254,7 @@ private fun SettingsHome(
     overlayEnabled: Boolean,
     onOverlayChange: (Boolean) -> Unit,
     onSettingsChange: (CatSettings) -> Unit,
+    setupSummary: Int?,
     scrollConnected: Boolean,
     openAccessibility: () -> Unit,
     applyWallpaper: () -> Unit,
@@ -238,32 +269,14 @@ private fun SettingsHome(
     navigate: (Page) -> Unit,
     preview: @Composable (Modifier, ((Animation?) -> Unit)?) -> Unit,
 ) {
-    var disclose by rememberSaveable { mutableStateOf(false) }
     val scroll = settings.follow == FollowMode.SCROLL
     val scrollSupported = Build.VERSION.SDK_INT >= 28
-    val askScroll = { disclose = true }
-    if (disclose) {
-        WindowDialog(
-            show = true,
-            title = stringResource(R.string.scroll_service),
-            summary = stringResource(R.string.scroll_disclosure),
-            onDismissRequest = { disclose = false },
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                IconAction(MiuixIcons.Basic.Close, R.string.settings_close) { disclose = false }
-                IconAction(MiuixIcons.Settings, R.string.scroll_open, primary = true) {
-                    disclose = false
-                    openAccessibility()
-                }
-            }
-        }
-    }
     val onModeChange: (Int) -> Unit = { index ->
         val mode = FollowMode.entries[index]
         onSettingsChange(settings.copy(follow = mode))
         when (mode) {
             FollowMode.FULLSCREEN -> navigate(Page.PLAY)
-            FollowMode.SCROLL -> if (scrollSupported && !scrollConnected) askScroll()
+            FollowMode.SCROLL -> if (scrollSupported && !scrollConnected) openAccessibility()
             else -> Unit
         }
     }
@@ -367,17 +380,17 @@ private fun SettingsHome(
                                                 else -> R.string.scroll_disabled
                                             }),
                                             enabled = scrollSupported,
-                                            onClick = if (scrollConnected) openAccessibility else askScroll,
+                                            onClick = openAccessibility,
                                         )
                                         SwitchPreference(
                                             title = stringResource(R.string.settings_overlay),
                                             checked = overlayEnabled,
-                                            onCheckedChange = { enabled ->
-                                                if (enabled && scroll && !scrollConnected) askScroll()
-                                                else onOverlayChange(enabled)
-                                            },
+                                            onCheckedChange = onOverlayChange,
                                             enabled = !scroll || scrollSupported,
                                         )
+                                        ArrowPreference(title = stringResource(R.string.setup_title),
+                                            summary = setupSummary?.let { stringResource(it) },
+                                            onClick = { navigate(Page.SETUP) })
                                         if (scroll) ArrowPreference(title = stringResource(R.string.apps_title),
                                             summary = settings.apps?.let { stringResource(R.string.target_count, it.size) }
                                                 ?: stringResource(R.string.all_apps), onClick = { navigate(Page.APPS) })
@@ -437,7 +450,7 @@ private fun SettingsHome(
                                         title = stringResource(R.string.access_title),
                                         onClick = { navigate(Page.PERMISSIONS) },
                                     )
-                                    if (showWindow) RuntimePanel()
+                                    if (showWindow) RuntimePanel { navigate(Page.SETUP) }
                                     SwitchPreference(
                                         title = stringResource(R.string.hide_from_recents),
                                         checked = settings.hideFromRecents,

@@ -1,6 +1,7 @@
 package io.github.wboat.touchcat
 
 import android.app.NotificationManager
+import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -12,6 +13,9 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.wboat.touchcat.access.Connection
 import io.github.wboat.touchcat.access.ShizukuAccess
+import io.github.wboat.touchcat.overlay.CatService
+import io.github.wboat.touchcat.runtime.ScrollReconnect
+import io.github.wboat.touchcat.runtime.Session
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +123,66 @@ class AccessTest {
             see(R.string.access_off)
             assertFalse(Settings.canDrawOverlays(context))
             assertTrue(notificationManager.areNotificationsEnabled())
+        }
+    }
+
+    /** Exercise the real screen and overlay lifecycle. Only the accessibility connection is simulated. */
+    @Test fun crossAppUnlockWithNotificationsOff() {
+        requireTestDevice()
+        assertTrue(Settings.canDrawOverlays(context))
+        val notifications = requireNotNull(context.getSystemService(NotificationManager::class.java))
+        assertFalse(notifications.areNotificationsEnabled())
+        assertFalse(app.scrollConnected.value)
+        fun awaitState(description: String, test: () -> Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + 8_000
+            while (!test()) {
+                check(SystemClock.elapsedRealtime() < deadline) { description }
+                SystemClock.sleep(80)
+            }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            see(R.string.settings_overlay)
+            val saved = requireNotNull(app.settings.value)
+            try {
+                scenario.onActivity { app.change(saved.copy(follow = FollowMode.SCROLL)) }
+                see(R.string.scroll_service)
+                click(R.string.settings_overlay)
+                see(R.string.setup_accessibility_needed)
+                see(R.string.setup_notifications_off)
+                capture("overlay-setup-cross-app")
+                click(R.string.setup_start)
+                assertFalse(app.serviceActive.value)
+                app.scrollConnected.value = true
+                see(R.string.setup_connected)
+                click(R.string.setup_start)
+                awaitState("initial overlay") { app.scrollTarget.value != null }
+                device.pressHome()
+                try {
+                    device.sleep()
+                    awaitState("overlay hidden while locked") { app.scrollTarget.value == null }
+                    app.scrollConnected.value = false
+                    SystemClock.sleep(ScrollReconnect.TIMEOUT_MS + 1000)
+                    assertFalse(device.isScreenOn)
+                    assertTrue(app.serviceActive.value)
+                    assertFalse(Session.status.value.waiting)
+                    assertTrue(app.scrollTarget.value == null)
+                } finally {
+                    device.wakeUp()
+                    device.executeShellCommand("wm dismiss-keyguard")
+                }
+                awaitState("reconnect window starts on unlock") { Session.status.value.waiting }
+                app.scrollConnected.value = true
+                awaitState("overlay restored after reconnect") {
+                    app.scrollTarget.value != null && !Session.status.value.waiting
+                }
+                assertTrue(app.serviceActive.value)
+                assertFalse(notifications.areNotificationsEnabled())
+                capture("overlay-cross-app-unlocked")
+            } finally {
+                Session.disarm(context)
+                context.stopService(Intent(context, CatService::class.java))
+                inst.runOnMainSync { app.scrollConnected.value = false; app.change(saved) }
+            }
         }
     }
 

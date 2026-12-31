@@ -11,6 +11,6 @@
     <string name="runtime_off">悬浮宠物已停止</string>
     <string name="runtime_reading">已运行 %1$d 分钟 · 恢复 %2$d 次 · %3$d / %4$d 帧每秒</string>
     <string name="waiting_access">正在等候无障碍服务重连</string>
-    <string name="battery_settings">电池优化设置</string>
-    <string name="battery_help">若宠物频繁消失，可在系统设置中检查后台活动和自启动限制。</string>
+    <string name="battery_settings">电池优化</string>
+    <string name="battery_help">正在优化。选择「所有应用 → TouchCat → 不优化」，可能增加耗电</string>
 </resources>

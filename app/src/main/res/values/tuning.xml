@@ -12,5 +12,5 @@
     <string name="runtime_reading">%1$d min · Restarts %2$d · %3$d of %4$d fps</string>
     <string name="waiting_access">Waiting for the accessibility service</string>
     <string name="battery_settings">Battery optimization</string>
-    <string name="battery_help">If the pet keeps disappearing, check background activity and auto-start in your device settings.</string>
+    <string name="battery_help">Optimized. Choose All apps → TouchCat → Don’t optimize. This may increase battery use.</string>
 </resources>

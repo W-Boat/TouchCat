@@ -1,8 +1,11 @@
 package io.github.wboat.touchcat.access
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
@@ -17,9 +20,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import rikka.shizuku.Shizuku
 
+// System pages never enter the optional privileged grant path.
+internal enum class SystemPage { OVERLAY, NOTIFICATIONS, BATTERY, APP_INFO }
+
 internal data class AccessState(
     val overlay: Boolean = false,
     val notifications: Boolean = false,
+    val ignoringBattery: Boolean? = null,
+    val restricted: Boolean = false,
     val shizuku: Connection = Connection.OFFLINE,
     val running: Route? = null,
     val lastRoute: Route? = null,
@@ -35,6 +43,14 @@ internal data class AccessState(
 internal class AccessModel(private val app: Application) : AndroidViewModel(app) {
     private val current = MutableStateFlow(AccessState())
     val state = current.asStateFlow()
+    private val setup = app.getSharedPreferences("overlay_setup", Context.MODE_PRIVATE)
+    fun needsSetup() = !setup.getBoolean("started_from_guide", false) || !current.value.overlay
+    fun startedFromGuide() = setup.edit().putBoolean("started_from_guide", true).apply()
+    fun firstNotificationRequest(): Boolean {
+        if (setup.getBoolean("requested_notifications", false)) return false
+        setup.edit().putBoolean("requested_notifications", true).apply()
+        return true
+    }
     private val connected = Shizuku.OnBinderReceivedListener { refresh() }
     private val lost = Shizuku.OnBinderDeadListener { refresh() }
 
@@ -49,6 +65,11 @@ internal class AccessModel(private val app: Application) : AndroidViewModel(app)
         val next = old.copy(
             overlay = Settings.canDrawOverlays(app),
             notifications = app.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true,
+            ignoringBattery = runCatching {
+                app.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(app.packageName)
+            }.getOrNull(),
+            restricted = Build.VERSION.SDK_INT >= 28 &&
+                app.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true,
             shizuku = ShizukuAccess.connection(),
         )
         current.value = if (next != old) next.copy(lastRoute = null, feedback = null) else next

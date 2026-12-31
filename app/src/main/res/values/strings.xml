@@ -7,7 +7,6 @@
     <string name="overlay_pause">Pause</string>
     <string name="overlay_resume">Resume</string>
     <string name="overlay_paused">Floating cat paused</string>
-    <string name="overlay_denied">Allow display over other apps to show the floating cat.</string>
     <string name="overlay_failed">Couldn’t start the floating cat. Check your overlay permission.</string>
     <string name="save_failed">Couldn’t save changes. Check available storage.</string>
     <string name="preview_description">Play with the cat</string>

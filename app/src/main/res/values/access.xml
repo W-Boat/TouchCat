@@ -1,7 +1,29 @@
 <resources>
     <string name="access_title">Permissions</string>
     <string name="access_quick">Optional authorization</string>
-    <string name="access_system">Android settings</string>
+    <string name="access_system">Basic permissions</string>
+    <string name="setup_title">Overlay and background setup</string>
+    <string name="setup_start">Start floating pet</string>
+    <string name="setup_overlay_needed">Allow TouchCat to display over other apps</string>
+    <string name="setup_notifications_off">Notifications are off. Enable them to pause or stop the pet from the notification shade.</string>
+    <string name="setup_accessibility">Accessibility service</string>
+    <string name="setup_accessibility_needed">Cross-app follow needs the TouchCat accessibility service</string>
+    <string name="setup_connected">Connected</string>
+    <string name="setup_background">Keep running in the background (optional)</string>
+    <string name="setup_optimized">Battery optimization is on. Check background restrictions.</string>
+    <string name="setup_exempt">Exempt from battery optimization</string>
+    <string name="setup_battery_unknown">Find TouchCat under All apps to check battery optimization.</string>
+    <string name="setup_app_info">Background activity and auto-start</string>
+    <string name="setup_restricted">Background activity is restricted. Check Battery in App info.</string>
+    <string name="setup_coloros_battery">Open Battery usage and allow background activity. Allow auto-launch if needed.</string>
+    <string name="setup_app_battery">Open Battery in App info and allow background activity. Some devices also have an auto-start setting.</string>
+    <string name="setup_lock">Lock TouchCat in Recents</string>
+    <string name="setup_hidden">TouchCat is hidden. Show it in Recents first.</string>
+    <string name="setup_lock_summary">Lock the app manually to keep it when you clear recent apps.</string>
+    <string name="setup_lock_coloros">Keep TouchCat visible in Recents. Swipe up and hold, find TouchCat, open the menu at the top right of its card and choose Lock. Some versions let you pull the card down. Look for the lock icon.</string>
+    <string name="setup_lock_android">In Recents, open the menu on the TouchCat card or press and hold the card and choose Lock. On some devices pull the card down. Skip this if your device has no lock option.</string>
+    <string name="setup_show_recents">Show TouchCat in Recents</string>
+    <string name="setup_unavailable">Page unavailable. Find TouchCat under Apps in Android settings.</string>
     <string name="access_root" translatable="false">Root</string>
     <string name="access_shizuku" translatable="false">Shizuku</string>
     <string name="access_overlay">Display over other apps</string>
@@ -21,7 +43,7 @@
     <string name="access_wait">Waiting for authorization…</string>
     <string name="access_verified">Access verified. No Android settings changed.</string>
     <string name="access_applied">Permission confirmed by Android</string>
-    <string name="access_timeout">Timed out. Check the current permissions below.</string>
+    <string name="access_timeout">Timed out. Check basic permissions.</string>
     <string name="access_unsupported">Unsupported on this device. Use Android settings.</string>
     <string name="access_disconnected">Connection lost. Check the service before retrying.</string>
     <string name="access_no_su">Cannot run su. Use Shizuku or Android settings.</string>

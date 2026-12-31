@@ -119,6 +119,14 @@ internal class OverlayWindows(
 
     init {
         cat.settings = settings
+        // A system-initiated detach disposes the renderer even if no subsequent
+        // updateViewLayout throws. Defer recovery until WindowManager has finished.
+        cat.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                if (!closed) handler.post { if (!closed) onWindowLost() }
+            }
+        })
         if (scrollMode) {
             cat.isClickable = false
             cat.isFocusable = false

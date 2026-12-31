@@ -35,6 +35,35 @@ class PreviewOnlyTest {
             val label = By.text(context.getString(R.string.settings_overlay))
             assertTrue(device.wait(Until.hasObject(label), 10000))
             assertFalse(app.serviceActive.value)
+            fun text(id: Int) = By.text(context.getString(id))
+            fun capture(name: String) {
+                device.waitForIdle(1200)
+                SystemClock.sleep(350)
+                assertTrue(device.takeScreenshot(File(output, "$name.png")))
+            }
+            requireNotNull(device.findObject(label)).click()
+            assertTrue(device.wait(Until.hasObject(text(R.string.setup_start)), 8000))
+            capture("overlay-setup")
+            assertTrue(device.hasObject(text(R.string.setup_overlay_needed)))
+            assertTrue(device.hasObject(text(R.string.battery_settings)))
+            assertFalse(device.hasObject(text(R.string.setup_accessibility)))
+            requireNotNull(device.findObject(text(R.string.setup_start))).click()
+            val lock = text(R.string.setup_lock)
+            if (!device.hasObject(lock)) {
+                val x = device.displayWidth / 2
+                device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 3, 24)
+            }
+            requireNotNull(device.wait(Until.findObject(lock), 6000)).click()
+            val recents = text(R.string.setup_show_recents)
+            assertTrue(device.wait(Until.hasObject(recents), 8000))
+            capture("lock-help")
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(recents), 6000))
+            assertTrue(device.wait(Until.hasObject(text(R.string.setup_start)), 6000))
+            device.pressBack()
+            assertTrue(device.wait(Until.hasObject(label), 8000))
+            assertFalse(app.serviceActive.value)
+            assertFalse(Settings.canDrawOverlays(context))
             scenario.onActivity { app.change(savedSettings) }
             try {
                 device.setOrientationLeft()

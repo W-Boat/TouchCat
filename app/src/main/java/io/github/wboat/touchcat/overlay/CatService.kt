@@ -33,6 +33,8 @@ import io.github.wboat.touchcat.runtime.NotificationAction.INVITE
 import io.github.wboat.touchcat.runtime.NotificationAction.PAUSE
 import io.github.wboat.touchcat.runtime.NotificationAction.RESUME
 import io.github.wboat.touchcat.runtime.NotificationAction.STOP
+import io.github.wboat.touchcat.runtime.ScreenRecovery
+import io.github.wboat.touchcat.runtime.ScreenRecovery.Signal
 import io.github.wboat.touchcat.runtime.ScrollReconnect
 import io.github.wboat.touchcat.runtime.Session
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +52,23 @@ class CatService : Service() {
     private var windows: OverlayWindows? = null
     private var started = false
     private var paused = false
-    private var screenOff = false
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private val screenRecovery = ScreenRecovery()
+    private var screenCheck: Job? = null
+    private var lastDisplayState = Display.STATE_UNKNOWN
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = onDisplayChanged(displayId)
+        override fun onDisplayRemoved(displayId: Int) = onDisplayChanged(displayId)
+        override fun onDisplayChanged(displayId: Int) {
+            if (!started || displayId != Display.DEFAULT_DISPLAY) return
+            val state = displayState()
+            if (state == lastDisplayState) return // Ignore refresh-rate changes.
+            lastDisplayState = state
+            refresh(if (displayOn(state)) Signal.WAKE else Signal.SLEEP)
+        }
+    }
     private val reconnect = ScrollReconnect()
     private var accessTimeout: Job? = null
     private var retry: Job? = null
@@ -67,8 +85,7 @@ class CatService : Service() {
                 if (started && !paused) Session.onShutdown(context)
                 return
             }
-            screenOff = intent.action == Intent.ACTION_SCREEN_OFF
-            refresh()
+            refresh(if (intent.action == Intent.ACTION_SCREEN_OFF) Signal.SLEEP else Signal.WAKE)
         }
     }
 
@@ -98,7 +115,10 @@ class CatService : Service() {
             }
             return if (paused || !started) START_NOT_STICKY else START_STICKY
         }
-        if (started) return if (paused) START_NOT_STICKY else START_STICKY
+        if (started) {
+            refresh()
+            return if (paused || !started) START_NOT_STICKY else START_STICKY
+        }
         paused = false
         canInvite = app.settings.value?.visits?.mode?.let { it != VisitMode.OFF } == true
         val notification = createNotification()
@@ -123,6 +143,8 @@ class CatService : Service() {
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionListener)
         started = true
+        lastDisplayState = displayState()
+        displays?.registerDisplayListener(displayListener, null)
         Session.started(this, restore)
         app.serviceActive.value = true
         scope.launch {
@@ -139,7 +161,28 @@ class CatService : Service() {
         }
     }
 
-    private fun refresh() {
+    private fun displayState() = displays?.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
+    private fun displayOn(state: Int) = state == Display.STATE_ON || state == Display.STATE_VR
+
+    private fun screenState(signal: Signal, now: Long): ScreenRecovery.State {
+        val state = screenRecovery.check(signal, power?.isInteractive == true, displayOn(displayState()),
+            keyguard?.isKeyguardLocked != false || keyguard?.isDeviceLocked != false, now)
+        if (signal != Signal.UPDATE || paused || state != ScreenRecovery.State.WAIT) {
+            screenCheck?.cancel()
+            screenCheck = null
+        }
+        if (!paused && state == ScreenRecovery.State.WAIT && screenCheck == null) {
+            // Only the live foreground service may recheck. No wake lock, no alarm.
+            screenCheck = scope.launch {
+                delay(screenRecovery.retryDelay(now))
+                screenCheck = null
+                refresh()
+            }
+        }
+        return state
+    }
+
+    private fun refresh(signal: Signal = Signal.UPDATE) {
         if (!started) return
         if (!Settings.canDrawOverlays(this)) return stopCat()
         val settings = app.settings.value
@@ -149,7 +192,11 @@ class CatService : Service() {
             canInvite = !canInvite
             updateNotification()
         }
-        when (reconnect.update(scroll, paused, app.scrollConnected.value, SystemClock.elapsedRealtime())) {
+        val now = SystemClock.elapsedRealtime()
+        val ready = screenState(signal, now) == ScreenRecovery.State.READY
+        // Accessibility can be suspended for the entire time the device is locked.
+        // Give it the full reconnect interval after unlock, even on a sticky restart.
+        when (reconnect.update(scroll, paused, app.scrollConnected.value, now, ready)) {
             ScrollReconnect.Result.EXPIRED -> return fail()
             ScrollReconnect.Result.WAIT -> {
                 // Reconnection will recreate the window. An older retry would count it twice.
@@ -171,11 +218,9 @@ class CatService : Service() {
         }
         accessTimeout?.cancel()
         accessTimeout = null
-        if (settings == null || paused || (!scroll && app.settingsVisible.value) || screenOff ||
-            getSystemService(PowerManager::class.java)?.isInteractive != true ||
-            getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
-        ) {
-            if (paused) cancelWindowRetry()
+        if (settings == null || paused || !ready || (!scroll && app.settingsVisible.value)) {
+            cancelWindowRetry()
+            failures = 0
             hide()
             return
         }
@@ -183,7 +228,7 @@ class CatService : Service() {
         if (windows?.scrollMode != scroll || windows?.outsidePress != (scroll && settings.blankTap) ||
             windows?.diagnostics != (scroll && settings.followDebug)) hide()
         if (windows == null) {
-            val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            val display = displays?.getDisplay(Display.DEFAULT_DISPLAY)
                 ?: return onWindowLost()
             val displayContext = createDisplayContext(display)
             val context = if (Build.VERSION.SDK_INT >= 30) {
@@ -211,6 +256,7 @@ class CatService : Service() {
         hide()
         if (!started || retry != null) return
         val now = SystemClock.elapsedRealtime()
+        if (screenState(Signal.UPDATE, now) != ScreenRecovery.State.READY) return refresh()
         if (now - lastLoss > 30_000) failures = 0
         lastLoss = now
         if (!Settings.canDrawOverlays(this) || failures >= 2) return fail()
@@ -252,6 +298,10 @@ class CatService : Service() {
         app.eventTest.value = false
         if (started) {
             started = false
+            displays?.unregisterDisplayListener(displayListener)
+            screenCheck?.cancel()
+            screenCheck = null
+            screenRecovery.reset()
             cancelWindowRetry()
             accessTimeout?.cancel()
             accessTimeout = null

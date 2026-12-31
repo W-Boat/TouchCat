@@ -1,6 +1,8 @@
 package io.github.wboat.touchcat.runtime
 
 import io.github.wboat.touchcat.runtime.ScrollReconnect.Result
+import io.github.wboat.touchcat.runtime.ScreenRecovery.Signal
+import io.github.wboat.touchcat.runtime.ScreenRecovery.State
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,5 +98,52 @@ class SessionPolicyTest {
         link.update(true, false, false, 31_000)
         assertEquals(Result.IDLE, link.update(false, false, false, 32_000))
         assertEquals(Result.IDLE, link.update(true, false, true, 70_000))
+    }
+
+    @Test fun wakeAndUserPresentCanBothArriveBeforeKeyguardClears() {
+        val screen = ScreenRecovery()
+        assertEquals(State.WAIT, screen.check(Signal.SLEEP, true, true, false, 0))
+        assertEquals(State.WAIT, screen.check(Signal.WAKE, false, false, true, 100))
+        assertEquals(State.WAIT, screen.check(Signal.WAKE, true, true, true, 200))
+        assertEquals(120L, screen.retryDelay(320))
+        assertEquals(State.WAIT, screen.check(Signal.UPDATE, true, true, true, 1800))
+        assertEquals(500L, screen.retryDelay(1800))
+        assertEquals(State.WAIT, screen.check(Signal.UPDATE, true, true, true, 20_000))
+        assertEquals(2000L, screen.retryDelay(20_000))
+        assertEquals(State.READY, screen.check(Signal.UPDATE, true, true, false, 22_000))
+    }
+
+    @Test fun aLateOffBroadcastCannotPermanentlySuppressAnUnlockedDisplay() {
+        val screen = ScreenRecovery()
+        assertEquals(State.OFF, screen.check(Signal.SLEEP, false, false, true, 0))
+        assertEquals(State.OFF, screen.check(Signal.UPDATE, false, false, true, 10_000))
+        assertEquals(State.READY, screen.check(Signal.UPDATE, true, true, false, 10_001))
+        assertEquals(State.READY, screen.check(Signal.WAKE, true, true, false, 10_002))
+        assertEquals(State.WAIT, screen.check(Signal.SLEEP, true, true, false, 10_003))
+        assertEquals(State.READY, screen.check(Signal.UPDATE, true, true, false, 10_123))
+        assertEquals(State.WAIT, screen.check(Signal.SLEEP, true, true, false, 10_500))
+        assertEquals(State.OFF, screen.check(Signal.UPDATE, false, false, true, 10_620))
+    }
+
+    @Test fun offAndDozeDoNotPollIndefinitelyOrDrawThroughTheLockScreen() {
+        for ((power, display) in listOf(false to false, false to true, true to false)) {
+            val screen = ScreenRecovery()
+            assertEquals(State.WAIT, screen.check(Signal.WAKE, power, display, false, 100))
+            assertEquals(State.OFF, screen.check(Signal.UPDATE, power, display, false, 3100))
+            assertEquals(State.WAIT, screen.check(Signal.WAKE, power, display, true, 4000))
+            assertEquals(State.OFF, screen.check(Signal.SLEEP, power, display, true, 4040))
+            assertEquals(State.OFF, screen.check(Signal.UPDATE, power, display, true, 4160))
+        }
+    }
+
+    @Test fun sleepingNeverSpendsTheAccessibilityReconnectInterval() {
+        val link = ScrollReconnect()
+        assertEquals(Result.WAIT, link.update(true, false, false, 0))
+        assertEquals(Result.IDLE, link.update(true, false, false, 16_000, screenReady = false))
+        assertEquals(Result.IDLE, link.update(true, false, false, 240_000, screenReady = false))
+        assertEquals(Result.WAIT, link.update(true, false, false, 240_100))
+        assertEquals(Result.RECOVERED, link.update(true, false, true, 255_099))
+        assertEquals(Result.IDLE, link.update(true, true, false, 300_000, screenReady = false))
+        assertEquals(Result.IDLE, link.update(true, true, false, 400_000))
     }
 }

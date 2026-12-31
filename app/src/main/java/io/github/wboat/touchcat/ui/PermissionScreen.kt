@@ -1,17 +1,11 @@
 package io.github.wboat.touchcat.ui
 
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -30,12 +24,9 @@ import io.github.wboat.touchcat.access.AccessState
 import io.github.wboat.touchcat.access.Connection
 import io.github.wboat.touchcat.access.Grant
 import io.github.wboat.touchcat.access.Route
+import io.github.wboat.touchcat.access.SystemPage
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
@@ -43,30 +34,60 @@ import top.yukonga.miuix.kmp.icon.extended.Alarm
 import top.yukonga.miuix.kmp.icon.extended.Layers
 import top.yukonga.miuix.kmp.icon.extended.SearchDevice
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.window.WindowDialog
 
+private fun AccessState.required(scroll: Boolean, connected: Boolean): Int? = when {
+    !overlay -> R.string.setup_overlay_needed
+    scroll && Build.VERSION.SDK_INT < 28 -> R.string.scroll_version
+    scroll && !connected -> R.string.setup_accessibility_needed
+    else -> null
+}
+
+internal fun AccessState.setupSummary(scroll: Boolean, connected: Boolean): Int? =
+    required(scroll, connected) ?: when {
+        restricted -> R.string.setup_restricted
+        !notifications -> R.string.setup_notifications_off
+        ignoringBattery == false -> R.string.setup_optimized
+        else -> null
+    }
+
 @Composable
-internal fun PermissionScreen(model: AccessModel, manage: (Grant) -> Unit, onClose: () -> Unit) {
+internal fun PermissionScreen(
+    model: AccessModel, manage: (SystemPage) -> Unit, setup: Boolean,
+    scroll: Boolean, connected: Boolean, accessibility: () -> Unit,
+    hidden: Boolean, showInRecents: (Boolean) -> Unit,
+    active: Boolean, start: () -> Unit, onClose: () -> Unit,
+) {
     val state by model.state.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<Route?>(null) }
-    BackHandler(onBack = onClose)
-    Scaffold(
-        topBar = {
-            SmallTopAppBar(
-                title = stringResource(R.string.access_title),
-                navigationIcon = {
-                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                        Icon(MiuixIcons.Basic.Close, contentDescription = stringResource(R.string.settings_close))
-                    }
-                },
-            )
-        },
-    ) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
-            ) {
+    var lockHelp by rememberSaveable { mutableStateOf(false) }
+    val colorOS = listOf(Build.MANUFACTURER, Build.BRAND).any {
+        it.lowercase() in setOf("oppo", "oneplus", "realme")
+    }
+    val available = state.running == null
+    val missing = state.required(scroll, connected)
+    DetailPage(stringResource(if (setup) R.string.setup_title else R.string.access_title), onClose) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            SmallTitle(text = stringResource(R.string.access_system))
+            Card {
+                ArrowPreference(title = stringResource(R.string.access_overlay),
+                    summary = stringResource(when {
+                        state.overlay -> R.string.access_allowed
+                        setup -> R.string.setup_overlay_needed
+                        else -> R.string.access_off
+                    }), enabled = available, onClick = { manage(SystemPage.OVERLAY) })
+                if (scroll) ArrowPreference(title = stringResource(R.string.setup_accessibility),
+                    summary = stringResource(when {
+                        Build.VERSION.SDK_INT < 28 -> R.string.scroll_version
+                        connected -> R.string.setup_connected
+                        else -> R.string.setup_accessibility_needed
+                    }), enabled = available && Build.VERSION.SDK_INT >= 28, onClick = accessibility)
+                ArrowPreference(title = stringResource(R.string.access_notifications),
+                    summary = stringResource(if (state.notifications) R.string.access_allowed else R.string.setup_notifications_off),
+                    enabled = available, onClick = { manage(SystemPage.NOTIFICATIONS) })
+            }
+            if (!setup) {
                 SmallTitle(text = stringResource(R.string.access_quick))
                 Card {
                     for (route in Route.entries) {
@@ -81,17 +102,43 @@ internal fun PermissionScreen(model: AccessModel, manage: (Grant) -> Unit, onClo
                         )
                     }
                 }
-                SmallTitle(text = stringResource(R.string.access_system))
-                Card {
-                    for (grant in listOf(Grant.OVERLAY, Grant.NOTIFICATIONS)) {
-                        ArrowPreference(
-                            title = stringResource(if (grant == Grant.OVERLAY) R.string.access_overlay else R.string.access_notifications),
-                            summary = stringResource(if (state.granted(grant)) R.string.access_allowed else R.string.access_off),
-                            enabled = state.running == null,
-                            onClick = { manage(grant) },
-                        )
-                    }
-                }
+            }
+            SmallTitle(text = stringResource(R.string.setup_background))
+            Card {
+                ArrowPreference(title = stringResource(R.string.battery_settings),
+                    summary = stringResource(when (state.ignoringBattery) {
+                        true -> R.string.setup_exempt
+                        false -> R.string.battery_help
+                        null -> R.string.setup_battery_unknown
+                    }), enabled = available, onClick = { manage(SystemPage.BATTERY) })
+                ArrowPreference(title = stringResource(R.string.setup_app_info),
+                    summary = stringResource(when {
+                        state.restricted -> R.string.setup_restricted
+                        colorOS -> R.string.setup_coloros_battery
+                        else -> R.string.setup_app_battery
+                    }), enabled = available, onClick = { manage(SystemPage.APP_INFO) })
+                ArrowPreference(title = stringResource(R.string.setup_lock),
+                    summary = stringResource(if (hidden) R.string.setup_hidden else R.string.setup_lock_summary),
+                    enabled = available, onClick = { lockHelp = true })
+            }
+        }
+        if (setup && !active) {
+            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                SwitchPreference(title = stringResource(R.string.setup_start), checked = false,
+                    enabled = available && missing == null,
+                    onCheckedChange = { if (it && missing == null) start() })
+            }
+        }
+    }
+    if (lockHelp) {
+        WindowDialog(show = true, title = stringResource(R.string.setup_lock),
+            summary = stringResource(if (colorOS) R.string.setup_lock_coloros else R.string.setup_lock_android),
+            onDismissRequest = { lockHelp = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                SwitchPreference(title = stringResource(R.string.setup_show_recents), checked = !hidden,
+                    onCheckedChange = showInRecents)
+                IconAction(MiuixIcons.Basic.Close, R.string.settings_close) { lockHelp = false }
             }
         }
     }
