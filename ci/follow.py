@@ -154,6 +154,14 @@ def tap(label, scroll=False, description_only=False):
     print(label,xy,flush=True)
     sh('input','tap',*xy)
 
+def cross_app_start():
+    # While disconnected the home switch opens setup, even after a previous
+    # start. Locate its fixed bottom action before enabling accessibility:
+    # UIAutomator would otherwise suspend the service we are testing.
+    tap('Floating pet')
+    find('Accessibility service')
+    return find('Start floating pet')
+
 def restart_settings():
     sh('settings','put','secure','enabled_accessibility_services','null')
     sh('am','force-stop',pkg)
@@ -189,7 +197,7 @@ def diagnostics():
     tap('Follow diagnostics', True)
     tap('Show pointer', True)
     tap('Home')
-    toggle = find('Floating pet')
+    toggle = cross_app_start()
     sh('settings','put','secure','enabled_accessibility_services',pkg+'/.overlay.ScrollFollowService')
     sh('settings','put','secure','accessibility_enabled',1)
     time.sleep(3)
@@ -552,14 +560,56 @@ def session_state(label, running, visible, timeout=10):
                if 'ServiceRecord{' in line or 'TouchCat' in line or 'package='+pkg in line][:15],flush=True)
         raise AssertionError(label)
 
-def start_window():
+def start_window(check_setup=False):
     tap('Floating pet')
+    if check_setup:
+        find('Basic permissions')
+        capture('setup',.3)
+        for row in ('Battery optimization', 'Background activity and auto-start'):
+            tap(row,True)
+            for _ in range(16):
+                if any('mCurrentFocus=' in line and 'com.android.settings/' in line
+                       for line in sh('dumpsys','window').splitlines()): break
+                time.sleep(.5)
+            else: raise AssertionError('Android settings did not open for ' + row)
+            sh('input','keyevent','BACK')
+            find('Start floating pet')
+            session_state('returned from ' + row,False,False)
+        tap('Lock TouchCat in Recents',True)
+        find('Show TouchCat in Recents')
+        capture('lock-help',.3)
+        tap('Show TouchCat in Recents')
+        recents(True)
+        tap('Show TouchCat in Recents')
+        recents(False)
+        sh('input','keyevent','BACK')
+    tap('Start floating pet')
     time.sleep(1)
     sh('input','keyevent','HOME')
     session_state('started',True,True)
 
+def screen_cycle(mode, disconnect=None):
+    assert os.environ.get('GITHUB_ACTIONS') == 'true' and sh('getprop','ro.hardware') in ('ranchu','goldfish')
+    try:
+        sh('input','keyevent','KEYCODE_SLEEP')
+        session_state(mode + ' screen off',True,False)
+        if disconnect:
+            disconnect(False)
+            time.sleep(17)  # Longer than the 15 s reconnect grace period when unlocked.
+            session_state(mode + ' disconnected while asleep',True,False)
+    finally:
+        sh('input','keyevent','KEYCODE_WAKEUP')
+        sh('wm','dismiss-keyguard')
+    if disconnect:
+        session_state(mode + ' awaiting connection on unlock',True,False)
+        disconnect(True)
+    session_state(mode + ' unlocked',True,True)
+    capture(mode + '-unlocked',1)
+    session_state(mode + ' single window',True,True)
+
 def recovery():
-    start_window()
+    start_window(check_setup=True)
+    screen_cycle('manual')
     sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','ignore')
     session_state('permission revoked',False,False)
     sh('appops','set',pkg,'SYSTEM_ALERT_WINDOW','allow')
@@ -569,7 +619,7 @@ def recovery():
     tap('Follow mode')
     tap('Follow across apps (Beta)')
     tap('Close')
-    toggle = find('Floating pet')
+    toggle = cross_app_start()
     def connect(enabled):
         sh('settings','put','secure','enabled_accessibility_services',
            pkg+'/.overlay.ScrollFollowService' if enabled else 'null')
@@ -580,6 +630,7 @@ def recovery():
     time.sleep(1.5)
     sh('input','keyevent','HOME')
     session_state('linked',True,True)
+    screen_cycle('cross-app',connect)
     connect(False)
     session_state('disconnected',True,False,6)
     capture('short-disconnect',1)
@@ -657,7 +708,7 @@ def follow():
     tap('Follow mode')
     tap('Follow across apps (Beta)')
     tap('Close')
-    toggle = find('Floating pet')
+    toggle = cross_app_start()
     # uiautomator dump temporarily suppresses accessibility services. Use only system
     # input and screen capture throughout the live service portion of this test.
     sh('settings','put','secure','enabled_accessibility_services',pkg+'/.overlay.ScrollFollowService')
