@@ -83,7 +83,7 @@ internal fun PermissionScreen(
                         connected -> R.string.setup_connected
                         else -> R.string.setup_accessibility_needed
                     }), enabled = available && Build.VERSION.SDK_INT >= 28, onClick = accessibility)
-                ArrowPreference(title = stringResource(R.string.access_notifications),
+                ArrowPreference(title = stringResource(R.string.setup_notifications),
                     summary = stringResource(if (state.notifications) R.string.access_allowed else R.string.setup_notifications_off),
                     enabled = available, onClick = { manage(SystemPage.NOTIFICATIONS) })
             }
@@ -113,6 +113,7 @@ internal fun PermissionScreen(
                     }), enabled = available, onClick = { manage(SystemPage.BATTERY) })
                 ArrowPreference(title = stringResource(R.string.setup_app_info),
                     summary = stringResource(when {
+                        state.restricted && colorOS -> R.string.setup_coloros_restricted
                         state.restricted -> R.string.setup_restricted
                         colorOS -> R.string.setup_coloros_battery
                         else -> R.string.setup_app_battery

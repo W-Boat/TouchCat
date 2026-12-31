@@ -5,6 +5,7 @@
     <string name="setup_title">悬浮与后台设置</string>
     <string name="setup_start">开启悬浮宠物</string>
     <string name="setup_overlay_needed">请允许 TouchCat 在其他应用上层显示</string>
+    <string name="setup_notifications">通知（可选）</string>
     <string name="setup_notifications_off">通知已关闭，开启后可从通知栏暂停或停止宠物</string>
     <string name="setup_accessibility">无障碍服务</string>
     <string name="setup_accessibility_needed">跨应用跟随需要开启 TouchCat 无障碍服务</string>
@@ -15,11 +16,12 @@
     <string name="setup_battery_unknown">在系统的「所有应用」中找到 TouchCat，查看优化状态</string>
     <string name="setup_app_info">后台活动与自启动</string>
     <string name="setup_restricted">系统已限制后台活动，请在应用信息中查看电池设置</string>
+    <string name="setup_coloros_restricted">后台活动受限，请在「耗电管理」中允许后台活动</string>
     <string name="setup_coloros_battery">在「耗电管理」中允许后台活动。若有「允许自启动」，可按需开启</string>
     <string name="setup_app_battery">在应用信息的「电池」中允许后台活动。部分机型还需允许自启动</string>
     <string name="setup_lock">在最近任务中锁定后台</string>
     <string name="setup_hidden">TouchCat 已从最近任务隐藏，请先恢复显示</string>
-    <string name="setup_lock_summary">需手动锁定，减少一键清理时被关闭的情况</string>
+    <string name="setup_lock_summary">手动锁定后，一键清理时通常会保留 TouchCat</string>
     <string name="setup_lock_coloros">保持 TouchCat 在最近任务中显示。从屏幕底部上滑停顿，找到 TouchCat，点卡片右上角菜单，选「锁定」。部分版本可下拉卡片锁定。看到锁形图标即已锁定。</string>
     <string name="setup_lock_android">打开最近任务，找到 TouchCat，点卡片菜单或长按卡片，选择「锁定」。部分机型需下拉卡片。没有锁定选项可跳过。</string>
     <string name="setup_show_recents">在最近任务中显示 TouchCat</string>

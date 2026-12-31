@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.wboat.touchcat.R
@@ -45,10 +46,10 @@ internal class AccessModel(private val app: Application) : AndroidViewModel(app)
     val state = current.asStateFlow()
     private val setup = app.getSharedPreferences("overlay_setup", Context.MODE_PRIVATE)
     fun needsSetup() = !setup.getBoolean("started_from_guide", false) || !current.value.overlay
-    fun startedFromGuide() = setup.edit().putBoolean("started_from_guide", true).apply()
+    fun startedFromGuide() = setup.edit { putBoolean("started_from_guide", true) }
     fun firstNotificationRequest(): Boolean {
         if (setup.getBoolean("requested_notifications", false)) return false
-        setup.edit().putBoolean("requested_notifications", true).apply()
+        setup.edit { putBoolean("requested_notifications", true) }
         return true
     }
     private val connected = Shizuku.OnBinderReceivedListener { refresh() }

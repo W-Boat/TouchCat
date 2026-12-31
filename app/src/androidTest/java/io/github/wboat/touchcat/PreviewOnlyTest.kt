@@ -45,6 +45,7 @@ class PreviewOnlyTest {
             assertTrue(device.wait(Until.hasObject(text(R.string.setup_start)), 8000))
             capture("overlay-setup")
             assertTrue(device.hasObject(text(R.string.setup_overlay_needed)))
+            assertTrue(device.hasObject(text(R.string.setup_notifications)))
             assertTrue(device.hasObject(text(R.string.battery_settings)))
             assertFalse(device.hasObject(text(R.string.setup_accessibility)))
             requireNotNull(device.findObject(text(R.string.setup_start))).click()

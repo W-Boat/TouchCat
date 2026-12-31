@@ -2,9 +2,10 @@
     <string name="access_title">Permissions</string>
     <string name="access_quick">Optional authorization</string>
     <string name="access_system">Basic permissions</string>
-    <string name="setup_title">Overlay and background setup</string>
+    <string name="setup_title">Overlay &amp; background</string>
     <string name="setup_start">Start floating pet</string>
     <string name="setup_overlay_needed">Allow TouchCat to display over other apps</string>
+    <string name="setup_notifications">Notifications (optional)</string>
     <string name="setup_notifications_off">Notifications are off. Enable them to pause or stop the pet from the notification shade.</string>
     <string name="setup_accessibility">Accessibility service</string>
     <string name="setup_accessibility_needed">Cross-app follow needs the TouchCat accessibility service</string>
@@ -15,6 +16,7 @@
     <string name="setup_battery_unknown">Find TouchCat under All apps to check battery optimization.</string>
     <string name="setup_app_info">Background activity and auto-start</string>
     <string name="setup_restricted">Background activity is restricted. Check Battery in App info.</string>
+    <string name="setup_coloros_restricted">Background activity is restricted. Allow it under Battery usage.</string>
     <string name="setup_coloros_battery">Open Battery usage and allow background activity. Allow auto-launch if needed.</string>
     <string name="setup_app_battery">Open Battery in App info and allow background activity. Some devices also have an auto-start setting.</string>
     <string name="setup_lock">Lock TouchCat in Recents</string>
