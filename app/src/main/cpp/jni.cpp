@@ -32,6 +32,15 @@ Engine& engine(jlong handle) {
     return *reinterpret_cast<Engine*>(handle);
 }
 
+std::vector<uint8_t> atlas(JNIEnv* env, jbyteArray bytes) {
+    if (!bytes) return {};
+    constexpr jsize length = static_cast<jsize>(cat::PhotoCoat::Bytes);
+    if (env->GetArrayLength(bytes) != length) throw std::invalid_argument("Invalid coat size");
+    std::vector<uint8_t> input(length);
+    env->GetByteArrayRegion(bytes, 0, length, reinterpret_cast<jbyte*>(input.data()));
+    return input;
+}
+
 class LockedBitmap {
 public:
     LockedBitmap(JNIEnv* env, jobject bitmap) : env_(env), bitmap_(bitmap) {
@@ -90,10 +99,7 @@ Java_io_github_wboat_touchcat_engine_NativeCat_setPhoto(JNIEnv* env, jobject, jl
     checked(env, [&] {
         auto& renderer = engine(handle);
         if (!bytes) { renderer.setPhoto(nullptr, 0); return; }
-        constexpr jsize length = static_cast<jsize>(cat::PhotoCoat::Bytes);
-        if (env->GetArrayLength(bytes) != length) throw std::invalid_argument("Invalid coat size");
-        std::vector<uint8_t> input(length);
-        env->GetByteArrayRegion(bytes, 0, length, reinterpret_cast<jbyte*>(input.data()));
+        const auto input = atlas(env, bytes);
         if (!env->ExceptionCheck() && !renderer.setPhoto(input.data(), input.size()))
             throw std::invalid_argument("Invalid CATUV101 atlas");
     });
@@ -123,12 +129,30 @@ Java_io_github_wboat_touchcat_engine_NativeCat_call(JNIEnv* env, jobject, jlong 
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_io_github_wboat_touchcat_engine_NativeCat_customizeGuest(JNIEnv* env, jobject, jlong handle, jint index,
+        jintArray style, jfloatArray proportions, jbyteArray bytes) {
+    checked(env, [&] {
+        auto& renderer = engine(handle);
+        if (!style && !proportions && !bytes) { renderer.customizeGuest(index, nullptr, nullptr, nullptr, 0); return; }
+        if (!style || !proportions || env->GetArrayLength(style) != 25 || env->GetArrayLength(proportions) != 5)
+            throw std::invalid_argument("Invalid visitor settings");
+        jint options[25];
+        jfloat sizes[5];
+        env->GetIntArrayRegion(style, 0, 25, options);
+        env->GetFloatArrayRegion(proportions, 0, 5, sizes);
+        const auto input = atlas(env, bytes);
+        if (!env->ExceptionCheck()) renderer.customizeGuest(index, options, sizes, bytes ? input.data() : nullptr, input.size());
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_io_github_wboat_touchcat_engine_NativeCat_guest(JNIEnv* env, jobject, jlong handle,
-        jint coat, jint clip, jfloat phase, jfloat yaw, jobject target, jint index, jlong arrival, jlong nowMs) {
+        jint coat, jint clip, jfloat phase, jfloat yaw, jobject target, jint index, jlong arrival, jlong nowMs,
+        jfloat x, jfloat y, jboolean lowPower, jboolean indirect) {
     checked(env, [&] {
         if (!target) throw std::invalid_argument("Missing visitor bitmap");
         LockedBitmap output(env, target);
-        engine(handle).guest(coat, clip, phase, yaw, output.sprite, index, arrival, nowMs);
+        engine(handle).guest(coat, clip, phase, yaw, output.sprite, index, arrival, nowMs, x, y, lowPower, indirect);
     });
 }
 

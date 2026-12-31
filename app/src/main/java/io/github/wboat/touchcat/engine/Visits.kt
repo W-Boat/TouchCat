@@ -1,6 +1,8 @@
 package io.github.wboat.touchcat.engine
 
 import io.github.wboat.touchcat.COAT_COUNT
+import io.github.wboat.touchcat.FriendLook
+import io.github.wboat.touchcat.MAX_FRIENDS
 import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.VisitSettings
 import kotlin.math.abs
@@ -14,7 +16,7 @@ import kotlin.random.Random
 /** A visit is local to one visible surface. Guests never own a service, timer or input window. */
 internal class Visits(private val width: Float, private val height: Float, private val random: Random = Random.Default,
     initialRequest: Long = 0L) {
-    internal class Guest(val coat: Int, val arrival: Long, val caller: Int) {
+    internal class Guest(var coat: Int, val arrival: Long, val caller: Int, var look: FriendLook?) {
         var x = 0f
         var y = 0f
         var yaw = 0f
@@ -35,7 +37,7 @@ internal class Visits(private val width: Float, private val height: Float, priva
         var lastRun = 0L
     }
 
-    val guests = ArrayList<Guest>(4)
+    val guests = ArrayList<Guest>(MAX_FRIENDS)
     var hostCalls = false
         private set
     var reply = -1
@@ -77,18 +79,26 @@ internal class Visits(private val width: Float, private val height: Float, priva
         lastCall = now - 1000L
     }
 
+    private fun randomCoat(opts: VisitSettings, slot: Int): Int {
+        // Reserve later choices too. Only explicitly chosen friends can share a family.
+        val taken = mutableSetOf(family(host))
+        for (i in 0 until opts.limit) {
+            if (i == slot) continue
+            val id = opts.friends[i]?.coat ?: guests.getOrNull(i)?.coat ?: continue
+            taken += family(id)
+        }
+        return (0 until COAT_COUNT).filter { family(it) !in taken }.groupBy(::family).values.random(random).random(random)
+    }
+
     private fun invite(now: Long, opts: VisitSettings, caller: Int) {
         if (guests.size >= opts.limit || now - lastCall < 950L) return
-        val id = if (guests.isEmpty() && opts.preferred in 0 until COAT_COUNT && opts.preferred != host) opts.preferred else {
-            // Give cats, dogs and smaller families equal chances, regardless of coat count.
-            val available = (0 until COAT_COUNT).filter { c -> family(c) != family(host) && guests.none { family(it.coat) == family(c) } }
-            available.groupBy(::family).values.random(random).random(random)
-        }
+        val look = opts.friends[guests.size]
+        val id = look?.coat ?: randomCoat(opts, guests.size)
         // A guest may invite once, never recurse in a tick.
         if (guests.isEmpty()) groupStart = now
         newest = now
         lastCall = now
-        guests.add(Guest(id, now + 480L, caller))
+        guests.add(Guest(id, now + 480L, caller, look))
     }
 
     fun tick(now: Long, coat: Int, opts: VisitSettings, request: Long, hostX: Float, hostY: Float,
@@ -117,6 +127,15 @@ internal class Visits(private val width: Float, private val height: Float, priva
             val tail = guests.last()
             if (guests.size <= opts.limit && (!tail.departing || now - tail.leaveAt < 920L)) break
             guests.removeAt(guests.lastIndex)
+        }
+        // Change just the edited visitor, preserving its pose, arrival and invitation timers.
+        for (i in guests.indices) {
+            val g = guests[i]
+            val look = opts.friends[i]
+            if (!g.departing && g.look != look) {
+                g.look = look
+                g.coat = look?.coat ?: randomCoat(opts, i)
+            }
         }
         // Choreographer supplies the *start* of the frame. The tap may be a few ms newer.
         // Clearing the setting or switching modes must not rearm an older tap.

@@ -8,20 +8,28 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.FriendLook
 import io.github.wboat.touchcat.PetStyle
 import io.github.wboat.touchcat.R
+import io.github.wboat.touchcat.VisitMode
+import io.github.wboat.touchcat.VisitSettings
+import io.github.wboat.touchcat.engine.PreviewView
 import io.github.wboat.touchcat.gearBySlot
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Check
 import top.yukonga.miuix.kmp.icon.extended.Reset
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -54,13 +62,31 @@ private val pieces = listOf(
 private fun labels(ids: List<Int>) = ids.map { stringResource(it) }
 
 @Composable
+internal fun FriendEditor(settings: CatSettings, index: Int, visibleCoat: Int?, change: (CatSettings) -> Unit, close: () -> Unit) {
+    val current = settings.visits.friends[index]
+    var coat by rememberSaveable(index) { mutableIntStateOf(current?.coat ?: visibleCoat ?: settings.coat) }
+    val saver = remember { Saver<PetStyle, String>(save = { it.encode() }, restore = { PetStyle.decode(it) }) }
+    var style by rememberSaveable(index, stateSaver = saver) { mutableStateOf(current?.style ?: PetStyle()) }
+    val draft = CatSettings(coat = coat, style = style, visits = VisitSettings(mode = VisitMode.OFF),
+        frameRates = List(settings.frameRates.size) { settings.frameRate }, powerSaving = settings.powerSaving)
+    PetEditorPage(draft, { coat = it.coat; style = it.style }, { modifier ->
+        AndroidView(factory = { PreviewView(it) }, modifier = modifier, update = { it.settings = draft })
+    }, title = stringArrayResource(R.array.visitor_slots)[index], save = {
+        change(settings.copy(visits = settings.visits.withFriend(index, FriendLook(coat, style))))
+        close()
+    }, close = close)
+}
+
+@Composable
 internal fun PetEditorPage(value: CatSettings, change: (CatSettings) -> Unit,
-    preview: @Composable (Modifier) -> Unit, close: () -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    preview: @Composable (Modifier) -> Unit, title: String = stringResource(R.string.pet_editor),
+    save: (() -> Unit)? = null, close: () -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(if (save == null) 0 else 1) }
     val s = value.style
     fun apply(style: PetStyle) = change(value.copy(style = style))
-    DetailPage(stringResource(R.string.pet_editor), close, actions = {
+    DetailPage(title, close, actions = {
         if (s != PetStyle()) IconAction(MiuixIcons.Reset, R.string.pet_reset_value) { apply(PetStyle()) }
+        if (save != null) IconAction(MiuixIcons.Basic.Check, R.string.visitor_save, primary = true, onClick = save)
     }) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().imePadding()) {
             val height = (maxHeight * .33f).coerceAtMost(230.dp)

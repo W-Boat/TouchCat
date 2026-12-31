@@ -58,17 +58,13 @@ public:
 
     void draw(Canvas2D& ctx, const CatPose& pose, const DrawOpts& opts) {
         const PhotoCoat* photo = opts.photo && opts.photo->active() ? opts.photo : nullptr;
-        if (!photo) {
-            if (const CoatStyle* style = coatStyle(opts.coat)) {
-                return drawPose(ctx, coatPose(pose, opts.coat), opts, style);
-            }
+        if (const CoatStyle* style = coatStyle(opts.coat)) {
+            return drawPose(ctx, coatPose(pose, opts.coat), opts, style, photo);
         }
         CatPose catPose = pose;
         const double awake = (1.0 - clamp(pose.fx.zzz, 0.0, 1.0)) * smooth(pose.head.y, 18.0, 34.0);
         avoidUprightTail(catPose, awake);
-        DrawOpts catOpts = opts;
-        if (photo) catOpts.coat = CatCoat::Calico;
-        drawPose(ctx, catPose, catOpts, nullptr, photo);
+        drawPose(ctx, catPose, opts, nullptr, photo);
     }
 
 private:
@@ -90,6 +86,7 @@ private:
     void drawPose(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts, const CoatStyle* style,
                   const PhotoCoat* photo = nullptr) {
         CoatPalette pal = style ? style->palette
+                               : photo ? CALICO_PAL  // The black coat's hollow eyes rely on black fur.
                                : (opts.coat == CatCoat::Orange) ? ORANGE_PAL
                                : (opts.coat == CatCoat::Calico) ? CALICO_PAL
                                : (opts.coat == CatCoat::Jianzhou) ? JIANZHOU_PAL
@@ -140,6 +137,15 @@ private:
         traceContours(ctx);
         if (photo) {
             ctx.fillTexture([this](double x, double y) { return samplePhotoGrid(x, y); });
+            // Replace only the fur. Keep the breed's muzzle, eye decals and expressions.
+            if (style) {
+                auto adjusted = *style;
+                adjusted.palette = pal;
+                ctx.save();
+                ctx.clip();
+                drawCoatFace(ctx, rig, Q, adjusted, G, hi, opts.eyeColor ? nullptr : photo);
+                ctx.restore();
+            }
         } else {
             ctx.fill();
             drawMarkings(ctx, Q, opts, style, pal, rig, G, hi);
@@ -326,7 +332,7 @@ private:
         RootFrame F;
         Vec3 root, pelvis, spine, chest, neck, head, mid, neckCtl, back;
         Vec3 hx, hy, hz;
-        Vec3 earLTip, earRTip;
+        Vec3 earLTip, earRTip, earRoots[2];
         SolvedLeg legs[4]; // FL, FR, BL, BR
         Vec3 tail[TAIL_N + 1];
         double up = 0, sl = 0;
@@ -413,7 +419,7 @@ private:
         res.coat = coat;
         res.eyeScale = opts.eyeScale;
         res.pattern = opts.pattern;
-        res.replaceHat = opts.replaceHat;
+        res.replaceHat = opts.replaceHat || (opts.photo && opts.photo->active());
         res.jianzhou = (coat == CatCoat::Jianzhou);
         RootFrame y;
         y.sq = clamp(Q.root.squash, 0.4, 2.0);
@@ -596,6 +602,8 @@ private:
         EarSlice erTip = earSample(-1.0, Q.earR, 0.0, res.earLength);
         res.earLTip = res.hp(elTip.x, elTip.y, elTip.z);
         res.earRTip = res.hp(erTip.x, erTip.y, erTip.z);
+        res.earRoots[0] = res.hp(15.5, 16., -.9);
+        res.earRoots[1] = res.hp(-15.5, 16., -.9);
         return res;
     }
 
@@ -783,6 +791,7 @@ private:
                 Vec3 across = add(add({}, rig.hx, c), rig.hy, s);
                 double length = (drop ? 14.5 : bunny ? 19.0 : 9.0) * rig.earLength;
                 Vec3 base = rig.hp(side * (drop ? 20 : bunny ? 10 : 15), drop ? 12 : 14, drop ? 1 : -2);
+                rig.earRoots[ei] = base;
                 Vec3 center = add(base, axis, length * (drop ? -.76 : bunny ? .78 : .42));
                 double radius = drop ? 8.5 : bunny ? 6.4 : 9.1 * std::sqrt(rig.earLength);
                 pushAxisEll(partId, center, across, axis, rig.hz, radius, length, drop ? 9 : 5.2);
@@ -2078,7 +2087,8 @@ private:
     static constexpr double BERET_TILT = 0.25;
     static CatPose coatPose(CatPose pose, CatCoat coat);
     void drawCoatDetails(Canvas2D& ctx, const SolvedRig& rig, const CatPose& pose, const CoatStyle& style, bool hi);
-    void drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& pose, const CoatStyle& style, double scale, bool hi) const;
+    void drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& pose, const CoatStyle& style, double scale, bool hi,
+                      const PhotoCoat* eyes = nullptr) const;
     static void drawHiss(Canvas2D& ctx, const SolvedRig& rig, double intensity, double alpha);
 
     // Project the entire small feature onto the skull. A paw in front of the

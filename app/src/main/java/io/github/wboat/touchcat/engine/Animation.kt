@@ -16,6 +16,8 @@ import android.view.Display
 import androidx.core.graphics.createBitmap
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.FollowMode
+import io.github.wboat.touchcat.MAX_FRIENDS
+import io.github.wboat.touchcat.PetStyle
 import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.sound.CatSounds
 import kotlin.math.roundToInt
@@ -36,17 +38,23 @@ internal class Sprites(sidePx: Int) {
         val bounds = RectF()
         var alpha = 0f
         var coat = -1
+        var style: PetStyle? = null
+        var lowPower = false
+        var indirect = false
+        var x = 0f
+        var y = 0f
         var arrival = 0L
         var clip = 0
         var phase = 0f
         var yaw = 0f
 
-        fun render(handle: Long, side: Int, index: Int, nowMs: Long) {
+        fun render(handle: Long, styles: GuestStyles, side: Int, index: Int, nowMs: Long) {
             if (!::bitmap.isInitialized) bitmap = createBitmap(side, side)
-            NativeCat.guest(handle, coat, clip, phase, yaw, bitmap, index, arrival, nowMs)
+            styles.apply(handle, index, style)
+            NativeCat.guest(handle, coat, clip, phase, yaw, bitmap, index, arrival, nowMs, x, y, lowPower, indirect)
         }
     }
-    val friends = arrayOfNulls<Friend>(4)
+    val friends = arrayOfNulls<Friend>(MAX_FRIENDS)
     var guestCount = 0
     var canSendHome = false
     var reply = -1
@@ -77,7 +85,7 @@ internal class Sprites(sidePx: Int) {
         if (info[6] != 0f) drawToy(canvas)
     }
 
-    fun visitors(handle: Long, visit: Visits, density: Float, now: Long, deferred: Boolean) {
+    fun visitors(handle: Long, visit: Visits, density: Float, now: Long, styles: GuestStyles?, value: CatSettings) {
         guestCount = 0
         canSendHome = false
         reply = visit.reply
@@ -89,6 +97,12 @@ internal class Sprites(sidePx: Int) {
             val image = friends[index] ?: Friend().also { friends[index] = it }
             image.alpha = g.opacity
             image.coat = g.coat
+            image.style = g.look?.style
+            image.lowPower = value.powerSaving || powerLimit <= 30
+            image.indirect = value.follow == FollowMode.SCROLL
+            val units = 160f / (.84f * g.size)
+            image.x = g.x * units
+            image.y = g.y * units
             image.arrival = g.arrival
             image.clip = g.clip
             image.phase = g.phase
@@ -97,7 +111,7 @@ internal class Sprites(sidePx: Int) {
             image.bounds.set((g.x - half) * density, (g.y - half) * density,
                 (g.x + half) * density, (g.y + half) * density)
             if ((g.clip != 3 && g.clip != 6) || now - g.clipSince < 320L) activeVisit = true
-            if (!deferred) image.render(handle, guestSide(density), index, now)
+            if (styles != null) image.render(handle, styles, guestSide(density), index, now)
         }
         for (i in guestCount until friends.size) friends[i] = null
     }
@@ -180,6 +194,7 @@ internal class Animation(
     private val rasterSide = (240 * density).roundToInt().coerceIn(1, 900)
     private val audio = AnimationAudio(context.applicationContext)
     private val textures = io.github.wboat.touchcat.profiles.PhotoTextures(context.filesDir)
+    private val guestStyles = if (overlay) null else GuestStyles(textures)
     private var texture = ""
     private var paused = false
     private var dirty = true
@@ -247,6 +262,8 @@ internal class Animation(
         showVisitors(false)
         queue.post { visits.reset(request) }
     }
+
+    fun visibleCoat(index: Int): Int? = front?.let { if (index in 0 until it.guestCount) it.friends[index]?.coat else null }
 
     fun sendOneHome() {
         if (closed || !showingVisitors) return
@@ -398,7 +415,7 @@ internal class Animation(
             }
             if (overlay) {
                 if (frame.guestCount > 0) {
-                    val guests = guestRenderer ?: GuestRenderer(width, height, density).also { guestRenderer = it }
+                    val guests = guestRenderer ?: GuestRenderer(width, height, density, textures).also { guestRenderer = it }
                     guests.present(frame, frameTimeNanos)
                 } else {
                     guestRenderer?.close()
@@ -490,7 +507,7 @@ internal class Animation(
                     toyX = if (toy) frame.toyBounds.centerX() / density else null,
                     toyY = if (toy) frame.toyBounds.centerY() / density else null)
                 if (visits.hostCalls) NativeCat.call(handle)
-                frame.visitors(handle, visits, density, now, deferred = overlay)
+                frame.visitors(handle, visits, density, now, guestStyles, value)
             } else {
                 frame.reply = -1
                 frame.guestCount = 0

@@ -14,7 +14,6 @@ internal data class PetLook(val id: String, val name: String, val coat: Int, val
         require(name.isNotBlank() && name.length <= 48 && name.none { it.isISOControl() })
         name.encodeToByteArray(throwOnInvalidSequence = true)
         require(coat in 0 until COAT_COUNT)
-        require(style.texture.isEmpty() || coat == 2)
     }
 }
 

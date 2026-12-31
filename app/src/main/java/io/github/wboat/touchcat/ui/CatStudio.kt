@@ -42,9 +42,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun CoatPreference(settings: CatSettings, change: (CatSettings) -> Unit) {
     var gallery by rememberSaveable { mutableStateOf(false) }
     if (gallery) PetGallery(settings, change) { gallery = false }
+    val animal = stringArrayResource(R.array.settings_coats)[settings.coat]
     ArrowPreference(title = stringResource(R.string.settings_coat),
-        summary = if (settings.style.texture.isNotEmpty()) stringResource(R.string.pet_photo)
-            else stringArrayResource(R.array.settings_coats)[settings.coat], onClick = { gallery = true })
+        summary = if (settings.style.texture.isNotEmpty()) stringResource(R.string.pet_photo, animal) else animal,
+        onClick = { gallery = true })
 }
 
 @Composable

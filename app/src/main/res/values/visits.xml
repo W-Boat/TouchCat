@@ -8,7 +8,11 @@
         <item>Manual</item>
         <item>Manual, on calls and when idle</item>
     </string-array>
-    <string name="visitor_first">First guest</string>
+    <string-array name="visitor_slots">
+        <item>First guest</item><item>Second guest</item><item>Third guest</item><item>Fourth guest</item>
+    </string-array>
+    <string name="visitor_edit">Edit appearance of %1$s</string>
+    <string name="visitor_save">Save friend appearance</string>
     <string name="visitor_any">Surprise me</string>
     <string name="visitor_limit">Guest limit</string>
     <string name="visitor_relay">Guests can call another friend</string>

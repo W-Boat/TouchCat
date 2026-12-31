@@ -475,6 +475,46 @@ void checkPhotoCoats() {
     check(teal > 180, "Atlas did not color the cat");
     host.guest(2,3,.38f,0,other,0,1000,1600);
     check(guest == visitor, "Visitor inherited the host atlas");
+    const float proportions[] = {1, 1, 1, 1, 1};
+    int style[25]{};
+    host.customizeGuest(1, style, proportions, file.data(), file.size());
+    style[0] = 101;
+    style[22] = 0x8ead24;
+    host.customizeGuest(2, style, proportions, nullptr, 0);
+    auto drawGuest = [&](int slot, int coat) {
+        host.guest(coat,3,.38f,0,other,slot,1000,1600);
+        return guest;
+    };
+    const auto dressed = drawGuest(2, 2);
+    check(dressed != visitor && drawGuest(0, 2) == visitor, "Visitor outfit not isolated");
+    const auto photoCat = drawGuest(1, 2);
+    check(photoCat != visitor && photoCat != dressed, "Photo visitor lost its coat");
+    std::fill_n(file.begin()+12, 3, 0);
+    int plain[25]{};
+    host.customizeGuest(3, plain, proportions, file.data(), file.size());
+    std::copy_n(header+12, 3, file.begin()+12);
+    for (int coat=0; coat<18; ++coat) {
+        const auto stock = drawGuest(0, coat);
+        const auto textured = drawGuest(1, coat);
+        int fur = 0, silhouette = 0;
+        for (size_t i=0; i<textured.size(); i+=4) {
+            fur += textured[i]==42 && textured[i+1]==165 && textured[i+2]==184;
+            silhouette += (stock[i+3]>180) != (textured[i+3]>180);
+        }
+        check(fur>180 && stock!=textured, "Visitor did not use the photo coat");
+        // Test iris response after antialiasing, even if no pixel is fully inside the iris.
+        check(drawGuest(3, coat)!=textured, "Left iris from the atlas was ignored");
+        if (coat>=10) {
+            check(textured!=photoCat, "Non-cat visitor lost its face");
+            check(silhouette<20, "A photo changed the animal's body shape");
+        }
+        second.configure(coat,100,0,true);
+        const auto normal = frame(second);
+        check(second.setPhoto(file.data(),file.size()) && frame(second)!=normal, "Host photo not applied");
+        second.setPhoto(nullptr,0);
+    }
+    host.customizeGuest(1, nullptr, nullptr, nullptr, 0);
+    check(drawGuest(1,2)==visitor && drawGuest(2,2)==dressed && frame(host)==custom, "Reset crossed visitor slots");
     file[31]=99;
     check(!host.setPhoto(file.data(),file.size()) && !host.setPhoto(file.data(),file.size()-1),"Bad header accepted");
     check(frame(host)==custom,"Failed import discarded previous cat");

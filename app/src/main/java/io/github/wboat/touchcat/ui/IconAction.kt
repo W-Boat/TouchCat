@@ -15,7 +15,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun IconAction(image: ImageVector, @StringRes label: Int, primary: Boolean = false,
     enabled: Boolean = true, onClick: () -> Unit) {
-    val description = stringResource(label)
+    IconAction(image, stringResource(label), primary, enabled, onClick)
+}
+
+@Composable
+internal fun IconAction(image: ImageVector, description: String, primary: Boolean = false,
+    enabled: Boolean = true, onClick: () -> Unit) {
     TooltipBox(text = description) {
         IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(image, contentDescription = description, modifier = Modifier.size(26.dp),

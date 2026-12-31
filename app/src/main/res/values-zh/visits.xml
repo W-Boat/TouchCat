@@ -8,7 +8,11 @@
         <item>手动召唤</item>
         <item>手动、叫唤和空闲时召唤</item>
     </string-array>
-    <string name="visitor_first">第一位伙伴</string>
+    <string-array name="visitor_slots">
+        <item>第一位伙伴</item><item>第二位伙伴</item><item>第三位伙伴</item><item>第四位伙伴</item>
+    </string-array>
+    <string name="visitor_edit">编辑%1$s的形象</string>
+    <string name="visitor_save">保存伙伴形象</string>
     <string name="visitor_any">随机</string>
     <string name="visitor_limit">最多来几只</string>
     <string name="visitor_relay">允许伙伴接着召唤</string>

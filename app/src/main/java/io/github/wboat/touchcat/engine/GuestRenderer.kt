@@ -2,14 +2,28 @@ package io.github.wboat.touchcat.engine
 
 import android.os.Handler
 import android.os.HandlerThread
+import io.github.wboat.touchcat.MAX_FRIENDS
+import io.github.wboat.touchcat.PetStyle
+import io.github.wboat.touchcat.profiles.PhotoTextures
 import kotlin.math.roundToInt
 
 internal fun guestSide(density: Float) = (140 * density).roundToInt().coerceIn(96, 320)
 
+/** One cache per native handle, owned by the queue that draws the visitors. */
+internal class GuestStyles(private val textures: PhotoTextures) {
+    private val applied = arrayOfNulls<PetStyle>(MAX_FRIENDS)
+
+    fun apply(handle: Long, index: Int, style: PetStyle?) {
+        if (applied[index] == style) return
+        NativeCat.applyGuest(handle, index, style, style?.let { textures.load(it.texture) })
+        applied[index] = style
+    }
+}
+
 /** Overlay only. Position, opacity and cues stay on the host clock even if a pose takes two vsyncs. */
-internal class GuestRenderer(width: Float, height: Float, density: Float) : AutoCloseable {
+internal class GuestRenderer(width: Float, height: Float, density: Float, textures: PhotoTextures) : AutoCloseable {
     private class Batch {
-        val images = Array(4) { Sprites.Friend() }
+        val images = Array(MAX_FRIENDS) { Sprites.Friend() }
         var count = 0
 
         fun snapshot(frame: Sprites) {
@@ -18,6 +32,11 @@ internal class GuestRenderer(width: Float, height: Float, density: Float) : Auto
                 val guest = requireNotNull(frame.friends[i])
                 val image = images[i]
                 image.coat = guest.coat
+                image.style = guest.style
+                image.lowPower = guest.lowPower
+                image.indirect = guest.indirect
+                image.x = guest.x
+                image.y = guest.y
                 image.arrival = guest.arrival
                 image.clip = guest.clip
                 image.phase = guest.phase
@@ -27,6 +46,7 @@ internal class GuestRenderer(width: Float, height: Float, density: Float) : Auto
     }
 
     private val side = guestSide(density)
+    private val styles = GuestStyles(textures)
     private val worker = HandlerThread("TouchCat guests").apply { start() }
     private val queue = Handler(worker.looper)
     private var handle = 0L
@@ -60,7 +80,7 @@ internal class GuestRenderer(width: Float, height: Float, density: Float) : Auto
             val batch = back
             batch.snapshot(frame)
             queue.post {
-                for (i in 0 until batch.count) batch.images[i].render(handle, side, i, now / 1_000_000L)
+                for (i in 0 until batch.count) batch.images[i].render(handle, styles, side, i, now / 1_000_000L)
                 ready = true
             }
         }

@@ -16,6 +16,28 @@ double inset(double value, double extent, double margin) {
     return std::clamp(value, margin, extent - margin);
 }
 
+void decodeLook(const int* style, const float* proportions, cat::CatRig::DrawOpts& appearance, cat::Dress& dress) {
+    for (size_t i = 0; i < 8; ++i) {
+        dress.gear[i] = style[i];
+        dress.colors[i] = style[i + 8] & 0xffffff;
+    }
+    dress.hero = std::clamp(style[16], 0, 12);
+    dress.strength = std::clamp(style[17], 0, 100) / 100.;
+    dress.cooldownMs = std::clamp(style[18], 350, 5000);
+    dress.reduceFlash = style[19] != 0;
+    dress.heroColor = style[20] & 0xffffff;
+    appearance.eyeColor = style[21] & 0xffffff;
+    appearance.furColor = style[22] & 0xffffff;
+    appearance.accentColor = style[23] & 0xffffff;
+    appearance.pattern = std::clamp(style[24], 0, 3);
+    auto ratio = [](float f) { return std::isfinite(f) ? std::clamp(f, .6f, 1.6f) : 1.f; };
+    appearance.eyeScale = ratio(proportions[0]);
+    appearance.earScale = ratio(proportions[1]);
+    appearance.tailScale = ratio(proportions[2]);
+    appearance.headScale = ratio(proportions[3]);
+    dress.trail = ratio(proportions[4]);
+}
+
 } // namespace
 
 Engine::Engine(double width, double height)
@@ -73,33 +95,29 @@ void Engine::customize(const int* style, const float* proportions, const float* 
     play_.configure(toyId_, play, playCount);
     if (indirect_ != indirect) { play_.cancel(); hideToy(); }
     indirect_ = indirect;
-    for (size_t i = 0; i < 8; ++i) {
-        dress_.gear[i] = style[i];
-        dress_.colors[i] = style[i + 8] & 0xffffff;
-    }
     if (dress_.hero != style[16]) wardrobe_ = {};
-    dress_.hero = std::clamp(style[16], 0, 12);
-    dress_.strength = std::clamp(style[17], 0, 100) / 100.;
-    dress_.cooldownMs = std::clamp(style[18], 350, 5000);
-    dress_.reduceFlash = style[19] || indirect;
-    dress_.heroColor = style[20] & 0xffffff;
+    decodeLook(style, proportions, appearance_, dress_);
+    dress_.reduceFlash |= indirect;
     dress_.lowPower = lowPower;
-    appearance_.eyeColor = style[21] & 0xffffff;
-    appearance_.furColor = style[22] & 0xffffff;
-    appearance_.accentColor = style[23] & 0xffffff;
-    appearance_.pattern = std::clamp(style[24], 0, 3);
-    auto ratio = [](float f) { return std::isfinite(f) ? std::clamp(f, .6f, 1.6f) : 1.f; };
-    appearance_.eyeScale = ratio(proportions[0]);
-    appearance_.earScale = ratio(proportions[1]);
-    appearance_.tailScale = ratio(proportions[2]);
-    appearance_.headScale = ratio(proportions[3]);
-    dress_.trail = ratio(proportions[4]);
+}
+
+void Engine::customizeGuest(int index, const int* style, const float* proportions, const uint8_t* photo, size_t length) {
+    if (index < 0 || index >= static_cast<int>(guestPoses_.size())) throw std::invalid_argument("Invalid visitor index");
+    auto& slot = guestPoses_[index];
+    if (!style) { slot.look.reset(); return; }
+    auto next = std::make_unique<GuestLook>();
+    if (!proportions || (photo && !next->photo.decode(photo, length))) throw std::invalid_argument("Invalid visitor look");
+    decodeLook(style, proportions, next->appearance, next->dress);
+    if (photo) next->appearance.photo = &next->photo;
+    slot.look = std::move(next);
 }
 
 // All guests on a surface share one scratch canvas and rig. No per-guest controller is needed.
-void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output, int index, int64_t arrival, int64_t nowMs) {
+void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output, int index, int64_t arrival, int64_t nowMs,
+                   float x, float y, bool lowPower, bool indirect) {
     if (index < 0 || index >= static_cast<int>(guestPoses_.size()) || clip < 0 ||
-        clip >= static_cast<int>(cat::ClipId::Count) || !std::isfinite(phase) || !std::isfinite(yaw))
+        clip >= static_cast<int>(cat::ClipId::Count) || !std::isfinite(phase) || !std::isfinite(yaw) ||
+        !std::isfinite(x) || !std::isfinite(y))
         throw std::invalid_argument("Invalid visitor pose");
     if (guestCanvas_.width() != output.side) guestCanvas_.resize(output.side, output.side);
     guestCanvas_.resetState();
@@ -110,7 +128,9 @@ void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output, in
     // Blend the rig in local space. An interrupted transition starts at the last
     // rendered pose. Slot reuse, even by the same coat, starts a fresh visit.
     auto& guest = guestPoses_[index];
+    const bool changedClip = guest.clip != clip;
     if (guest.clip < 0 || guest.arrival != arrival || guest.coat != coat) {
+        if (guest.look) guest.look->wardrobe = {};
         guest.arrival = arrival;
         guest.coat = coat;
         guest.duration = 0;
@@ -127,12 +147,23 @@ void Engine::guest(int coat, int clip, float phase, float yaw, Sprite output, in
     }
     guest.current = pose;
     pose.root.yaw += yaw;
-    cat::CatRig::DrawOpts opts;
+    auto opts = guest.look ? guest.look->appearance : cat::CatRig::DrawOpts{};
     opts.x = 80;
     opts.y = 101;
     opts.scale = .84;
     opts.coat = static_cast<cat::CatCoat>(std::clamp(coat, 0, 17));
-    rig_.draw(guestCanvas_, pose, opts);
+    if (guest.look) {
+        auto outfit = guest.look->dress;
+        outfit.worldX = x;
+        outfit.worldY = y;
+        outfit.heading = pose.root.yaw;
+        outfit.lowPower = lowPower;
+        outfit.reduceFlash |= indirect;
+        outfit.walking = !indirect && id == cat::ClipId::Walk;
+        outfit.resting = id == cat::ClipId::Idle || id == cat::ClipId::Sit;
+        const bool burst = !indirect && changedClip && (id == cat::ClipId::PawBoth || id == cat::ClipId::Meow);
+        guest.look->wardrobe.draw(guestCanvas_, rig_, pose, opts, outfit, nowMs, clip, burst, !indirect && id == cat::ClipId::Run);
+    } else rig_.draw(guestCanvas_, pose, opts);
     copySprite<false>(guestCanvas_, output);
 }
 
@@ -373,7 +404,7 @@ FrameInfo Engine::frame(double nowMs, double dtSeconds, Sprite catImage, Sprite 
     opts.y = anchorY;
     opts.scale = scale;
     opts.coat = coat_;
-    if (photo_.active() && coat_ == cat::CatCoat::Calico) opts.photo = &photo_;
+    if (photo_.active()) opts.photo = &photo_;
     opts.hasView = true;
     opts.view[0] = -info[0];
     opts.view[1] = -info[1];

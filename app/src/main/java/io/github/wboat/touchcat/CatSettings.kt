@@ -164,7 +164,8 @@ internal object CatPreferences {
     private val voiceVolume = intPreferencesKey("voice_volume")
     private val actionVolume = intPreferencesKey("action_volume")
     private val invitations = intPreferencesKey("visit_mode")
-    private val friend = intPreferencesKey("preferred_visitor")
+    private val friendCoats = List(MAX_FRIENDS) { intPreferencesKey(if (it == 0) "preferred_visitor" else "visitor_coat_$it") }
+    private val friendStyles = List(MAX_FRIENDS) { stringPreferencesKey("visitor_style_$it") }
     private val capacity = intPreferencesKey("visitor_limit")
     private val relay = booleanPreferencesKey("visitor_relay")
     private val stay = booleanPreferencesKey("visitor_stay")
@@ -218,8 +219,12 @@ internal object CatPreferences {
             actionVolume = (p[actionVolume] ?: defaults.actionVolume).coerceIn(0, 100),
             visits = VisitSettings(
                 mode = VisitMode.entries.getOrNull(p[invitations] ?: -1) ?: defaults.visits.mode,
-                preferred = p[friend]?.takeIf { it in 0 until COAT_COUNT } ?: defaults.visits.preferred,
-                limit = (p[capacity] ?: defaults.visits.limit).coerceIn(1, 4),
+                friends = List(MAX_FRIENDS) { i ->
+                    p[friendCoats[i]]?.takeIf { it in 0 until COAT_COUNT }?.let {
+                        FriendLook(it, PetStyle.decode(p[friendStyles[i]].orEmpty()))
+                    }
+                },
+                limit = (p[capacity] ?: defaults.visits.limit).coerceIn(1, MAX_FRIENDS),
                 relay = p[relay] ?: defaults.visits.relay,
                 stay = p[stay] ?: defaults.visits.stay,
             ),
@@ -264,7 +269,10 @@ internal object CatPreferences {
         p[voiceVolume] = value.voiceVolume
         p[actionVolume] = value.actionVolume
         p[invitations] = value.visits.mode.ordinal
-        p[friend] = value.visits.preferred
+        value.visits.friends.forEachIndexed { i, look ->
+            p[friendCoats[i]] = look?.coat ?: -1
+            if (look == null) p.remove(friendStyles[i]) else p[friendStyles[i]] = look.style.encode()
+        }
         p[capacity] = value.visits.limit
         p[relay] = value.visits.relay
         p[stay] = value.visits.stay

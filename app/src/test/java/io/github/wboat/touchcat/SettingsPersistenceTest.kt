@@ -153,7 +153,7 @@ class SettingsPersistenceTest {
                 eyeColor = 0xabc123, furColor = 0x123abc, accentColor = 0xffffff, pattern = 3),
             motion = MotionSettings(2.5f, .5f, .7f, 1.5f, 1.2f, .9f), play = PlaySettings(false, 150),
             voiceVolume = 37, actionVolume = 0,
-            visits = VisitSettings(VisitMode.MANUAL, COAT_COUNT - 2, 4, relay = false, stay = true))
+            visits = VisitSettings(VisitMode.MANUAL, 4, relay = false, stay = true).withFriend(0, FriendLook(COAT_COUNT - 2)))
         CatPreferences.write(p, settings)
         val first = p.toPreferences()
         assertEquals(settings, CatPreferences.read(reopen(first)))
@@ -168,6 +168,24 @@ class SettingsPersistenceTest {
             val hidden = requested.copy(drawWhenCovered = true).forWallpaper(false, 100, 100, true, false)
             assertEquals(0L, hidden?.visitRequest)
         }
+    }
+
+    @Test fun oldFirstFriendAndFourIndependentStylesSurviveLowerLimitsAndBadFields() {
+        val p = mutablePreferencesOf(intPreferencesKey("preferred_visitor") to 12)
+        val old = CatPreferences.read(p)
+        assertEquals(listOf(FriendLook(12), null, null, null), old.visits.friends)
+        val saved = old.copy(visits = old.visits.copy(limit = 1)
+            .withFriend(1, FriendLook(12, PetStyle().wear(1, 111)))
+            .withFriend(2, FriendLook(14, PetStyle(texture = "a".repeat(64))))
+            .withFriend(3, FriendLook(17, PetStyle(eyeScale = 1.25f))))
+        CatPreferences.write(p, saved)
+        assertEquals(saved, CatPreferences.read(reopen(p)))
+        p[stringPreferencesKey("visitor_style_1")] = "bad"
+        p[intPreferencesKey("visitor_coat_3")] = COAT_COUNT
+        assertEquals(saved.visits.withFriend(1, FriendLook(12)).withFriend(3, null), CatPreferences.read(p).visits)
+        CatPreferences.write(p, saved.copy(visits = saved.visits.withFriend(2, null)))
+        assertNull(p[stringPreferencesKey("visitor_style_2")])
+        assertNull(CatPreferences.read(reopen(p)).visits.friends[2])
     }
 
     @Test fun invalidNumbersAndTypesRecoverPerField() {

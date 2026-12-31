@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wboat.touchcat.CatSettings
+import io.github.wboat.touchcat.PetStyle
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.TouchCatApp
 import kotlin.math.roundToInt
@@ -73,30 +74,33 @@ private fun CoatImage(drawing: State<CoatFrame?>, stage: Int, token: Int, label:
 
 @Composable
 internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONObject, draft: ByteArray?, busy: Boolean, failed: Boolean,
-    send: Command, close: () -> Unit, pick: () -> Unit, apply: (ByteArray) -> Unit) {
+    coat: Int, style: PetStyle, changeCoat: (Int) -> Unit, send: Command, close: () -> Unit, pick: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var atlas by remember { mutableStateOf(false) }
     var playback by remember { mutableStateOf(Playback(3, 0, true, -1f)) }
     var preview by remember { mutableStateOf<StudioView?>(null) }
-    val available = model.optBoolean("source") && !model.optBoolean("opening") && !busy
+    val token = model.optInt("sourceToken")
+    val available = model.optBoolean("source") && !model.optBoolean("opening") && !busy && !failed
+    val empty = available && model.optBoolean("empty")
     val error = failed || model.optBoolean("error")
     val tabs = stringArrayResource(R.array.coat_tabs).toList()
     val stage = when (tab) { 0 -> 0; 1 -> if (atlas) 2 else 1; else -> -1 }
     val app = LocalContext.current.applicationContext as TouchCatApp
     val saved by app.settings.collectAsStateWithLifecycle()
-    val settings = remember(saved) {
+    val settings = remember(saved, coat, style) {
         val current = saved ?: CatSettings()
-        CatSettings(coat = 2, style = current.style.copy(texture = "", pattern = 0, eyeColor = 0, furColor = 0, accentColor = 0),
+        CatSettings(coat = coat, style = style,
             frameRates = List(current.frameRates.size) { current.frameRate }, powerSaving = current.powerSaving)
     }
+    LaunchedEffect(coat, model.has("source")) { if (model.has("source")) send("coat", coat.toString()) }
+    LaunchedEffect(token) { tab = 0; atlas = false }
     LaunchedEffect(stage, model.has("source")) { if (model.has("source")) send("stage", stage.toString()) }
-    fun choose() { tab = 0; pick() }
     DetailPage(stringResource(R.string.pet_photo_studio), close, actions = {
-        IconAction(MiuixIcons.Photos, R.string.coat_open, enabled = !busy && model.has("source")) { choose() }
-        if (busy || draft == null && !error) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        IconAction(MiuixIcons.Photos, R.string.coat_open, enabled = !failed && !busy && !model.optBoolean("opening") && model.has("source"), onClick = pick)
+        if (busy || draft == null && !error && !empty) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             InfiniteProgressIndicator(size = 22.dp, color = MiuixTheme.colorScheme.primary)
-        } else IconAction(MiuixIcons.Basic.Check, R.string.coat_apply, primary = true, enabled = draft != null) {
-            draft?.let(apply)
+        } else IconAction(MiuixIcons.Basic.Check, R.string.coat_apply, primary = true, enabled = available && draft != null) {
+            send("apply", model.optInt("generation").toString())
         }
     }) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 8.dp)) {
@@ -109,7 +113,9 @@ internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONOb
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         // Keep the JS engine attached. Its view is never the display or touch surface.
                         AndroidView(factory = { page }, modifier = Modifier.size(1.dp).align(Alignment.TopStart))
-                        if (stage >= 0) CoatImage(drawing, stage, model.optInt("sourceToken"), tabs[tab], send)
+                        if (tab != 0 && (empty || error) && !failed) {
+                            TextButton(text = stringResource(R.string.coat_select_first), onClick = { tab = 0 })
+                        } else if (stage == 0 || stage > 0 && draft != null) CoatImage(drawing, stage, token, tabs[tab], send)
                         if (tab == 2 && draft != null) key(zoom) {
                             AndroidView(factory = { StudioView(it, zoom).also { view -> preview = view } },
                                 modifier = Modifier.fillMaxSize(), update = {
@@ -126,9 +132,9 @@ internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONOb
                 Column(Modifier.fillMaxSize().padding(start = if (wide) 12.dp else 0.dp)) {
                     TabRowWithContour(tabs = tabs, selectedTabIndex = tab, onTabSelected = { tab = it },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                    if (!failed) key(tab) {
+                    if (!failed) key(tab, token) {
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                            if (error) Text(stringResource(R.string.coat_adjust), Modifier.padding(12.dp))
+                            if (error && tab == 0) Text(stringResource(R.string.coat_adjust), Modifier.padding(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 if (tab == 2) {
                                     IconAction(MiuixIcons.RotateLeft, R.string.studio_rotate) {
@@ -140,11 +146,17 @@ internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONOb
                                             seek = if (playback.playing) preview?.sprites?.info?.get(13) ?: .22f else -1f)
                                     }
                                 } else if (tab == 0) {
-                                    IconAction(MiuixIcons.ZoomOut, R.string.coat_fit, enabled = model.optInt("zoom") > 100) {
-                                        send("fitView", "")
+                                    val zoomPercent = model.optInt("zoom", 100)
+                                    if (empty) {
+                                        TextButton(text = stringResource(R.string.coat_auto), onClick = { send("autoSel", "") })
+                                    } else {
+                                        IconAction(MiuixIcons.Delete, R.string.coat_blank, enabled = available) { send("blankSel", "") }
                                     }
-                                    Text("${model.optInt("zoom", 100)}%", style = MiuixTheme.textStyles.body2)
-                                    IconAction(MiuixIcons.Reset, R.string.coat_reset, enabled = available) { send("reset", "") }
+                                    if (zoomPercent != 100) {
+                                        IconAction(MiuixIcons.ZoomOut, R.string.coat_fit, enabled = available) { send("fitView", "") }
+                                    } else if (!empty) {
+                                        IconAction(MiuixIcons.Reset, R.string.coat_reset, enabled = available) { send("reset", "") }
+                                    }
                                 } else {
                                     SwitchPreference(title = stringResource(R.string.coat_atlas), checked = atlas,
                                         modifier = Modifier.weight(1f), onCheckedChange = { atlas = it })
@@ -154,11 +166,14 @@ internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONOb
                                 IconAction(MiuixIcons.Redo, R.string.coat_redo, enabled = available && model.optBoolean("redo")) { send("redo", "") }
                             }
                             Card {
+                                if (tab != 1) OverlayDropdownPreference(title = stringResource(R.string.settings_coat),
+                                    items = stringArrayResource(R.array.settings_coats).toList(), selectedIndex = coat,
+                                    onSelectedIndexChange = changeCoat)
                                 when (tab) {
-                                    0 -> Selection(model, send, ::choose)
+                                    0 -> Selection(model, send, pick, empty, available)
                                     1 -> Colors(model, send)
                                     else -> {
-                                        OverlayDropdownPreference(title = stringResource(R.string.studio_clip), items = actionNames(2),
+                                        OverlayDropdownPreference(title = stringResource(R.string.studio_clip), items = actionNames(coat),
                                             selectedIndex = playback.clip, onSelectedIndexChange = {
                                                 playback = playback.copy(clip = it, playing = true, seek = 0f)
                                             })
@@ -177,18 +192,23 @@ internal fun CoatStudio(page: WebView, drawing: State<CoatFrame?>, model: JSONOb
 }
 
 @Composable
-private fun Selection(model: JSONObject, send: Command, pick: () -> Unit) {
+private fun Selection(model: JSONObject, send: Command, pick: () -> Unit, empty: Boolean, available: Boolean) {
     val mode = model.optString("mode", "brush")
     val locating = mode in anchors
     val options = if (locating) anchors else tools
     OverlayDropdownPreference(title = stringResource(R.string.coat_source), items = stringArrayResource(R.array.coat_samples).toList(),
         selectedIndex = model.optInt("sampleId", 0) + 1,
-        onSelectedIndexChange = { if (it == 0) pick() else send("sample", (it - 1).toString()) })
+        onSelectedIndexChange = { if (available) { if (it == 0) pick() else send("sample", (it - 1).toString()) } })
     TabRowWithContour(tabs = stringArrayResource(R.array.coat_operations).toList(),
         selectedTabIndex = if (locating) 2 else if (mode == "rubber" || model.optString("op") == "sub") 1 else 0,
         onTabSelected = { if (it == 2) send("mode", "face") else send(if (it == 0) "addSel" else "subSel", "") },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp))
-    OverlayDropdownPreference(title = stringResource(if (locating) R.string.coat_part else R.string.coat_tool),
+    val toolTitle = when (mode) {
+        "left", "right", "nose" -> R.string.coat_mark_point
+        in anchors -> R.string.coat_mark_box
+        else -> R.string.coat_tool
+    }
+    OverlayDropdownPreference(title = stringResource(toolTitle),
         items = stringArrayResource(if (locating) R.array.coat_parts else R.array.coat_tools).toList(),
         selectedIndex = options.indexOf(mode).coerceAtLeast(0), onSelectedIndexChange = { send("mode", options[it]) })
     if (mode == "brush" || mode == "leaf" || mode == "rubber") {
@@ -207,8 +227,7 @@ private fun Selection(model: JSONObject, send: Command, pick: () -> Unit) {
     else {
         OverlayDropdownPreference(title = stringResource(R.string.coat_base), items = stringArrayResource(R.array.coat_masks).toList(),
             selectedIndex = masks.indexOf(model.optString("mask")).coerceAtLeast(0), onSelectedIndexChange = { send("maskMode", masks[it]) })
-        ArrowPreference(title = stringResource(R.string.coat_blank), onClick = { send("blankSel", "") })
-        ArrowPreference(title = stringResource(R.string.coat_auto), onClick = { send("autoSel", "") })
+        if (!empty) ArrowPreference(title = stringResource(R.string.coat_auto), onClick = { send("autoSel", "") })
     }
 }
 

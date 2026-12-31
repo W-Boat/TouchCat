@@ -1,6 +1,8 @@
 package io.github.wboat.touchcat.engine
 
 import io.github.wboat.touchcat.COAT_COUNT
+import io.github.wboat.touchcat.FriendLook
+import io.github.wboat.touchcat.PetStyle
 import io.github.wboat.touchcat.VisitMode
 import io.github.wboat.touchcat.VisitSettings
 import kotlin.math.abs
@@ -36,7 +38,7 @@ class VisitsTest {
     }
 
     @Test fun manualSkipsAutoAndUsesPreferredThenRespectsLimits() {
-        val options = manual.copy(preferred = 15, relay = false)
+        val options = manual.copy(relay = false).withFriend(0, FriendLook(15))
         visitors.step(50, options)
         visitors.step(70000, options, called = true)
         assertTrue(visitors.guests.isEmpty())
@@ -52,6 +54,29 @@ class VisitsTest {
         assertEquals(1, visitors.guests.size)
         visitors.step(93000, options.copy(mode = VisitMode.OFF), 93000)
         assertTrue(visitors.guests.isEmpty())
+    }
+
+    @Test fun reservedAndMatchingFriendsRetainTheirOwnStylesAndArrivalTimes() {
+        val rabbit = FriendLook(14, PetStyle().wear(0, 101))
+        val other = FriendLook(14, PetStyle(furColor = 0x177889))
+        val group = manual.copy(limit = 4, relay = false).withFriend(1, rabbit).withFriend(2, other).withFriend(3, FriendLook(10))
+        for (seed in 0..39) {
+            val scene = Visits(360f, 500f, Random(seed))
+            for (t in 1000L..4000L step 1000) scene.step(t, group, t)
+            assertEquals(group.friends, scene.guests.map { it.look })
+            val first = scene.guests.first().coat
+            assertFalse(first in 10..14)
+            val arrivals = scene.guests.map { it.arrival }
+            val edited = group.withFriend(1, other).withFriend(2, FriendLook(16))
+            scene.step(5000, edited)
+            assertEquals(listOf(first, 14, 16, 10), scene.guests.map { it.coat })
+            assertEquals(edited.friends, scene.guests.map { it.look })
+            scene.step(5100, edited.withFriend(1, null))
+            assertNull(scene.guests[1].look)
+            assertEquals(arrivals, scene.guests.map { it.arrival })
+            assertEquals(first, scene.guests[0].coat)
+            assertFalse(scene.hostCalls)
+        }
     }
 
     @Test fun inputNewerThanVsyncIsConsumedExactlyOnceOnTheNextFrame() {

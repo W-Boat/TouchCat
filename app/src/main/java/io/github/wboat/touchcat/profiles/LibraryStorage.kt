@@ -20,19 +20,26 @@ private val previousKey = stringPreferencesKey("previous_looks")
 
 internal suspend fun Context.restoreTexture(value: CatSettings): CatSettings {
     val storage = PhotoTextures(filesDir)
-    val active = value.style.texture
+    val active = value.visits.friends.mapNotNullTo(mutableSetOf()) { it?.style?.texture }
+    active += value.style.texture
+    active.remove("")
     // Do not prune on a failed read. A backup library may still need its original coats.
     if (java.io.File(filesDir, "cattex").exists()) {
         val prefs = libraryStore.data.first()
-        val keep = mutableSetOf(active)
+        val keep = active.toMutableSet()
         for (key in listOf(libraryKey, previousKey)) {
             val text = prefs.asMap()[key] as? String ?: continue
             keep += PetLibraryCodec.decode(text).textures
         }
         storage.prune(keep)
     }
-    return if (active.isNotEmpty() && (value.coat != 2 || storage.load(active) == null))
-        value.copy(style = value.style.copy(texture = "")) else value
+    val missing = active.filter { storage.load(it) == null }
+    if (missing.isEmpty()) return value
+    val friends = value.visits.friends.map { look ->
+        if (look != null && look.style.texture in missing) look.copy(style = look.style.copy(texture = "")) else look
+    }
+    return value.copy(visits = value.visits.copy(friends = friends),
+        style = if (value.style.texture in missing) value.style.copy(texture = "") else value.style)
 }
 
 private fun Preferences.savedLooks(): PetLibraryData {

@@ -14,7 +14,7 @@
     <string name="pet_manage">Manage %1$s</string>
     <string name="pet_hero">Hero effect</string>
     <string name="pet_presets">Library</string>
-    <string name="pet_photo">Photo cat</string>
+    <string name="pet_photo">%1$s · Photo coat</string>
     <string name="pet_photo_studio">Photo coat studio</string>
     <string name="pet_credits">Open source credits</string>
     <string name="pet_credits_cursor">SpaceX-Vision · Desktop cat interactions</string>

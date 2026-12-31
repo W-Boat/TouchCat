@@ -110,9 +110,9 @@ void buildPhotoGrid(const SolvedRig& r,double scale,const PhotoCoat& coat) {
     const Vec3 mid=lerpV(r.pelvis,r.chest,.50),lat=r.F.dir({1,0,0});
     struct EarFrame{Vec3 tip,dir,across;double length,width;};EarFrame ear[2];
     for(int e=0;e<2;++e){
-        const double side=e==0?1.:-1.; Vec3 tip=e==0?r.earLTip:r.earRTip;
+        Vec3 tip=e==0?r.earLTip:r.earRTip;
         // The taper/ears rotate with the animated tip rather than being screen-space stickers.
-        Vec3 root=r.hp(side*15.5,16.,-.9),d=sub(root,tip),t=nrm(d);
+        Vec3 d=sub(r.earRoots[e],tip),t=nrm(d);
         ear[e]={tip,t,nrm(add(r.hx,t,-dot(r.hx,t)),lat),std::max(1.,vlen(d)),std::max(.1,vlen(r.hx))};
     }
     SkinCurve limbs[5];for(int l=0;l<4;++l){

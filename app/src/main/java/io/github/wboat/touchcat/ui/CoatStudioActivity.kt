@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
+import io.github.wboat.touchcat.COAT_COUNT
+import io.github.wboat.touchcat.PetStyle
 import io.github.wboat.touchcat.R
 import io.github.wboat.touchcat.profiles.PhotoTextures
 import io.github.wboat.touchcat.overlay.background.decodeWallpaper
@@ -40,6 +42,7 @@ class CoatStudioActivity : ComponentActivity() {
     private var model by mutableStateOf(JSONObject())
     private val drawing = mutableStateOf<CoatFrame?>(null)
     private var draft by mutableStateOf<Pair<Int, ByteArray>?>(null)
+    private var coat by mutableIntStateOf(2)
     private var busy by mutableStateOf(false)
     private var failed by mutableStateOf(false)
     private val textures by lazy { PhotoTextures(filesDir) }
@@ -77,16 +80,18 @@ class CoatStudioActivity : ComponentActivity() {
         page.evaluateJavascript("window.coatCommand(${JSONObject.quote(key)},${JSONObject.quote(value)})", null)
     }
 
-    private fun applyDraft(bytes: ByteArray) {
-        if (busy) return
+    private fun applyDraft(id: Int) {
+        if (busy || !model.optBoolean("valid") || model.optInt("generation") != id) return
+        val bytes = draft?.takeIf { it.first == id }?.second ?: return
+        val animal = coat
         busy = true
         lifecycleScope.launch {
-            val id = withContext(Dispatchers.IO) { runCatching { textures.importAtlas(bytes.inputStream()) }.getOrNull() }
-            if (id == null) {
+            val texture = withContext(Dispatchers.IO) { runCatching { textures.importAtlas(bytes.inputStream()) }.getOrNull() }
+            if (texture == null) {
                 busy = false
                 errorMessage()
             } else {
-                setResult(RESULT_OK, Intent().putExtra("texture", id))
+                setResult(RESULT_OK, Intent().putExtra("texture", texture).putExtra("coat", animal))
                 finish()
             }
         }
@@ -94,6 +99,9 @@ class CoatStudioActivity : ComponentActivity() {
 
     private inner class Bridge {
         @JavascriptInterface fun takePhoto(): String = photo.getAndSet(null).orEmpty()
+        @JavascriptInterface fun confirm(id: Int) = runOnUiThread {
+            if (!isDestroyed && !isFinishing) applyDraft(id)
+        }
         @JavascriptInterface fun failed() = runOnUiThread {
             if (!isDestroyed && !isFinishing) { busy = false; errorMessage() }
         }
@@ -101,8 +109,13 @@ class CoatStudioActivity : ComponentActivity() {
             val next = runCatching { JSONObject(json) }.getOrNull() ?: return
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
+                if (next.optInt("sourceToken") != model.optInt("sourceToken")) {
+                    draft = null
+                    if (drawing.value?.token != next.optInt("sourceToken")) drawing.value = null
+                    busy = false
+                }
+                if (next.optBoolean("empty")) draft = null
                 model = next
-                if (next.optBoolean("opening")) busy = false
             }
         }
         // JavaScript interfaces run on WebView's bridge thread. Only a validated,
@@ -129,8 +142,7 @@ class CoatStudioActivity : ComponentActivity() {
                 textures.readAtlas(Base64.decode(encoded, Base64.NO_WRAP).inputStream())
             }.getOrNull()
             runOnUiThread {
-                if (isDestroyed || isFinishing || id != model.optInt("generation")) return@runOnUiThread
-                busy = false
+                if (isDestroyed || isFinishing || !model.optBoolean("valid") || id != model.optInt("generation")) return@runOnUiThread
                 draft = bytes?.let { id to it }
                 if (bytes == null) errorMessage()
             }
@@ -141,6 +153,8 @@ class CoatStudioActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        coat = (savedInstanceState?.getInt("coat") ?: intent.getIntExtra("coat", 2)).takeIf { it in 0 until COAT_COUNT } ?: 2
+        val style = PetStyle.decode(intent.getStringExtra("style").orEmpty())
         page = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -164,9 +178,9 @@ class CoatStudioActivity : ComponentActivity() {
         setContent {
             MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.System) }) {
                 val current = draft?.takeIf { model.optBoolean("valid") && it.first == model.optInt("generation") }?.second
-                CoatStudio(page, drawing, model, current, busy, failed, ::command, ::finish, {
+                CoatStudio(page, drawing, model, current, busy, failed, coat, style, { coat = it }, ::command, ::finish) {
                     runCatching { pick.launch(arrayOf("image/*")) }.onFailure { errorMessage() }
-                }, ::applyDraft)
+                }
             }
         }
         lifecycleScope.launch {
@@ -180,6 +194,11 @@ class CoatStudioActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("coat", coat)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {

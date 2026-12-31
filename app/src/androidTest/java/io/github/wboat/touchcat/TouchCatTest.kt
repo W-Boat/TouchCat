@@ -27,6 +27,7 @@ import io.github.wboat.touchcat.engine.Sprites
 import io.github.wboat.touchcat.overlay.CatService
 import io.github.wboat.touchcat.profiles.PetLibraryCodec
 import io.github.wboat.touchcat.profiles.PetLibraryData
+import io.github.wboat.touchcat.profiles.PhotoTextures
 import io.github.wboat.touchcat.profiles.characters
 import io.github.wboat.touchcat.profiles.editCharacters
 import java.io.File
@@ -136,7 +137,7 @@ class TouchCatTest {
         val frame = Sprites(128)
         val guest = Sprites.Friend().apply { coat = 1; arrival = 100L; clip = 3; alpha = .8f }
         frame.friends[0] = guest
-        GuestRenderer(360f, 720f, 1f).use { renderer ->
+        GuestRenderer(360f, 720f, 1f, PhotoTextures(context.filesDir)).use { renderer ->
             fun present(): Boolean {
                 frame.guestCount = 1
                 renderer.present(frame, System.nanoTime())
@@ -159,10 +160,49 @@ class TouchCatTest {
         }
     }
 
+    @Test fun twoRabbitsKeepIndependentPhotosWhenOneIsReset() {
+        val store = PhotoTextures(File(context.cacheDir, "visitor-test"))
+        fun photo(channel: Int): PetStyle {
+            val bytes = ByteArray(32 + 384 * 256 * 3)
+            "CATUV101".toByteArray().copyInto(bytes)
+            byteArrayOf(-128, 1, 0, 1).copyInto(bytes, 8)
+            for (i in 32 + channel until bytes.size step 3) bytes[i] = -1
+            return PetStyle(texture = store.importAtlas(bytes.inputStream()))
+        }
+        val frame = Sprites(128)
+        val first = Sprites.Friend().apply { coat = 14; clip = 3; arrival = 1L; style = photo(0) }
+        val second = Sprites.Friend().apply { coat = 14; clip = 3; arrival = 2L; style = photo(2) }
+        frame.friends[0] = first
+        frame.friends[1] = second
+        try {
+            GuestRenderer(360f, 720f, 1f, store).use { renderer ->
+                fun present(): Boolean {
+                    frame.guestCount = 2
+                    renderer.present(frame, System.nanoTime())
+                    return frame.guestCount == 2
+                }
+                waitFor("two photo rabbits") { present() }
+                val red = requireNotNull(first.bitmap.copy(Bitmap.Config.ARGB_8888, false))
+                val blue = requireNotNull(second.bitmap.copy(Bitmap.Config.ARGB_8888, false))
+                assertFalse(red.sameAs(blue))
+                first.style = second.style
+                waitFor("two matching rabbits") { present() && first.bitmap.sameAs(blue) }
+                assertTrue(second.bitmap.sameAs(blue))
+                first.style = null
+                waitFor("first rabbit back to normal") { present() && !first.bitmap.sameAs(blue) }
+                assertFalse(first.bitmap.sameAs(red))
+                assertTrue(second.bitmap.sameAs(blue))
+            }
+        } finally { store.prune(emptySet()) }
+    }
+
     @Test fun callFromPreviewBringsAGuestWhoCanCallAnother() {
+        val friends = VisitSettings(VisitMode.MANUAL)
+            .withFriend(0, FriendLook(14, PetStyle().wear(3, 131)))
+            .withFriend(1, FriendLook(12, PetStyle().wear(0, 104)))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity {
-                app.change(CatSettings(coat = 16, visits = VisitSettings(VisitMode.MANUAL, preferred = 14),
+                app.change(CatSettings(coat = 16, visits = friends,
                     style = PetStyle(gear = listOf(100, 0, 0, 130, 0, 0, 0, 0), hero = 1)))
             }
             try {
@@ -172,8 +212,12 @@ class TouchCatTest {
                     var ready = false
                     scenario.onActivity { activity ->
                         val frame = findPreview(activity.window.decorView)?.sprites ?: return@onActivity
-                        ready = frame.guestCount == count && (count == 0 || frame.friends[0]?.coat == 14 &&
-                            frame.friends.take(count).all { it != null && it.alpha > .95f && it.bounds.centerX() > 0f })
+                        ready = frame.guestCount == count && (0 until count).all { i ->
+                            val guest = frame.friends[i] ?: return@all false
+                            val expected = requireNotNull(friends.friends[i])
+                            guest.coat == expected.coat && guest.style == expected.style &&
+                                guest.alpha > .95f && guest.bounds.centerX() > 0f
+                        }
                     }
                     return ready
                 }

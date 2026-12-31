@@ -9,14 +9,16 @@
     <string name="coat_undo">Undo</string>
     <string name="coat_redo">Redo</string>
     <string name="coat_source">Photo</string>
-    <string name="coat_part">Landmark</string>
+    <string name="coat_mark_point">Tap to mark</string>
+    <string name="coat_mark_box">Drag a box</string>
     <string name="coat_tool">Tool</string>
     <string name="coat_brush">Brush size · %1$d px</string>
     <string name="coat_marks">Show selection and landmarks</string>
     <string name="coat_base">Initial selection</string>
     <string name="coat_clear_parts">Clear body and ear markers</string>
     <string name="coat_blank">Clear selection</string>
-    <string name="coat_auto">Restore initial selection</string>
+    <string name="coat_auto">Auto-select</string>
+    <string name="coat_select_first">Go back to select an area</string>
     <string name="coat_atlas">Texture map</string>
     <string name="coat_levels">Color levels</string>
     <string name="coat_strength">Stylization</string>
@@ -27,7 +29,7 @@
     <string-array name="coat_samples"><item>My photo</item><item>White cat</item><item>Tabby cat</item><item>Full body tabby</item></string-array>
     <string-array name="coat_operations"><item>Add</item><item>Subtract</item><item>Mark</item></string-array>
     <string-array name="coat_parts"><item>Head</item><item>Left eye</item><item>Right eye</item><item>Nose</item><item>Body</item><item>Back of head</item><item>Left ear</item><item>Right ear</item><item>Legs and tail</item></string-array>
-    <string-array name="coat_tools"><item>Round brush</item><item>Leaf brush</item><item>Lasso</item><item>Cat face</item><item>Circle</item><item>Square</item><item>Rectangle</item><item>Eraser</item><item>Pan</item></string-array>
+    <string-array name="coat_tools"><item>Round brush</item><item>Leaf brush</item><item>Lasso</item><item>Pet face</item><item>Circle</item><item>Square</item><item>Rectangle</item><item>Eraser</item><item>Pan</item></string-array>
     <string-array name="coat_masks"><item>Automatic</item><item>Subject box</item><item>Alpha channel</item></string-array>
     <string-array name="coat_steps"><item>Soft</item><item>2 levels</item><item>3 levels</item><item>4 levels</item><item>6 levels</item></string-array>
     <string-array name="coat_eyes"><item>Left eye</item><item>Right eye</item></string-array>

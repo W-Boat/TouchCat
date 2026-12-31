@@ -16,7 +16,7 @@
             again = false;
             const index = stage, token = sourceToken, canvas = canvases[index];
             try {
-                if (!canvas || openingImage || (index !== 0 && !baked)) return;
+                if (!canvas || openingImage || (index !== 0 && (!baked || dirty))) return;
                 const format = index === 2 ? 'image/png' : 'image/jpeg';
                 const blob = await new Promise(resolve => canvas.toBlob(resolve, format, .95));
                 const data = blob ? await new Promise((resolve,reject) => {
@@ -55,26 +55,27 @@
     let lastState, sentSkin, sentEyes, generation = 0, scheduled = false;
     function publish() {
         scheduled = false;
-        const valid = !!baked && !dirty && !$('save').disabled && !openingImage;
+        const empty = !!source && !!ed.mask && !ed.selected;
+        const valid = !empty && !!baked && !dirty && !$('save').disabled && !openingImage;
         const eyes = [hex(finalEye(0)),hex(finalEye(1))];
-        const error = $('status').classList.contains('warn') && !valid;
+        const error = $('status').classList.contains('warn') && !valid && !empty;
         const changed = valid && (baked !== sentSkin || eyes.join('') !== sentEyes);
         if (changed) {
             sentSkin = baked;
             sentEyes = eyes.join('');
             generation++;
         }
-        const state = JSON.stringify({source:!!source, sourceToken, opening:!!openingImage, valid, generation, error, sampleId, mode, marks,
+        const state = JSON.stringify({source:!!source, sourceToken, opening:!!openingImage, empty, valid, generation, error, sampleId, mode, marks,
             op:ed.op, undo:ed.past.length>0, redo:ed.future.length>0, brush:+$('brushSize').value,
             mask:$('maskMode').value, strength:+$('strength').value, levels:+$('levels').value,
             sharpness:+$('sharpness').value, removeFeatures, enhance, eyes, zoom:Math.round(ed.zoom*100)});
         if (state !== lastState) { lastState = state; host.state(state); }
         if (changed) {
             sendFrame();
-            const id = generation;
+            const id = generation, token = sourceToken;
             const reader = new FileReader();
             reader.onload = () => {
-                if (id === generation) host.preview(id, String(reader.result).split(',')[1]);
+                if (id === generation && token === sourceToken && !dirty) host.preview(id, String(reader.result).split(',')[1]);
             };
             reader.readAsDataURL(new Blob([skinBytes()]));
         }
@@ -83,7 +84,7 @@
         if (!scheduled) { scheduled = true; setTimeout(publish, 0); }
     }
     const observer = new MutationObserver(schedule);
-    for (const id of ['status','save','undo','redo','zoomValue','eyeStatus','showmarks','hint']) {
+    for (const id of ['status','save','undo','redo','zoomValue','eyeStatus','showmarks','hint','selMeter']) {
         observer.observe($(id), {attributes:true, childList:true, subtree:true});
     }
     async function openPhoto() {
@@ -95,11 +96,16 @@
     }
     let lastRange = '', lastTime = 0;
     window.coatCommand = (key, value) => {
+        if (key === 'coat') { ed.coat = Number(value); return; }
         if (key === 'stage') { showStage(Number(value)); return; }
         if (key === 'touch') { touch(value); return; }
-        if (key === 'photo') { openPhoto(); return; }
-        if (key === 'sample') { example(+value); return; }
+        if (key === 'photo') { lastRange = ''; openPhoto(); return; }
+        if (key === 'sample') { lastRange = ''; example(+value); return; }
         if (!source || openingImage) return;
+        if (key === 'apply') {
+            if (+value === generation && baked && ed.selected && !dirty && !ed.g && !$('save').disabled) host.confirm(generation);
+            return;
+        }
         if (key === 'mode') editorMode(value);
         else if (key === 'maskMode') { $(key).value = value; $(key).onchange(); }
         else if (key === 'brushSize') { $(key).value = value; $(key).oninput(); }

@@ -42,6 +42,9 @@ internal data class PetStyle(
         colors = colors.toMutableList().also { it[slot] = 0 },
     )
 
+    // The atlas supplies fur and both irises. Keep the animal's proportions and outfit.
+    fun withPhoto(id: String) = copy(texture = id, pattern = 0, eyeColor = 0, furColor = 0, accentColor = 0)
+
     fun encode(): String = PetLibraryCodec.style(this).toString()
 
     companion object {

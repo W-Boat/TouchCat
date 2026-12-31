@@ -9,14 +9,16 @@
     <string name="coat_undo">撤销</string>
     <string name="coat_redo">重做</string>
     <string name="coat_source">照片</string>
-    <string name="coat_part">定位部位</string>
+    <string name="coat_mark_point">点按定位</string>
+    <string name="coat_mark_box">拖框定位</string>
     <string name="coat_tool">工具</string>
     <string name="coat_brush">笔刷直径 · %1$d px</string>
     <string name="coat_marks">显示选区和定位</string>
     <string name="coat_base">初始选区</string>
     <string name="coat_clear_parts">清除身体和耳尾定位</string>
     <string name="coat_blank">清空选区</string>
-    <string name="coat_auto">恢复初始选区</string>
+    <string name="coat_auto">自动选取</string>
+    <string name="coat_select_first">返回选区，涂选或自动选取</string>
     <string name="coat_atlas">展开贴图</string>
     <string name="coat_levels">色阶</string>
     <string name="coat_strength">漫画化</string>
@@ -27,7 +29,7 @@
     <string-array name="coat_samples"><item>我的照片</item><item>异瞳白猫</item><item>虎斑猫</item><item>全身虎斑</item></string-array>
     <string-array name="coat_operations"><item>添加</item><item>减去</item><item>定位</item></string-array>
     <string-array name="coat_parts"><item>头部</item><item>照片左眼</item><item>照片右眼</item><item>鼻尖</item><item>身体侧面</item><item>后脑</item><item>照片左耳</item><item>照片右耳</item><item>腿尾</item></string-array>
-    <string-array name="coat_tools"><item>圆笔</item><item>柳叶笔</item><item>自由套索</item><item>猫脸形</item><item>圆形</item><item>方形</item><item>矩形</item><item>橡皮擦</item><item>平移</item></string-array>
+    <string-array name="coat_tools"><item>圆笔</item><item>柳叶笔</item><item>自由套索</item><item>宠物脸形</item><item>圆形</item><item>方形</item><item>矩形</item><item>橡皮擦</item><item>平移</item></string-array>
     <string-array name="coat_masks"><item>自动识别</item><item>主体框</item><item>透明通道</item></string-array>
     <string-array name="coat_steps"><item>柔和</item><item>两阶</item><item>三阶</item><item>四阶</item><item>六阶</item></string-array>
     <string-array name="coat_eyes"><item>照片左眼</item><item>照片右眼</item></string-array>

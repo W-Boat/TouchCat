@@ -62,7 +62,9 @@ class PreviewOnlyTest {
 }
 
 private val savedSettings = CatSettings(coat = 16, size = 132.75f, toy = 11, yarn = false, funEnabled = false,
-    visits = VisitSettings(mode = VisitMode.MANUAL, preferred = 13, limit = 3, relay = false, stay = true),
+    visits = VisitSettings(mode = VisitMode.MANUAL, limit = 3, relay = false, stay = true)
+        .withFriend(0, FriendLook(13)).withFriend(2, FriendLook(17, PetStyle().wear(0, 105)))
+        .withFriend(3, FriendLook(13, PetStyle(eyeScale = 1.2f))),
     style = PetStyle(gear = listOf(101, 0, 0, 130, 0, 0, 0, 0), hero = 6, eyeColor = 0x0046cb,
         earScale = 1.16f, headScale = 1.1f, pattern = 3), voiceVolume = 40, actionVolume = 56,
     sounds = true, volume = 27, blankTap = true, powerSaving = true, scene = 2, followDebug = true, reactions = 7,

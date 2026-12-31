@@ -7,6 +7,7 @@
 #include "catcursor/photo_coat.h"
 #include "catcursor/play/play.h"
 #include "sprite.h"
+#include <memory>
 
 namespace touchcat {
 
@@ -27,7 +28,9 @@ public:
     void configure(int coat, float sizePercent, int toy, bool funEnabled, int reactions = 15);
     void customize(const int* style, const float* proportions, const float* motion, size_t motionCount,
                    const int* play, size_t playCount, bool lowPower, bool indirect);
-    void guest(int coat, int clip, float phase, float yaw, Sprite output, int index, int64_t arrival, int64_t nowMs);
+    void customizeGuest(int index, const int* style, const float* proportions, const uint8_t* photo, size_t length);
+    void guest(int coat, int clip, float phase, float yaw, Sprite output, int index, int64_t arrival, int64_t nowMs,
+               float x = 0, float y = 0, bool lowPower = false, bool indirect = false);
     void call() { if (!preview_) { ensureController(); controller_->meow(); } }
     bool mayDrawToy() const { return hasToy() || toyId_ >= 4; }
     void preview(int clip, double degrees, bool playing, double seek = -1.0);
@@ -76,7 +79,14 @@ private:
     cat::Canvas2D canvas_;
     cat::Canvas2D toyCanvas_;
     cat::Canvas2D guestCanvas_;
+    struct GuestLook {
+        cat::CatRig::DrawOpts appearance;
+        cat::PhotoCoat photo;
+        cat::Wardrobe wardrobe;
+        cat::Dress dress;
+    };
     struct GuestPose {
+        std::unique_ptr<GuestLook> look;
         int coat = -1, clip = -1;
         int64_t arrival = 0, start = 0;
         double duration = 0;

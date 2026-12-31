@@ -29,7 +29,15 @@ class PhotoTexturesTest {
         assertEquals(id, store.importAtlas(good.inputStream()))
         assertNull(store.load("../file"))
         assertTrue(runCatching { PetStyle(texture = "../file") }.isFailure)
-        assertTrue(runCatching { PetLibraryData().save("Dog", 12, PetStyle(texture = id)) }.isFailure)
+        assertTrue(runCatching { PetLibraryData().save("Unknown", 18, PetStyle(texture = id)) }.isFailure)
+    }
+
+    @Test fun photoOnlyReplacesTheFurPatternAndEyeColors() {
+        val dressed = PetStyle(earScale = 1.2f, headScale = .8f, hero = 6).wear(3, 131)
+        val tinted = dressed.copy(eyeColor = 123, furColor = 456, accentColor = 789, pattern = 2)
+        val id = PhotoTextures(directory.newFolder()).importAtlas(atlas().inputStream())
+        assertEquals(dressed.copy(texture = id), tinted.withPhoto(id))
+        assertEquals(dressed, tinted.withPhoto(id).withPhoto(""))
     }
 
     @Test fun photoPackTransfersExactlyBetweenDevicesWithoutRequiringOriginalDocuments() {
@@ -38,7 +46,7 @@ class PhotoTexturesTest {
         val bytes = atlas()
         val id = source.importAtlas(bytes.inputStream())
         val style = PetStyle(texture = id, hero = 6)
-        val pack = PetLibraryData().save("Sky", 2, style).save("Dusk", 2, style.copy(eyeColor = 0x8652bd))
+        val pack = PetLibraryData().save("Sky", 2, style).save("Dusk", 12, style.copy(eyeColor = 0x8652bd))
         assertEquals(style, PetStyle.decode(style.encode()))
         val out = ByteArrayOutputStream()
         source.writePack(pack, out)

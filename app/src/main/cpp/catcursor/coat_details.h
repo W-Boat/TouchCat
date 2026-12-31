@@ -303,7 +303,7 @@ inline void CatRig::drawCoatDetails(Canvas2D& ctx, const SolvedRig& rig, const C
 }
 
 inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatPose& p,
-                                const CoatStyle& style, double scale, bool hi) const {
+                                const CoatStyle& style, double scale, bool hi, const PhotoCoat* eyes) const {
     const auto& pal = style.palette;
     const double alpha = ctx.globalAlpha();
     const bool hiss = rig.coat == CatCoat::MaoDie;
@@ -380,11 +380,12 @@ inline void CatRig::drawCoatFace(Canvas2D& ctx, const SolvedRig& rig, const CatP
             }, col);
         };
         iris(width + .95, height + .92, pal.pupil);
-        iris(width, height, pal.eye);
+        iris(width, height, eyes ? eyes->iris(side < 0 ? 0 : 1) : pal.eye);
         double dx = clamp(p.eyes.lookX, -1, 1) * 1.2;
         double dy = clamp(p.eyes.lookY, -1, 1) * height * .12 + dx * tilt;
         double pupil = hiss ? 2.3 + mouth * 1.35 : melon ? 4.15 : seal ? 2.9 : 3.55;
-        oval(eye, dx, dy, (animal ? 4.45 : pupil) * size, height * .88, pal.pupil);
+        // Keep a readable band of the sampled iris even on a small visitor sprite.
+        oval(eye, dx, dy, (animal && !eyes ? 4.45 : pupil) * size, height * .88, pal.pupil);
         if (height > 2.0) {
             oval(eye, dx - 1.45, dy + height * .4, 1.28, 1.22, RGBA::fromHex(0xFFFEF1));
             if (hi) oval(eye, dx + 1.3, dy - height * .36, .58, .58, RGBA::fromHex(0xDCE8E6));

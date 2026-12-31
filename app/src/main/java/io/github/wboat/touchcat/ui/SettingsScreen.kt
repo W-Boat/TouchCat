@@ -89,7 +89,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO, EDITOR }
+private enum class Page { HOME, PERMISSIONS, LICENSES, PLAY, APPS, ABOUT, CROP, STUDIO, EDITOR, FRIEND }
 
 private enum class Tab(val label: Int, val icon: ImageVector) {
     HOME(R.string.nav_home, MiuixIcons.Home),
@@ -137,6 +137,8 @@ internal fun SettingsScreen(
 ) {
     val theme = remember { ThemeController(ColorSchemeMode.System) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var friendIndex by rememberSaveable { mutableStateOf(0) }
+    var visibleCoat by rememberSaveable { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
     var draftScene by rememberSaveable { mutableStateOf(-1) }
@@ -192,6 +194,7 @@ internal fun SettingsScreen(
                 }
                 Page.STUDIO -> CatStudio(settings, onSettingsChange) { page = Page.HOME }
                 Page.EDITOR -> PetEditorPage(settings, onSettingsChange, { preview(it, null) }) { page = Page.HOME }
+                Page.FRIEND -> FriendEditor(settings, friendIndex, visibleCoat, onSettingsChange) { page = Page.HOME }
                 Page.PLAY -> {
                     BackHandler { page = Page.HOME }
                     // The immersive scene lays out its own insets. Miuix renders the
@@ -202,7 +205,11 @@ internal fun SettingsScreen(
                     scrollConnected, openAccessibility, applyWallpaper, ::selectMedia, {
                         draftScene = settings.wallpaperScene.takeIf { it >= 0 } ?: settings.scene
                         page = Page.CROP
-                    }, testing, testEvents, tab, { tab = it }, lists, { next ->
+                    }, testing, testEvents, tab, { tab = it }, lists, { index, coat ->
+                        friendIndex = index
+                        visibleCoat = coat
+                        page = Page.FRIEND
+                    }, { next ->
                         if (next == Page.PERMISSIONS) access.refresh()
                         page = next
                     }, preview)
@@ -227,6 +234,7 @@ private fun SettingsHome(
     selectedTab: Tab,
     selectTab: (Tab) -> Unit,
     lists: List<LazyListState>,
+    editFriend: (Int, Int?) -> Unit,
     navigate: (Page) -> Unit,
     preview: @Composable (Modifier, ((Animation?) -> Unit)?) -> Unit,
 ) {
@@ -308,13 +316,17 @@ private fun SettingsHome(
                 ) { tab ->
                     // Both pages exist during the transition. Each keeps its own scroll owner.
                     val listState = lists[tab.ordinal]
+                    var visitors by remember { mutableStateOf<Animation?>(null) }
                     val showPreview = tab != Tab.SETTINGS && !(scroll && overlayEnabled)
                     val split = canSplit && showPreview
                     val previewHeight = if (split) (available - 112.dp).coerceIn(144.dp, 320.dp)
                         else (available * .33f).coerceIn(144.dp, 216.dp)
                     val playground: @Composable () -> Unit = {
                         Playground(settings, onSettingsChange, shortcuts = tab == Tab.HOME, controls = tab != Tab.LOOKS) { onVisitorsChanged ->
-                            preview(Modifier.fillMaxWidth().height(previewHeight), onVisitorsChanged)
+                            preview(Modifier.fillMaxWidth().height(previewHeight)) {
+                                visitors = it
+                                onVisitorsChanged(it)
+                            }
                         }
                     }
                     val semantics = if (tab == selectedTab) Modifier else Modifier.clearAndSetSemantics { }
@@ -501,7 +513,7 @@ private fun SettingsHome(
                             }
                             if (tab == Tab.PLAY) item(key = "visitors") {
                                 SectionTitle(stringResource(R.string.visitor_title))
-                                Card { VisitPanel(settings, onSettingsChange) }
+                                Card { VisitPanel(settings, onSettingsChange) { editFriend(it, visitors?.visibleCoat(it)) } }
                             }
                             if (tab == Tab.PLAY) item(key = "sounds") {
                                 Card {

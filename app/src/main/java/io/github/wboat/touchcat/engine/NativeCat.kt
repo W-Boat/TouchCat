@@ -3,6 +3,7 @@ package io.github.wboat.touchcat.engine
 import android.graphics.Bitmap
 import io.github.wboat.touchcat.CatSettings
 import io.github.wboat.touchcat.FollowMode
+import io.github.wboat.touchcat.PetStyle
 
 /** Calls for one handle are serialized by its owner. All coordinates are in dp. */
 internal object NativeCat {
@@ -19,18 +20,22 @@ internal object NativeCat {
     external fun customize(handle: Long, style: IntArray, proportions: FloatArray, motion: FloatArray,
         play: IntArray, lowPower: Boolean, indirect: Boolean)
     external fun call(handle: Long)
+    private external fun customizeGuest(handle: Long, index: Int, style: IntArray?, proportions: FloatArray?, photo: ByteArray?)
     external fun guest(handle: Long, coat: Int, clip: Int, phase: Float, yaw: Float, target: Bitmap,
-        index: Int, arrival: Long, nowMs: Long)
+        index: Int, arrival: Long, nowMs: Long, x: Float, y: Float, lowPower: Boolean, indirect: Boolean)
     external fun preview(handle: Long, clip: Int, angle: Float, playing: Boolean, seek: Float)
+
+    private fun PetStyle.options() = (gear + colors + listOf(hero, strength, cooldownMs, if (reduceFlash) 1 else 0,
+        heroColor, eyeColor, furColor, accentColor, pattern)).toIntArray()
+    private fun PetStyle.proportions() = floatArrayOf(eyeScale, earScale, tailScale, headScale, trail)
+
+    fun applyGuest(handle: Long, index: Int, style: PetStyle?, photo: ByteArray?) =
+        customizeGuest(handle, index, style?.options(), style?.proportions(), photo)
 
     fun applySettings(handle: Long, s: CatSettings, restricted: Boolean) {
         configure(handle, s.coat, s.size, s.toy, s.funEnabled, s.reactions)
-        with(s.style) {
-            val options = (gear + colors + listOf(hero, strength, cooldownMs, if (reduceFlash) 1 else 0,
-                heroColor, eyeColor, furColor, accentColor, pattern)).toIntArray()
-            customize(handle, options, floatArrayOf(eyeScale, earScale, tailScale, headScale, trail),
-                s.motion.encode(), s.play.encode(), s.powerSaving || restricted, s.follow == FollowMode.SCROLL)
-        }
+        customize(handle, s.style.options(), s.style.proportions(), s.motion.encode(), s.play.encode(),
+            s.powerSaving || restricted, s.follow == FollowMode.SCROLL)
     }
 
     /** Gesture constants match the native Action enum. All timestamps use uptime. */

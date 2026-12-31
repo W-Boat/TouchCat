@@ -14,7 +14,7 @@
     <string name="pet_skin">服饰</string>
     <string name="pet_hero">英雄效果</string>
     <string name="pet_presets">角色库</string>
-    <string name="pet_photo">照片猫</string>
+    <string name="pet_photo">%1$s · 照片贴图</string>
     <string name="pet_photo_studio">照片贴图工坊</string>
     <string name="pet_credits">开源致谢</string>
     <string name="pet_credits_cursor">SpaceX-Vision · 桌面猫与互动设计</string>
@@ -25,7 +25,7 @@
     <string name="pet_credits_miuix">Compose Multiplatform 界面组件</string>
     <string name="pet_credits_shizuku">RikkaApps · 可选的系统授权</string>
     <string name="pet_credits_kotlin">JetBrains · 角色库与外观数据读写</string>
-    <string name="pet_photo_import">导入照片猫贴图 (.cattex)</string>
+    <string name="pet_photo_import">导入照片贴图 (.cattex)</string>
     <string name="pet_photo_error">无法读取贴图，请选择 CatCursorNew 工坊导出的 .cattex 文件</string>
     <string name="pet_export_photos">导出角色和照片贴图 (.zip)</string>
     <string name="pet_body">身形</string>
